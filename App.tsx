@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import DashboardView from './components/DashboardView';
 import ReportsView from './components/ReportsView';
+import AnalyticsView from './components/AnalyticsView';
 import { WildlifeDetection } from './types';
 
 const App: React.FC = () => {
@@ -15,7 +16,7 @@ const App: React.FC = () => {
     }
   });
 
-  const [currentView, setCurrentView] = useState<'dashboard' | 'reports'>('dashboard');
+  const [currentView, setCurrentView] = useState<'dashboard' | 'reports' | 'analytics'>('dashboard');
 
   // Persistence effect
   useEffect(() => {
@@ -65,6 +66,12 @@ const App: React.FC = () => {
                     Live Ops
                 </button>
                 <button 
+                    onClick={() => setCurrentView('analytics')}
+                    className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${currentView === 'analytics' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
+                >
+                    Analytics
+                </button>
+                <button 
                     onClick={() => setCurrentView('reports')}
                     className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${currentView === 'reports' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
                 >
@@ -85,9 +92,13 @@ const App: React.FC = () => {
 
         {/* Main Content Area */}
         <main className="flex-1 min-h-0 overflow-hidden relative">
-            {currentView === 'dashboard' ? (
+            {currentView === 'dashboard' && (
                 <DashboardView detections={detections} onDetection={handleDetection} />
-            ) : (
+            )}
+            {currentView === 'analytics' && (
+                <AnalyticsView detections={detections} />
+            )}
+            {currentView === 'reports' && (
                 <ReportsView detections={detections} onClearHistory={handleClearHistory} />
             )}
         </main>

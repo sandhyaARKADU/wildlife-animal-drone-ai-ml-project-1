@@ -3,6 +3,11 @@ import { WildlifeDetection } from '../types';
 
 const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 
+export interface AnalysisOptions {
+  minConfidence: number;
+  sensitivity: 'low' | 'medium' | 'high';
+}
+
 const detectionSchema: Schema = {
   type: Type.OBJECT,
   properties: {
@@ -46,13 +51,22 @@ const detectionSchema: Schema = {
   required: ["species", "count", "confidence", "behavior", "description"],
 };
 
-export const analyzeFrame = async (base64Image: string): Promise<Partial<WildlifeDetection> | null> => {
+export const analyzeFrame = async (base64Image: string, options: AnalysisOptions = { minConfidence: 0.4, sensitivity: 'medium' }): Promise<Partial<WildlifeDetection> | null> => {
   try {
     // Remove header if present (e.g., "data:image/jpeg;base64,")
     const cleanBase64 = base64Image.replace(/^data:image\/(png|jpeg|webp);base64,/, "");
 
+    let sensitivityPrompt = "";
+    if (options.sensitivity === 'high') {
+        sensitivityPrompt = "Be highly sensitive. Detect any potential wildlife even if small, partially obscured, or with lower certainty. Pay attention to camouflaged animals.";
+    } else if (options.sensitivity === 'low') {
+        sensitivityPrompt = "Be conservative. Only detect wildlife that is clearly visible and identifiable with high certainty. Ignore ambiguous shapes.";
+    } else {
+        sensitivityPrompt = "Balance precision and recall. Identify reasonably visible wildlife, including those partially shaded.";
+    }
+
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3-pro-preview",
       contents: {
         parts: [
           {
@@ -62,14 +76,14 @@ export const analyzeFrame = async (base64Image: string): Promise<Partial<Wildlif
             },
           },
           {
-            text: "Analyze this aerial view for wildlife. Identify specific animals or groups of animals. Provide a bounding box for each distinct animal or tight group. For each box, provide a label (e.g., 'Giraffe', 'Elephant Group') and a specific confidence score (0.0-1.0). If the image is unclear or no animals are present, state 'None' for species.",
+            text: `Analyze this aerial view for wildlife. ${sensitivityPrompt} Identify specific animals or groups of animals. Provide a bounding box for each distinct animal or tight group. For each box, provide a label (e.g., 'Giraffe', 'Elephant Group') and a specific confidence score (0.0-1.0). If the image is unclear or no animals are present, state 'None' for species.`,
           },
         ],
       },
       config: {
         responseMimeType: "application/json",
         responseSchema: detectionSchema,
-        systemInstruction: "You are an expert wildlife biologist analyzing aerial drone footage. Be precise about species identification. When providing bounding boxes, ensure they tightly frame the animal or animal group and provide a confidence level reflecting the clarity of the detection.",
+        systemInstruction: "You are an expert wildlife biologist and aerial surveillance analyst. Your task is to detect and identify wildlife in drone footage with high accuracy. Analyze the image for patterns, shapes, shadows, and thermal signatures (if implied) that indicate animal presence. Differentiate between animals and static objects (rocks, bushes). For grouped animals, estimate the count accurately. Provide tight bounding boxes.",
       },
     });
 
@@ -82,13 +96,25 @@ export const analyzeFrame = async (base64Image: string): Promise<Partial<Wildlif
       return null;
     }
 
+    // Client-side filtering based on confidence threshold
+    let filteredBoxes = data.boundingBoxes || [];
+    if (filteredBoxes.length > 0) {
+        filteredBoxes = filteredBoxes.filter((box: any) => box.confidence >= options.minConfidence);
+    }
+
+    // If we filtered out all boxes but the model originally found something, 
+    // we strictly treat it as no detection if the user requested a high confidence threshold.
+    if ((data.boundingBoxes && data.boundingBoxes.length > 0) && filteredBoxes.length === 0) {
+        return null;
+    }
+
     return {
       species: data.species,
-      count: data.count,
+      count: filteredBoxes.length > 0 ? filteredBoxes.length : data.count, // Update count to match filtered boxes if boxes exist
       confidence: data.confidence,
       behavior: data.behavior,
       description: data.description,
-      boundingBoxes: data.boundingBoxes || []
+      boundingBoxes: filteredBoxes
     };
 
   } catch (error) {

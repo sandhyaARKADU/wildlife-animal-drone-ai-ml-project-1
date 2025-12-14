@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { WildlifeDetection } from '../types';
 
 interface RadarMapProps {
@@ -6,6 +6,16 @@ interface RadarMapProps {
 }
 
 const RadarMap: React.FC<RadarMapProps> = ({ detections }) => {
+  // Calculate total count per species for the HUD
+  const speciesSummary = useMemo(() => {
+    const summary: Record<string, number> = {};
+    detections.forEach(d => {
+      summary[d.species] = (summary[d.species] || 0) + (d.count || 1);
+    });
+    // Sort by count descending
+    return Object.entries(summary).sort(([, a], [, b]) => b - a);
+  }, [detections]);
+
   return (
     <div className="glass-panel rounded-xl p-4 flex flex-col h-full relative overflow-hidden">
       <h3 className="text-lg font-semibold text-emerald-400 mb-4 z-10 flex items-center gap-2">
@@ -13,6 +23,23 @@ const RadarMap: React.FC<RadarMapProps> = ({ detections }) => {
         Tactical Radar
       </h3>
       
+      {/* HUD: Species Counter Overlay */}
+      {speciesSummary.length > 0 && (
+        <div className="absolute top-4 right-4 z-20 max-w-[140px] pointer-events-none">
+          <div className="bg-black/60 backdrop-blur-sm border border-emerald-500/30 rounded p-2 shadow-lg">
+            <h4 className="text-[9px] text-emerald-500/80 uppercase tracking-widest mb-1 border-b border-emerald-900/50 pb-1">Targets</h4>
+            <div className="space-y-1 max-h-[120px] overflow-y-auto scrollbar-none">
+              {speciesSummary.map(([species, count]) => (
+                 <div key={species} className="flex justify-between items-center text-[10px] leading-tight">
+                    <span className="text-gray-300 truncate mr-2">{species}</span>
+                    <span className="font-mono text-emerald-400 font-bold">{count}</span>
+                 </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex-1 relative flex items-center justify-center">
         {/* Radar Circles */}
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20">
@@ -42,7 +69,7 @@ const RadarMap: React.FC<RadarMapProps> = ({ detections }) => {
               left: `${50 + (d.coordinates.x / 2)}%`,
             }}
           >
-             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/80 text-xs px-2 py-1 rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity border border-gray-700 z-50">
+             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/80 text-xs px-2 py-1 rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity border border-gray-700 z-50 pointer-events-none">
                 {d.species} ({d.count})
              </div>
           </div>

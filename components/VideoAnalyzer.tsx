@@ -1,5 +1,5 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
-import { analyzeFrame } from '../services/geminiService';
+import { analyzeFrame, AnalysisOptions } from '../services/geminiService';
 import { WildlifeDetection, AnalysisStatus, BoundingBox } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -19,11 +19,43 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
   const [images, setImages] = useState<string[]>([]);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [activeBoxes, setActiveBoxes] = useState<BoundingBox[]>([]);
+  const [isImageLoading, setIsImageLoading] = useState(false);
+  
+  // Zoom & Pan State
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [panPosition, setPanPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   
   // Shared State
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<AnalysisStatus>(AnalysisStatus.IDLE);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Settings State
+  const [showSettings, setShowSettings] = useState(false);
+  const [minConfidence, setMinConfidence] = useState<number>(0.4);
+  const [sensitivity, setSensitivity] = useState<AnalysisOptions['sensitivity']>('medium');
+
+  // Reset zoom when image changes
+  useEffect(() => {
+    setZoomLevel(1);
+    setPanPosition({ x: 0, y: 0 });
+  }, [currentImageIndex, mode]);
+
+  // Preload adjacent images for smoother navigation
+  useEffect(() => {
+    if (mode === 'IMAGE' && images.length > 0) {
+      const preloadImage = (index: number) => {
+        const img = new Image();
+        img.src = images[index];
+      };
+      const nextIndex = (currentImageIndex + 1) % images.length;
+      const prevIndex = (currentImageIndex - 1 + images.length) % images.length;
+      preloadImage(nextIndex);
+      preloadImage(prevIndex);
+    }
+  }, [currentImageIndex, images, mode]);
 
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
@@ -44,6 +76,7 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
       setCurrentImageIndex(prev => prev === 0 && images.length === 0 ? 0 : prev);
       setActiveBoxes([]);
       setStatus(AnalysisStatus.IDLE);
+      setIsImageLoading(true); // Assume loading for the new batch/first image
     }
   };
 
@@ -51,12 +84,46 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
     if (images.length === 0) return;
     setActiveBoxes([]); // Clear boxes on nav
     setStatus(AnalysisStatus.IDLE);
+    setIsImageLoading(true); // Start loading state for transition
     if (direction === 'next') {
       setCurrentImageIndex((prev) => (prev + 1) % images.length);
     } else {
       setCurrentImageIndex((prev) => (prev - 1 + images.length) % images.length);
     }
   };
+
+  // Zoom Handlers
+  const handleWheel = (e: React.WheelEvent) => {
+    if (mode !== 'IMAGE') return;
+    // Prevent default scroll behavior if zooming
+    // Note: react synthetic events don't strictly prevent native scroll on all browsers unless passive: false is set at root
+    // but often works for overflow containers.
+    
+    const delta = e.deltaY * -0.002;
+    const newZoom = Math.min(Math.max(1, zoomLevel + delta), 8); // Max 8x zoom
+    
+    setZoomLevel(newZoom);
+    // Reset pan if zoomed out completely to keep it centered
+    if (newZoom === 1) setPanPosition({ x: 0, y: 0 });
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+      if (mode !== 'IMAGE') return;
+      e.preventDefault();
+      setIsDragging(true);
+      setDragStart({ x: e.clientX - panPosition.x, y: e.clientY - panPosition.y });
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+      if (!isDragging || mode !== 'IMAGE') return;
+      e.preventDefault();
+      setPanPosition({
+          x: e.clientX - dragStart.x,
+          y: e.clientY - dragStart.y
+      });
+  };
+
+  const handleMouseUp = () => setIsDragging(false);
 
   const captureAndAnalyze = useCallback(async () => {
     if (status === AnalysisStatus.ANALYZING) return;
@@ -96,7 +163,7 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
     setStatus(AnalysisStatus.ANALYZING);
 
     try {
-      const result = await analyzeFrame(base64Image);
+      const result = await analyzeFrame(base64Image, { minConfidence, sensitivity });
       
       if (result) {
         // Generate random coordinates for the radar
@@ -140,7 +207,7 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
             }, 500);
         }
     }
-  }, [onDetection, status, mode, images, currentImageIndex]);
+  }, [onDetection, status, mode, images, currentImageIndex, minConfidence, sensitivity]);
 
   // Auto-analysis loop for Video
   useEffect(() => {
@@ -172,7 +239,7 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
   const hasContent = mode === 'VIDEO' ? !!videoSrc : images.length > 0;
 
   return (
-    <div className="glass-panel rounded-xl p-6 flex flex-col h-full">
+    <div className="glass-panel rounded-xl p-6 flex flex-col h-full relative">
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-xl font-bold text-white flex items-center gap-2">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
@@ -195,7 +262,70 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
             </button>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-2 relative">
+            {/* Settings Toggle */}
+             <button
+                onClick={() => setShowSettings(!showSettings)}
+                className={`p-2 rounded-lg transition-all ${showSettings ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300 hover:text-white'}`}
+                title="Analysis Settings"
+             >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.1a2 2 0 0 1-1-1.72v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+             </button>
+             
+             {/* Settings Popover */}
+             {showSettings && (
+                 <div className="absolute top-12 right-0 z-50 bg-gray-900 border border-gray-700 rounded-xl p-4 shadow-2xl w-72 backdrop-blur-md bg-opacity-95">
+                     <h3 className="text-sm font-bold text-white mb-3 uppercase tracking-wider flex items-center justify-between">
+                         Analysis Parameters
+                         <button onClick={() => setShowSettings(false)} className="text-gray-500 hover:text-white"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+                     </h3>
+                     
+                     <div className="mb-4">
+                         <div className="flex justify-between text-xs text-gray-400 mb-1">
+                             <span>Min. Confidence</span>
+                             <span className="text-emerald-400 font-mono">{Math.round(minConfidence * 100)}%</span>
+                         </div>
+                         <input 
+                             type="range" 
+                             min="0.1" 
+                             max="0.95" 
+                             step="0.05" 
+                             value={minConfidence}
+                             onChange={(e) => setMinConfidence(parseFloat(e.target.value))}
+                             className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-emerald-500"
+                         />
+                         <p className="text-[10px] text-gray-500 mt-1">Filter out low-certainty detections.</p>
+                     </div>
+
+                     <div>
+                         <div className="block text-xs text-gray-400 mb-2">Sensitivity Mode</div>
+                         <div className="grid grid-cols-3 gap-1 bg-gray-800 p-1 rounded-lg">
+                             <button 
+                                onClick={() => setSensitivity('low')}
+                                className={`py-1.5 text-[10px] font-bold rounded transition-colors ${sensitivity === 'low' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
+                             >
+                                 LOW
+                             </button>
+                             <button 
+                                onClick={() => setSensitivity('medium')}
+                                className={`py-1.5 text-[10px] font-bold rounded transition-colors ${sensitivity === 'medium' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
+                             >
+                                 MED
+                             </button>
+                             <button 
+                                onClick={() => setSensitivity('high')}
+                                className={`py-1.5 text-[10px] font-bold rounded transition-colors ${sensitivity === 'high' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
+                             >
+                                 HIGH
+                             </button>
+                         </div>
+                         <p className="text-[10px] text-gray-500 mt-1">
+                             {sensitivity === 'high' ? 'Max recall. Finds obscure targets.' : sensitivity === 'low' ? 'Max precision. Only clear targets.' : 'Balanced detection.'}
+                         </p>
+                     </div>
+                 </div>
+             )}
+
             <input 
                 type="file" 
                 accept={mode === 'VIDEO' ? "video/*" : "image/*"}
@@ -215,11 +345,18 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
       </div>
 
       {/* Main Viewport */}
-      <div className="relative flex-1 min-h-0 bg-black rounded-lg overflow-hidden border border-gray-800 mb-4 group flex items-center justify-center">
+      <div 
+         className={`relative flex-1 min-h-0 bg-black rounded-lg overflow-hidden border border-gray-800 mb-4 group flex items-center justify-center ${mode === 'IMAGE' && hasContent ? 'cursor-grab active:cursor-grabbing' : ''}`}
+         onWheel={handleWheel}
+         onMouseDown={handleMouseDown}
+         onMouseMove={handleMouseMove}
+         onMouseUp={handleMouseUp}
+         onMouseLeave={handleMouseUp}
+      >
         
         {/* Placeholder */}
         {!hasContent && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500 bg-gray-900/50 z-10">
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500 bg-gray-900/50 z-10 pointer-events-none">
             <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" className="mb-4 opacity-50"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
             <p>Upload {mode === 'VIDEO' ? 'drone footage' : 'images'} to begin analysis</p>
           </div>
@@ -249,16 +386,39 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
         {/* Image Viewer with Bounding Boxes */}
         {mode === 'IMAGE' && currentImageSrc && (
            <div className="relative w-full h-full flex items-center justify-center bg-gray-900 overflow-hidden">
-              <div className="relative flex justify-center items-center" style={{ maxWidth: '100%', maxHeight: '100%' }}>
+              {/* Loading Spinner for Image */}
+              {isImageLoading && (
+                  <div className="absolute inset-0 flex items-center justify-center z-20 bg-gray-900/50 backdrop-blur-sm">
+                       <svg className="animate-spin h-8 w-8 text-emerald-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                  </div>
+              )}
+
+              <div 
+                  className={`relative flex justify-center items-center transition-opacity duration-300 ${isImageLoading ? 'opacity-0' : 'opacity-100'}`} 
+                  style={{ 
+                      maxWidth: '100%', 
+                      maxHeight: '100%',
+                      transform: `translate(${panPosition.x}px, ${panPosition.y}px) scale(${zoomLevel})`,
+                      transformOrigin: 'center center',
+                      transition: isDragging ? 'none' : 'transform 0.1s ease-out'
+                  }}
+              >
                   <img 
+                      key={currentImageSrc} // Force re-render for transition
                       src={currentImageSrc} 
-                      className="block"
+                      className="block shadow-2xl pointer-events-none select-none"
                       style={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain' }}
                       alt="Analysis Target" 
+                      onLoad={() => setIsImageLoading(false)}
+                      decoding="async"
+                      draggable={false}
                   />
                   
-                  {/* Bounding Box Overlay */}
-                  {activeBoxes.map((box, idx) => (
+                  {/* Bounding Box Overlay - Only show when fully loaded */}
+                  {!isImageLoading && activeBoxes.map((box, idx) => (
                       <div
                           key={idx}
                           className="absolute border-2 border-red-500 bg-red-500/10 group cursor-crosshair"
@@ -269,7 +429,7 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
                               width: `${(box.xmax - box.xmin) * 100}%`
                           }}
                       >
-                          <div className="absolute -top-6 left-0 bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-sm shadow-black z-40">
+                          <div className="absolute -top-6 left-0 bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-sm shadow-black z-40 transform scale-100 origin-bottom-left" style={{ transform: `scale(${1/zoomLevel})` }}>
                               {box.label || 'Animal'} {box.confidence !== undefined ? `(${Math.round(box.confidence * 100)}%)` : ''}
                           </div>
                       </div>
@@ -279,17 +439,30 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
               {/* Image Navigation Overlays */}
               {images.length > 1 && (
                   <>
-                      <button onClick={() => handleImageNav('prev')} className="absolute left-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-emerald-600/80 p-2 rounded-full text-white transition-all backdrop-blur-sm z-30">
+                      <button onClick={(e) => { e.stopPropagation(); handleImageNav('prev'); }} className="absolute left-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-emerald-600/80 p-2 rounded-full text-white transition-all backdrop-blur-sm z-30 shadow-lg border border-white/10">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                       </button>
-                      <button onClick={() => handleImageNav('next')} className="absolute right-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-emerald-600/80 p-2 rounded-full text-white transition-all backdrop-blur-sm z-30">
+                      <button onClick={(e) => { e.stopPropagation(); handleImageNav('next'); }} className="absolute right-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-emerald-600/80 p-2 rounded-full text-white transition-all backdrop-blur-sm z-30 shadow-lg border border-white/10">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
                       </button>
-                      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/60 px-3 py-1 rounded-full text-xs text-white backdrop-blur-sm z-30">
+                      <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-black/60 px-3 py-1 rounded-full text-xs text-white backdrop-blur-sm z-30 border border-white/10">
                           {currentImageIndex + 1} / {images.length}
                       </div>
                   </>
               )}
+              
+              {/* Zoom Controls */}
+              <div className="absolute bottom-4 right-4 z-40 flex gap-1 bg-black/60 p-1 rounded-lg backdrop-blur-sm border border-white/10" onMouseDown={(e) => e.stopPropagation()}>
+                  <button onClick={() => { setZoomLevel(Math.max(1, zoomLevel - 0.5)); if(zoomLevel <= 1.5) setPanPosition({x:0,y:0}) }} className="p-1.5 hover:bg-white/20 rounded text-white transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+                  </button>
+                  <button onClick={() => { setZoomLevel(1); setPanPosition({x:0,y:0}) }} className="px-2 hover:bg-white/20 rounded text-xs text-white font-mono font-bold transition-colors">
+                    {Math.round(zoomLevel * 100)}%
+                  </button>
+                  <button onClick={() => setZoomLevel(Math.min(8, zoomLevel + 0.5))} className="p-1.5 hover:bg-white/20 rounded text-white transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+                  </button>
+              </div>
            </div>
         )}
 

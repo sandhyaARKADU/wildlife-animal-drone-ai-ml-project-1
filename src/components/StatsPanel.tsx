@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
-import { WildlifeDetection } from '../types';
+import type { WildlifeDetection } from '../types';
 
 interface StatsPanelProps {
   detections: WildlifeDetection[];

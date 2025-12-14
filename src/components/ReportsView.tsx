@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { WildlifeDetection } from '../types';
+import type { WildlifeDetection } from '../types';
 
 interface ReportsViewProps {
   detections: WildlifeDetection[];

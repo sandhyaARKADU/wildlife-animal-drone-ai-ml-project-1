@@ -1,5 +1,5 @@
 import React from 'react';
-import { WildlifeDetection } from '../types';
+import type { WildlifeDetection } from '../types';
 
 interface DetectionListProps {
   detections: WildlifeDetection[];

@@ -1,6 +1,8 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
-import { analyzeFrame, AnalysisOptions } from '../services/geminiService';
-import { WildlifeDetection, AnalysisStatus, BoundingBox } from '../types';
+import { analyzeFrame } from '../services/geminiService';
+import type { AnalysisOptions } from '../services/geminiService';
+import { AnalysisStatus } from '../types';
+import type { WildlifeDetection, BoundingBox } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 
 interface VideoAnalyzerProps {

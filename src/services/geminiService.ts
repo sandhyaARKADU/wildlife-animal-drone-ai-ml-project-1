@@ -1,5 +1,6 @@
-import { GoogleGenAI, Type, Schema } from "@google/genai";
-import { WildlifeDetection } from '../types';
+import { GoogleGenAI, Type } from "@google/genai";
+import type { Schema } from "@google/genai";
+import type { WildlifeDetection } from '../types';
 
 const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 

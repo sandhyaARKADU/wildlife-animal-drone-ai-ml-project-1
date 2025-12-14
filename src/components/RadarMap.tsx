@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { WildlifeDetection } from '../types';
+import type { WildlifeDetection } from '../types';
 
 interface RadarMapProps {
   detections: WildlifeDetection[];

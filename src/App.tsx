@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import DashboardView from './components/DashboardView';
 import ReportsView from './components/ReportsView';
 import AnalyticsView from './components/AnalyticsView';
-import { WildlifeDetection } from './types';
+import type { WildlifeDetection } from './types';
 
 const App: React.FC = () => {
   // Load initial state from local storage safely

@@ -3,7 +3,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   PieChart, Pie, Cell, ScatterChart, Scatter, ZAxis, Legend, BarChart, Bar
 } from 'recharts';
-import { WildlifeDetection } from '../types';
+import type { WildlifeDetection } from '../types';
 
 interface AnalyticsViewProps {
   detections: WildlifeDetection[];

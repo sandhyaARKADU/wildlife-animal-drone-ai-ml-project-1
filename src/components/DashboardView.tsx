@@ -3,7 +3,7 @@ import VideoAnalyzer from './VideoAnalyzer';
 import RadarMap from './RadarMap';
 import StatsPanel from './StatsPanel';
 import DetectionList from './DetectionList';
-import { WildlifeDetection } from '../types';
+import type { WildlifeDetection } from '../types';
 
 interface DashboardViewProps {
   detections: WildlifeDetection[];

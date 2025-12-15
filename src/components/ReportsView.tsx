@@ -55,8 +55,8 @@ const ReportsView: React.FC<ReportsViewProps> = ({ detections, onClearHistory })
   };
 
   return (
-    <div className="glass-panel rounded-xl p-6 h-full flex flex-col">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+    <div className="glass-panel rounded-xl p-4 md:p-6 h-full flex flex-col overflow-hidden">
+      <div className="flex-shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center mb-4 md:mb-6 gap-4">
         <div>
           <h2 className="text-2xl font-bold text-white flex items-center gap-2">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
@@ -83,7 +83,7 @@ const ReportsView: React.FC<ReportsViewProps> = ({ detections, onClearHistory })
       </div>
 
       {/* Filters */}
-      <div className="bg-gray-800/50 p-4 rounded-lg border border-gray-700 mb-6 flex flex-wrap gap-4 items-end">
+      <div className="flex-shrink-0 bg-gray-800/50 p-3 md:p-4 rounded-lg border border-gray-700 mb-4 md:mb-6 flex flex-wrap gap-3 md:gap-4 items-end">
         <div>
             <label className="block text-xs text-gray-400 mb-1 uppercase tracking-wider">Species Filter</label>
             <select 
@@ -112,7 +112,7 @@ const ReportsView: React.FC<ReportsViewProps> = ({ detections, onClearHistory })
       </div>
 
       {/* Grid */}
-      <div className="flex-1 overflow-y-auto min-h-0 pr-2">
+      <div className="flex-1 overflow-y-auto min-h-0 pr-1 scrollbar-thin">
         {filteredDetections.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-64 text-gray-500">
                 <p>No records found matching criteria.</p>

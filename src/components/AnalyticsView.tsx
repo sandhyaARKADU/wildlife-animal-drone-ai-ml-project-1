@@ -88,10 +88,10 @@ const AnalyticsView: React.FC<AnalyticsViewProps> = ({ detections }) => {
   }, [filteredData, speciesDistribution, timeSeriesData]);
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto space-y-6 pb-6">
+    <div className="flex flex-col h-full overflow-y-auto space-y-4 md:space-y-6 pb-6 scrollbar-thin">
       
       {/* Header & Controls */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="flex-shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold text-white flex items-center gap-2">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
@@ -116,7 +116,7 @@ const AnalyticsView: React.FC<AnalyticsViewProps> = ({ detections }) => {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="flex-shrink-0 grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
         <div className="glass-panel p-4 rounded-xl border-l-4 border-emerald-500">
            <div className="text-gray-400 text-xs uppercase tracking-wider mb-1">Total Animals Detected</div>
            <div className="text-3xl font-bold text-white">{stats.total}</div>
@@ -132,7 +132,7 @@ const AnalyticsView: React.FC<AnalyticsViewProps> = ({ detections }) => {
       </div>
 
       {/* Row 1: Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-80">
+      <div className="flex-shrink-0 grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6 h-[320px] md:h-80">
         
         {/* Activity Trend */}
         <div className="lg:col-span-2 glass-panel p-4 rounded-xl flex flex-col">
@@ -205,7 +205,7 @@ const AnalyticsView: React.FC<AnalyticsViewProps> = ({ detections }) => {
       </div>
 
       {/* Row 2: Heatmap & Detailed Stats */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-80">
+      <div className="flex-shrink-0 grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 h-[320px] md:h-80">
          
          {/* Spatial Heatmap */}
          <div className="glass-panel p-4 rounded-xl flex flex-col relative overflow-hidden">

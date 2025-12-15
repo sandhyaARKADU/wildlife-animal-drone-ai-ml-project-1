@@ -44,9 +44,9 @@ const App: React.FC = () => {
       {/* Overlay to darken background */}
       <div className="absolute inset-0 bg-gray-950/90 pointer-events-none"></div>
 
-      <div className="relative z-10 flex flex-col h-screen p-4 md:p-6 overflow-hidden">
+      <div className="relative z-10 flex flex-col min-h-screen max-h-screen p-4 md:p-6">
         {/* Header */}
-        <header className="flex flex-col md:flex-row justify-between items-center mb-6 pb-4 border-b border-gray-800 gap-4 md:gap-0">
+        <header className="flex-shrink-0 flex flex-col md:flex-row justify-between items-center mb-4 md:mb-6 pb-4 border-b border-gray-800 gap-4 md:gap-0">
             <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-emerald-600 rounded-lg flex items-center justify-center shadow-lg shadow-emerald-500/20">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-white"><path d="M12 2L2 7l10 5 10-5-10-5zm0 9l2-5-2 5zm0 0l-2-5 2 5z"></path><path d="M2 17l10 5 10-5M2 12l10 5 10-5"></path></svg>
@@ -91,7 +91,7 @@ const App: React.FC = () => {
         </header>
 
         {/* Main Content Area */}
-        <main className="flex-1 min-h-0 overflow-hidden relative">
+        <main className="flex-1 min-h-0 overflow-auto relative">
             {currentView === 'dashboard' && (
                 <DashboardView detections={detections} onDetection={handleDetection} />
             )}

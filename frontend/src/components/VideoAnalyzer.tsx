@@ -283,13 +283,13 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
         <div className="flex bg-gray-800 rounded-lg p-1 gap-1">
             <button 
                 onClick={() => setMode('VIDEO')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${mode === 'VIDEO' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${mode === 'VIDEO' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
             >
                 VIDEO
             </button>
             <button 
                 onClick={() => setMode('IMAGE')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${mode === 'IMAGE' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${mode === 'IMAGE' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
             >
                 IMAGES
             </button>
@@ -299,7 +299,7 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
             {/* Settings Toggle */}
              <button
                 onClick={() => setShowSettings(!showSettings)}
-                className={`p-2 rounded-lg transition-all ${showSettings ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300 hover:text-white'}`}
+                className={`p-2 rounded-lg transition-all cursor-pointer ${showSettings ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300 hover:text-white'}`}
                 title="Analysis Settings"
              >
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.1a2 2 0 0 1-1-1.72v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
@@ -310,7 +310,7 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
                  <div className="absolute top-12 right-0 z-50 bg-gray-900 border border-gray-700 rounded-xl p-4 shadow-2xl w-72 backdrop-blur-md bg-opacity-95">
                      <h3 className="text-sm font-bold text-white mb-3 uppercase tracking-wider flex items-center justify-between">
                          Analysis Parameters
-                         <button onClick={() => setShowSettings(false)} className="text-gray-500 hover:text-white"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+                         <button onClick={() => setShowSettings(false)} className="text-gray-500 hover:text-white cursor-pointer"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                      </h3>
                      
                      <div className="mb-4">
@@ -333,22 +333,22 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
                      <div>
                          <div className="block text-xs text-gray-400 mb-2">Sensitivity Mode</div>
                          <div className="grid grid-cols-3 gap-1 bg-gray-800 p-1 rounded-lg">
-                             <button 
-                                onClick={() => setSensitivity('low')}
-                                className={`py-1.5 text-[10px] font-bold rounded transition-colors ${sensitivity === 'low' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
-                             >
+                            <button 
+                               onClick={() => setSensitivity('low')}
+                               className={`py-1.5 text-[10px] font-bold rounded transition-colors cursor-pointer ${sensitivity === 'low' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
+                            >
                                  LOW
                              </button>
-                             <button 
-                                onClick={() => setSensitivity('medium')}
-                                className={`py-1.5 text-[10px] font-bold rounded transition-colors ${sensitivity === 'medium' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
-                             >
+                            <button 
+                               onClick={() => setSensitivity('medium')}
+                               className={`py-1.5 text-[10px] font-bold rounded transition-colors cursor-pointer ${sensitivity === 'medium' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
+                            >
                                  MED
                              </button>
-                             <button 
-                                onClick={() => setSensitivity('high')}
-                                className={`py-1.5 text-[10px] font-bold rounded transition-colors ${sensitivity === 'high' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
-                             >
+                            <button 
+                               onClick={() => setSensitivity('high')}
+                               className={`py-1.5 text-[10px] font-bold rounded transition-colors cursor-pointer ${sensitivity === 'high' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'}`}
+                            >
                                  HIGH
                              </button>
                          </div>
@@ -369,14 +369,14 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
             />
             <button 
                 onClick={() => fileInputRef.current?.click()}
-                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm text-white font-medium transition-colors flex items-center gap-2"
+                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm text-white font-medium transition-colors flex items-center gap-2 cursor-pointer"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                 Local
             </button>
             <button 
                 onClick={() => setShowCloudImporter(true)}
-                className="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 rounded-lg text-sm text-white font-medium transition-colors flex items-center gap-2 shadow-lg"
+                className="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 rounded-lg text-sm text-white font-medium transition-colors flex items-center gap-2 shadow-lg cursor-pointer"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
                 Cloud
@@ -479,10 +479,10 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
               {/* Image Navigation Overlays */}
               {images.length > 1 && (
                   <>
-                      <button onClick={(e) => { e.stopPropagation(); handleImageNav('prev'); }} className="absolute left-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-emerald-600/80 p-2 rounded-full text-white transition-all backdrop-blur-sm z-30 shadow-lg border border-white/10">
+                      <button onClick={(e) => { e.stopPropagation(); handleImageNav('prev'); }} className="absolute left-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-emerald-600/80 p-2 rounded-full text-white transition-all backdrop-blur-sm z-30 shadow-lg border border-white/10 cursor-pointer">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                       </button>
-                      <button onClick={(e) => { e.stopPropagation(); handleImageNav('next'); }} className="absolute right-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-emerald-600/80 p-2 rounded-full text-white transition-all backdrop-blur-sm z-30 shadow-lg border border-white/10">
+                      <button onClick={(e) => { e.stopPropagation(); handleImageNav('next'); }} className="absolute right-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-emerald-600/80 p-2 rounded-full text-white transition-all backdrop-blur-sm z-30 shadow-lg border border-white/10 cursor-pointer">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
                       </button>
                       <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-black/60 px-3 py-1 rounded-full text-xs text-white backdrop-blur-sm z-30 border border-white/10">
@@ -493,13 +493,13 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
               
               {/* Zoom Controls */}
               <div className="absolute bottom-4 right-4 z-40 flex gap-1 bg-black/60 p-1 rounded-lg backdrop-blur-sm border border-white/10" onMouseDown={(e) => e.stopPropagation()}>
-                  <button onClick={() => { setZoomLevel(Math.max(1, zoomLevel - 0.5)); if(zoomLevel <= 1.5) setPanPosition({x:0,y:0}) }} className="p-1.5 hover:bg-white/20 rounded text-white transition-colors">
+                  <button onClick={() => { setZoomLevel(Math.max(1, zoomLevel - 0.5)); if(zoomLevel <= 1.5) setPanPosition({x:0,y:0}) }} className="p-1.5 hover:bg-white/20 rounded text-white transition-colors cursor-pointer">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
                   </button>
-                  <button onClick={() => { setZoomLevel(1); setPanPosition({x:0,y:0}) }} className="px-2 hover:bg-white/20 rounded text-xs text-white font-mono font-bold transition-colors">
+                  <button onClick={() => { setZoomLevel(1); setPanPosition({x:0,y:0}) }} className="px-2 hover:bg-white/20 rounded text-xs text-white font-mono font-bold transition-colors cursor-pointer">
                     {Math.round(zoomLevel * 100)}%
                   </button>
-                  <button onClick={() => setZoomLevel(Math.min(8, zoomLevel + 0.5))} className="p-1.5 hover:bg-white/20 rounded text-white transition-colors">
+                  <button onClick={() => setZoomLevel(Math.min(8, zoomLevel + 0.5))} className="p-1.5 hover:bg-white/20 rounded text-white transition-colors cursor-pointer">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
                   </button>
               </div>
@@ -517,7 +517,7 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
             className={`flex-1 py-3 rounded-lg font-bold flex items-center justify-center gap-2 transition-all ${
                 !hasContent ? 'bg-gray-800 text-gray-500 cursor-not-allowed' :
                 status === AnalysisStatus.ANALYZING ? 'bg-emerald-800 text-emerald-200 cursor-wait' :
-                'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
+                'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/20 cursor-pointer'
             }`}
         >
             {status === AnalysisStatus.ANALYZING ? (
@@ -539,8 +539,8 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
                 disabled={!videoSrc}
                 className={`px-6 py-3 rounded-lg font-bold flex items-center justify-center gap-2 transition-all ${
                     !videoSrc ? 'bg-gray-800 text-gray-500 cursor-not-allowed' :
-                    isAutoAnalyzing ? 'bg-red-500 hover:bg-red-400 text-white animate-pulse' :
-                    'bg-gray-700 hover:bg-gray-600 text-white'
+                    isAutoAnalyzing ? 'bg-red-500 hover:bg-red-400 text-white animate-pulse cursor-pointer' :
+                    'bg-gray-700 hover:bg-gray-600 text-white cursor-pointer'
                 }`}
             >
                 {isAutoAnalyzing ? (

@@ -105,7 +105,7 @@ const AnalyticsView: React.FC<AnalyticsViewProps> = ({ detections }) => {
              <button
                 key={r}
                 onClick={() => setTimeRange(r)}
-                className={`px-3 py-1 text-xs font-bold uppercase rounded transition-all ${
+                className={`px-3 py-1 text-xs font-bold uppercase rounded transition-all cursor-pointer ${
                   timeRange === r ? 'bg-emerald-600 text-white shadow' : 'text-gray-400 hover:text-white'
                 }`}
              >

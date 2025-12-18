@@ -76,7 +76,7 @@ const CloudImporter: React.FC<CloudImporterProps> = ({ onImport, onClose, mode }
           </div>
           <button 
             onClick={onClose}
-            className="p-2 hover:bg-gray-700 rounded-lg transition-colors"
+            className="p-2 hover:bg-gray-700 rounded-lg transition-colors cursor-pointer"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-gray-400">
               <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -93,7 +93,7 @@ const CloudImporter: React.FC<CloudImporterProps> = ({ onImport, onClose, mode }
               <button
                 key={key}
                 onClick={() => setProvider(key as typeof provider)}
-                className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-2 ${
+                className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center gap-2 cursor-pointer ${
                   provider === key
                     ? `${config.color} shadow-lg`
                     : 'bg-gray-800/50 border-gray-700 hover:border-gray-600 text-gray-400'
@@ -162,7 +162,7 @@ const CloudImporter: React.FC<CloudImporterProps> = ({ onImport, onClose, mode }
         <div className="flex gap-3">
           <button
             onClick={onClose}
-            className="flex-1 px-6 py-3 bg-gray-700 hover:bg-gray-600 rounded-lg text-white font-medium transition-colors"
+            className="flex-1 px-6 py-3 bg-gray-700 hover:bg-gray-600 rounded-lg text-white font-medium transition-colors cursor-pointer"
           >
             Cancel
           </button>
@@ -172,7 +172,7 @@ const CloudImporter: React.FC<CloudImporterProps> = ({ onImport, onClose, mode }
             className={`flex-1 px-6 py-3 rounded-lg font-medium transition-all flex items-center justify-center gap-2 ${
               !url.trim() || isImporting
                 ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
-                : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
+                : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/20 cursor-pointer'
             }`}
           >
             {isImporting ? (

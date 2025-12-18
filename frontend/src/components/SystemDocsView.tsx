@@ -121,7 +121,7 @@ const SystemDocsView: React.FC<SystemDocsViewProps> = ({ onClose }) => {
             {onClose && (
               <button
                 onClick={onClose}
-                className="flex items-center gap-2 px-4 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-emerald-500/50 rounded-lg transition-all text-sm text-gray-300 hover:text-white"
+                className="flex items-center gap-2 px-4 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-emerald-500/50 rounded-lg transition-all text-sm text-gray-300 hover:text-white cursor-pointer"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M19 12H5M12 19l-7-7 7-7"></path>
@@ -146,7 +146,7 @@ const SystemDocsView: React.FC<SystemDocsViewProps> = ({ onClose }) => {
             <button
               key={tab.id}
               onClick={() => setActiveSection(tab.id as Section)}
-              className={`px-4 py-2.5 rounded-lg font-semibold text-sm transition-all ${
+              className={`px-4 py-2.5 rounded-lg font-semibold text-sm transition-all cursor-pointer ${
                 activeSection === tab.id
                   ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/30'
                   : 'bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white'

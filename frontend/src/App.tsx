@@ -58,7 +58,7 @@ const App: React.FC = () => {
                 {/* System Docs Link */}
                 <button
                   onClick={() => setShowDocs(true)}
-                  className="flex items-center gap-2 px-3 py-1.5 bg-gray-800/80 hover:bg-gray-700 border border-gray-700 hover:border-emerald-500/50 rounded-lg transition-all text-xs text-gray-300 hover:text-white"
+                  className="flex items-center gap-2 px-3 py-1.5 bg-gray-800/80 hover:bg-gray-700 border border-gray-700 hover:border-emerald-500/50 rounded-lg transition-all text-xs text-gray-300 hover:text-white cursor-pointer"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-emerald-400">
                     <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
@@ -72,25 +72,37 @@ const App: React.FC = () => {
             <div className="bg-gray-900/80 p-1 rounded-lg border border-gray-700 flex gap-1">
                 <button 
                     onClick={() => setCurrentView('dashboard')}
-                    className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${currentView === 'dashboard' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
+                    className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all cursor-pointer ${currentView === 'dashboard' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
                 >
                     Live Ops
                 </button>
                 <button 
                     onClick={() => setCurrentView('analytics')}
-                    className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${currentView === 'analytics' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
+                    className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all cursor-pointer ${currentView === 'analytics' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
                 >
                     Analytics
                 </button>
                 <button 
                     onClick={() => setCurrentView('reports')}
-                    className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${currentView === 'reports' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
+                    className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all cursor-pointer ${currentView === 'reports' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
                 >
                     Mission Reports
                 </button>
             </div>
 
             <div className="flex items-center gap-4 hidden md:flex">
+                {/* Clear Data Button */}
+                <button
+                  onClick={handleClearHistory}
+                  className="flex items-center gap-2 px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 hover:border-red-500/50 rounded-lg transition-all text-xs text-red-300 hover:text-red-200 cursor-pointer"
+                  title="Clear all detection history"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  </svg>
+                  <span>Clear Data</span>
+                </button>
+
                 <div className="flex flex-col items-end">
                     <span className="text-xs text-gray-500 uppercase font-mono">System Status</span>
                     <span className="text-sm text-emerald-400 font-bold flex items-center gap-2">

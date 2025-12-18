@@ -68,14 +68,14 @@ const ReportsView: React.FC<ReportsViewProps> = ({ detections, onClearHistory })
         <div className="flex gap-2">
             <button 
                 onClick={handleExport}
-                className="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors"
+                className="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors cursor-pointer"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 Export CSV
             </button>
             <button 
                 onClick={onClearHistory}
-                className="bg-red-900/50 hover:bg-red-800/80 text-red-200 border border-red-800 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                className="bg-red-900/50 hover:bg-red-800/80 text-red-200 border border-red-800 px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer"
             >
                 Clear History
             </button>
@@ -89,7 +89,7 @@ const ReportsView: React.FC<ReportsViewProps> = ({ detections, onClearHistory })
             <select 
                 value={speciesFilter}
                 onChange={(e) => setSpeciesFilter(e.target.value)}
-                className="bg-gray-900 border border-gray-700 text-white text-sm rounded-md focus:ring-emerald-500 focus:border-emerald-500 block w-48 p-2.5"
+                className="bg-gray-900 border border-gray-700 text-white text-sm rounded-md focus:ring-emerald-500 focus:border-emerald-500 block w-48 p-2.5 cursor-pointer"
             >
                 {speciesList.map(s => <option key={s} value={s}>{s}</option>)}
             </select>

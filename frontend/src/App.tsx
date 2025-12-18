@@ -18,6 +18,7 @@ const App: React.FC = () => {
   });
 
   const [currentView, setCurrentView] = useState<'dashboard' | 'reports' | 'analytics' | 'docs'>('dashboard');
+  const [showDocs, setShowDocs] = useState(false);
 
   // Persistence effect
   useEffect(() => {
@@ -40,6 +41,11 @@ const App: React.FC = () => {
     }
   };
 
+  // If viewing docs, show full-screen docs view
+  if (showDocs) {
+    return <SystemDocsView onClose={() => setShowDocs(false)} />;
+  }
+
   return (
     <div className="min-h-screen bg-[url('https://images.unsplash.com/photo-1473448912268-2022ce9509d8?q=80&w=2641&auto=format&fit=crop')] bg-cover bg-center bg-fixed">
       {/* Overlay to darken background */}
@@ -49,12 +55,17 @@ const App: React.FC = () => {
         {/* Header */}
         <header className="flex-shrink-0 flex flex-col md:flex-row justify-between items-center mb-4 md:mb-6 pb-4 border-b border-gray-800 gap-4 md:gap-0">
             <div className="flex items-center gap-3">
-                {/* <div className="w-10 h-10 bg-emerald-600 rounded-lg flex items-center justify-center shadow-lg shadow-emerald-500/20">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-white"><path d="M12 2L2 7l10 5 10-5-10-5zm0 9l2-5-2 5zm0 0l-2-5 2 5z"></path><path d="M2 17l10 5 10-5M2 12l10 5 10-5"></path></svg>
-                </div> */}
-                {/* <div>
-                    <p className="text-[10px] text-gray-400 tracking-[0.2em] font-mono">POC VERSION of project</p>
-                </div> */}
+                {/* System Docs Link */}
+                <button
+                  onClick={() => setShowDocs(true)}
+                  className="flex items-center gap-2 px-3 py-1.5 bg-gray-800/80 hover:bg-gray-700 border border-gray-700 hover:border-emerald-500/50 rounded-lg transition-all text-xs text-gray-300 hover:text-white"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-emerald-400">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                  </svg>
+                  <span>System Docs</span>
+                </button>
             </div>
 
             {/* Navigation Tabs */}
@@ -76,12 +87,6 @@ const App: React.FC = () => {
                     className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${currentView === 'reports' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
                 >
                     Mission Reports
-                </button>
-                <button 
-                    onClick={() => setCurrentView('docs')}
-                    className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${currentView === 'docs' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
-                >
-                    📚 System Docs
                 </button>
             </div>
 
@@ -106,9 +111,6 @@ const App: React.FC = () => {
             )}
             {currentView === 'reports' && (
                 <ReportsView detections={detections} onClearHistory={handleClearHistory} />
-            )}
-            {currentView === 'docs' && (
-                <SystemDocsView />
             )}
         </main>
       </div>

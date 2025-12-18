@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 
-type Section = 'overview' | 'architecture' | 'user-flow' | 'data-flow' | 'database' | 'services';
+type Section = 'overview' | 'architecture' | 'user-flow' | 'data-flow' | 'database' | 'services' | 'scaling';
 type ColorName = 'blue' | 'emerald' | 'purple' | 'yellow' | 'orange' | 'cyan' | 'green';
+
+interface SystemDocsViewProps {
+  onClose?: () => void;
+}
 
 // Color mapping helper with static Tailwind classes
 const getColorClasses = (color: ColorName) => {
@@ -90,7 +94,7 @@ const getColorClasses = (color: ColorName) => {
   return colors[color] || colors.blue;
 };
 
-const SystemDocsView: React.FC = () => {
+const SystemDocsView: React.FC<SystemDocsViewProps> = ({ onClose }) => {
   const [activeSection, setActiveSection] = useState<Section>('overview');
   const [expandedCard, setExpandedCard] = useState<string | null>(null);
 
@@ -101,16 +105,31 @@ const SystemDocsView: React.FC = () => {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 p-4 md:p-6">
       <div className="max-w-7xl mx-auto">
-        {/* Header */}
+        {/* Header with Close Button */}
         <div className="mb-6 md:mb-8">
-          <h1 className="text-3xl md:text-4xl font-bold text-white mb-2 flex items-center gap-3 tracking-tight">
-            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500">
-              <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
-              <path d="M2 17l10 5 10-5M2 12l10 5 10-5"></path>
-            </svg>
-            System Documentation
-          </h1>
-          <p className="text-gray-400 text-sm md:text-base">Complete system design, architecture, and data flow documentation</p>
+          <div className="flex items-start justify-between mb-4">
+            <div className="flex-1">
+              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2 flex items-center gap-3 tracking-tight">
+                <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500">
+                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                </svg>
+                System Documentation
+              </h1>
+              <p className="text-gray-400 text-sm md:text-base">Complete system design, architecture, scaling, and data flow documentation</p>
+            </div>
+            {onClose && (
+              <button
+                onClick={onClose}
+                className="flex items-center gap-2 px-4 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-emerald-500/50 rounded-lg transition-all text-sm text-gray-300 hover:text-white"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M19 12H5M12 19l-7-7 7-7"></path>
+                </svg>
+                Back to App
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Navigation Tabs */}
@@ -118,6 +137,7 @@ const SystemDocsView: React.FC = () => {
           {[
             { id: 'overview', label: 'Overview', icon: '📋' },
             { id: 'architecture', label: 'Architecture', icon: '🏗️' },
+            { id: 'scaling', label: 'Scaling & Production', icon: '🚀' },
             { id: 'user-flow', label: 'User Flow', icon: '👤' },
             { id: 'data-flow', label: 'Data Flow', icon: '🔄' },
             { id: 'database', label: 'Database', icon: '🗄️' },
@@ -1369,6 +1389,320 @@ const SystemDocsView: React.FC = () => {
                       <p className="text-xs text-gray-400">{service.usage}</p>
                     </div>
                   ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* NEW: Scaling & Production Section */}
+          {activeSection === 'scaling' && (
+            <div className="space-y-6">
+              <div className="glass-panel rounded-xl p-6">
+                <h2 className="text-2xl md:text-3xl font-bold text-white mb-6 flex items-center gap-2">
+                  <span>🚀</span>
+                  Scaling & Production Architecture
+                </h2>
+
+                {/* POC vs Production Comparison */}
+                <div className="bg-gray-900/50 rounded-xl p-6 mb-6">
+                  <h3 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
+                    <span className="w-3 h-3 bg-emerald-400 rounded-full"></span>
+                    POC vs Production Comparison
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* Current POC */}
+                    <div className="bg-gradient-to-br from-yellow-500/20 to-yellow-600/10 border-2 border-yellow-400/40 rounded-xl p-5">
+                      <h4 className="font-bold text-yellow-200 mb-4 text-lg flex items-center gap-2">
+                        <span>🔬</span>
+                        Current POC
+                      </h4>
+                      <div className="space-y-3 text-sm text-gray-200">
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>Client-side processing only</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>localStorage (5MB limit)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>Gemini API from browser</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>1 video at a time</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>Manual processing</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>No cost optimization</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Production System */}
+                    <div className="bg-gradient-to-br from-emerald-500/20 to-emerald-600/10 border-2 border-emerald-400/40 rounded-xl p-5">
+                      <h4 className="font-bold text-emerald-200 mb-4 text-lg flex items-center gap-2">
+                        <span>🏭</span>
+                        Production System
+                      </h4>
+                      <div className="space-y-3 text-sm text-gray-200">
+                        <div className="flex items-start gap-2">
+                          <span className="text-emerald-400">✓</span>
+                          <span>Distributed processing (2-50 workers)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-emerald-400">✓</span>
+                          <span>Cloud database (unlimited)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-emerald-400">✓</span>
+                          <span>Secure backend API + Custom models</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-emerald-400">✓</span>
+                          <span>1000s of videos simultaneously</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-emerald-400">✓</span>
+                          <span>Automated batch processing</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-emerald-400">✓</span>
+                          <span>Cost controls & adaptive sampling</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Scaling Features */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
+                  {/* Bulk Processing */}
+                  <div className="bg-gradient-to-br from-blue-500/20 to-blue-600/10 border-2 border-blue-400/40 rounded-xl p-5 hover:scale-105 transition-all">
+                    <div className="text-4xl mb-3">📦</div>
+                    <h3 className="font-bold text-blue-200 text-lg mb-2">Bulk Processing</h3>
+                    <p className="text-sm text-gray-300 mb-4">Handle thousands of videos simultaneously</p>
+                    <div className="space-y-2">
+                      {['Queue-based architecture', 'Auto-scaling workers', 'Storage watchers', 'Batch job management'].map((f, i) => (
+                        <div key={i} className="flex items-center gap-2 text-xs text-gray-200">
+                          <span className="text-blue-400">•</span>
+                          <span>{f}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Custom Models */}
+                  <div className="bg-gradient-to-br from-purple-500/20 to-purple-600/10 border-2 border-purple-400/40 rounded-xl p-5 hover:scale-105 transition-all">
+                    <div className="text-4xl mb-3">🤖</div>
+                    <h3 className="font-bold text-purple-200 text-lg mb-2">Custom Models</h3>
+                    <p className="text-sm text-gray-300 mb-4">Train species-specific AI models</p>
+                    <div className="space-y-2">
+                      {['YOLOv8 training', 'Model versioning', 'A/B testing', 'Performance monitoring'].map((f, i) => (
+                        <div key={i} className="flex items-center gap-2 text-xs text-gray-200">
+                          <span className="text-purple-400">•</span>
+                          <span>{f}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Precise GPS */}
+                  <div className="bg-gradient-to-br from-emerald-500/20 to-emerald-600/10 border-2 border-emerald-400/40 rounded-xl p-5 hover:scale-105 transition-all">
+                    <div className="text-4xl mb-3">🗺️</div>
+                    <h3 className="font-bold text-emerald-200 text-lg mb-2">Precise GPS</h3>
+                    <p className="text-sm text-gray-300 mb-4">Accurate mapping on Google Maps</p>
+                    <div className="space-y-2">
+                      {['Multi-source GPS', 'Coordinate refinement', 'Movement tracking', 'Heatmap generation'].map((f, i) => (
+                        <div key={i} className="flex items-center gap-2 text-xs text-gray-200">
+                          <span className="text-emerald-400">•</span>
+                          <span>{f}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Production Architecture Diagram */}
+                <div className="bg-gray-900/50 rounded-xl p-6 mb-6">
+                  <h3 className="text-xl font-bold text-white mb-5">Production Architecture</h3>
+                  <div className="space-y-4">
+                    {/* Frontend */}
+                    <div className="bg-gradient-to-r from-blue-500/20 to-blue-600/10 border-2 border-blue-400/40 rounded-lg p-4">
+                      <div className="font-bold text-blue-200 mb-2">Frontend Layer</div>
+                      <div className="text-sm text-gray-300">React UI → CDN Distribution → Global Access</div>
+                    </div>
+
+                    {/* Arrow */}
+                    <div className="flex justify-center">
+                      <div className="w-1 h-8 bg-gradient-to-b from-blue-500 to-emerald-500 rounded-full"></div>
+                    </div>
+
+                    {/* API Gateway */}
+                    <div className="bg-gradient-to-r from-emerald-500/20 to-emerald-600/10 border-2 border-emerald-400/40 rounded-lg p-4">
+                      <div className="font-bold text-emerald-200 mb-2">API Gateway & Load Balancer</div>
+                      <div className="text-sm text-gray-300">FastAPI (2-10 instances) → Auto-scaling based on load</div>
+                    </div>
+
+                    {/* Arrow */}
+                    <div className="flex justify-center">
+                      <div className="w-1 h-8 bg-gradient-to-b from-emerald-500 to-purple-500 rounded-full"></div>
+                    </div>
+
+                    {/* Worker Pool */}
+                    <div className="bg-gradient-to-r from-purple-500/20 to-purple-600/10 border-2 border-purple-400/40 rounded-lg p-4">
+                      <div className="font-bold text-purple-200 mb-2">Worker Pool (Kubernetes)</div>
+                      <div className="text-sm text-gray-300 space-y-1">
+                        <div>• Frame Extraction Workers (CPU): 2-50 pods</div>
+                        <div>• AI Inference Workers (GPU): 1-10 pods</div>
+                        <div>• Post-processing Workers (CPU): 2-20 pods</div>
+                      </div>
+                    </div>
+
+                    {/* Arrow */}
+                    <div className="flex justify-center">
+                      <div className="w-1 h-8 bg-gradient-to-b from-purple-500 to-yellow-500 rounded-full"></div>
+                    </div>
+
+                    {/* Data Layer */}
+                    <div className="bg-gradient-to-r from-yellow-500/20 to-yellow-600/10 border-2 border-yellow-400/40 rounded-lg p-4">
+                      <div className="font-bold text-yellow-200 mb-2">Data Layer</div>
+                      <div className="text-sm text-gray-300 space-y-1">
+                        <div>• PostgreSQL/MySQL (managed, replicated)</div>
+                        <div>• Redis (job queue + caching)</div>
+                        <div>• S3/GCS (object storage)</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Cost Estimates */}
+                <div className="bg-gray-900/50 rounded-xl p-6">
+                  <h3 className="text-xl font-bold text-white mb-5">Cost Estimates (Monthly)</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                    {[
+                      {
+                        scale: 'Small Scale',
+                        videos: '100 videos/day',
+                        cost: '$100-200',
+                        breakdown: ['Compute: $50-100', 'Storage: $10-20', 'AI API: $20-50']
+                      },
+                      {
+                        scale: 'Medium Scale',
+                        videos: '1000 videos/day',
+                        cost: '$800-1500',
+                        breakdown: ['Compute: $500-800', 'Storage: $100-200', 'AI API: $200-500']
+                      },
+                      {
+                        scale: 'Large Scale',
+                        videos: '10,000 videos/day',
+                        cost: '$5000-10,000',
+                        breakdown: ['Compute: $2000-4000', 'Storage: $500-1000', 'AI API: $2000-5000']
+                      }
+                    ].map((tier) => (
+                      <div key={tier.scale} className="bg-gray-800/50 rounded-xl p-5 border border-gray-700 hover:border-emerald-500/50 transition-all">
+                        <h4 className="font-bold text-white mb-2 text-lg">{tier.scale}</h4>
+                        <div className="text-sm text-gray-400 mb-3">{tier.videos}</div>
+                        <div className="text-2xl font-bold text-emerald-400 mb-4">{tier.cost}</div>
+                        <div className="space-y-1">
+                          {tier.breakdown.map((item, i) => (
+                            <div key={i} className="text-xs text-gray-300">{item}</div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-5 p-4 bg-blue-500/10 border border-blue-500/30 rounded-lg">
+                    <p className="text-sm text-blue-200">
+                      💡 <strong>Cost Optimization:</strong> Custom models can reduce AI API costs by 60-80%. Adaptive frame sampling can reduce compute costs by 40-60%.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Implementation Roadmap */}
+                <div className="bg-gray-900/50 rounded-xl p-6 mt-6">
+                  <h3 className="text-xl font-bold text-white mb-5">Implementation Roadmap</h3>
+                  <div className="space-y-4">
+                    {/* Phase 1 */}
+                    <div className="bg-blue-500/10 border-l-4 border-blue-500 rounded-r-lg p-5">
+                      <div className="flex items-start justify-between mb-3">
+                        <h4 className="font-bold text-blue-200 text-lg">Phase 1: Bulk Processing</h4>
+                        <span className="text-sm text-gray-400">4-6 weeks</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {['Queue & worker setup', 'Batch API', 'Kubernetes deployment', 'Monitoring & alerts'].map((task, i) => (
+                          <div key={i} className="flex items-center gap-2 text-sm text-gray-300">
+                            <span className="text-blue-400">→</span>
+                            <span>{task}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Phase 2 */}
+                    <div className="bg-purple-500/10 border-l-4 border-purple-500 rounded-r-lg p-5">
+                      <div className="flex items-start justify-between mb-3">
+                        <h4 className="font-bold text-purple-200 text-lg">Phase 2: Custom Models</h4>
+                        <span className="text-sm text-gray-400">6-8 weeks</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {['Training infrastructure', 'YOLOv8 pipeline', 'Model registry', 'Deployment automation'].map((task, i) => (
+                          <div key={i} className="flex items-center gap-2 text-sm text-gray-300">
+                            <span className="text-purple-400">→</span>
+                            <span>{task}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Phase 3 */}
+                    <div className="bg-emerald-500/10 border-l-4 border-emerald-500 rounded-r-lg p-5">
+                      <div className="flex items-start justify-between mb-3">
+                        <h4 className="font-bold text-emerald-200 text-lg">Phase 3: GPS Enhancement</h4>
+                        <span className="text-sm text-gray-400">4 weeks</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {['Multi-source GPS', 'Coordinate refinement', 'Movement tracking', 'Advanced mapping'].map((task, i) => (
+                          <div key={i} className="flex items-center gap-2 text-sm text-gray-300">
+                            <span className="text-emerald-400">→</span>
+                            <span>{task}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Documentation Links */}
+                <div className="mt-6 bg-gradient-to-r from-emerald-500/10 to-blue-500/10 border-2 border-emerald-500/30 rounded-xl p-6">
+                  <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                    <span>📚</span>
+                    Detailed Documentation Available
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {[
+                      { name: 'Scaling Index', path: 'docs/SCALING_INDEX.md', desc: 'Central navigation hub' },
+                      { name: 'Quick Start Scaling', path: 'docs/QUICK_START_SCALING.md', desc: 'Get started in 2-4 hours' },
+                      { name: 'System Design', path: 'docs/SCALING_SYSTEM_DESIGN.md', desc: 'Complete architecture (80+ pages)' },
+                      { name: 'Implementation Guide', path: 'docs/IMPLEMENTATION_GUIDE.md', desc: 'Production deployment (60+ pages)' }
+                    ].map((doc) => (
+                      <div key={doc.name} className="bg-gray-800/50 rounded-lg p-4 border border-gray-700 hover:border-emerald-500/50 transition-all">
+                        <div className="font-mono text-sm text-emerald-400 mb-1">{doc.path}</div>
+                        <div className="font-bold text-white mb-1">{doc.name}</div>
+                        <div className="text-xs text-gray-400">{doc.desc}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-5 p-4 bg-gray-800/50 rounded-lg border border-gray-700">
+                    <p className="text-sm text-gray-300">
+                      📖 All documentation is available in the project repository under <code className="text-emerald-400 bg-gray-900/50 px-2 py-1 rounded">/docs/</code> directory.
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

@@ -1,5 +1,147 @@
+# ============================================
+# EcoScan Drone AI - .gitignore
+# Full-stack: FastAPI + React + TypeScript
+# ============================================
+
+# ============================================
+# Python / Backend
+# ============================================
+
+# Virtual Environment
+venv/
+env/
+ENV/
+.venv/
+.virtualenv/
+backend/venv/
+backend/env/
+
+# Python compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Distribution / Packaging
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Unit test / coverage
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+htmlcov/
+
+# Flask/FastAPI instance folders
+instance/
+.webassets-cache
+
+# Scrapy
+.scrapy
+
+# Sphinx documentation
+docs/_build/
+
+# PyBuilder
+target/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+*.ipynb
+
+# IPython
+profile_default/
+ipython_config.py
+
+# pyenv
+.python-version
+
+# Celery
+celerybeat-schedule
+celerybeat.pid
+
+# SageMath
+*.sage.py
+
+# Environments
+.env
+.env.local
+.env.*.local
+backend/.env
+backend/.env.local
+
+# Spyder
+.spyderproject
+.spyproject
+
+# Rope
+.ropeproject
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre type checker
+.pyre/
+
+# ============================================
+# Node / Frontend
+# ============================================
+
+# Dependencies
+node_modules/
+frontend/node_modules/
+.pnp
+.pnp.js
+
+# Testing
+coverage/
+
+# Production build
+dist/
+dist-ssr/
+build/
+frontend/dist/
+frontend/build/
+
+# Misc
+.DS_Store
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.local
+
 # Logs
-logs
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -7,19 +149,245 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
+# ============================================
+# Database
+# ============================================
 
-# Editor directories and files
-.env
+# SQLite
+*.db
+*.sqlite
+*.sqlite3
+
+# MySQL dumps
+*.sql.gz
+*_backup.sql
+backup_*.sql
+
+# Database credentials
+database/.env
+
+# ============================================
+# Application Specific
+# ============================================
+
+# Upload directories
+backend/uploads/
+backend/thumbnails/
+uploads/
+thumbnails/
+temp/
+tmp/
+
+# Credentials and secrets
+credentials/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+google_drive_credentials.json
+service-account*.json
+aws_credentials.json
+
+# AI/ML Models (if storing locally)
+models/
+*.h5
+*.pb
+*.onnx
+*.pkl
+*.joblib
+
+# Temporary processing files
+processing/
+temp_frames/
+*.tmp
+
+# ============================================
+# IDEs and Editors
+# ============================================
+
+# VSCode
 .vscode/*
 !.vscode/extensions.json
-.idea
-.DS_Store
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+
+# JetBrains IDEs (PyCharm, WebStorm, IntelliJ)
+.idea/
+*.iml
+*.ipr
+*.iws
+.idea_modules/
+
+# Vim
+*.swp
+*.swo
+*~
+.vim/
+
+# Emacs
+*~
+\#*\#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+
+# Sublime Text
+*.sublime-workspace
+*.sublime-project
+
+# Visual Studio
 *.suo
+*.user
+*.userosscache
+*.sln.docstates
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+
+# ============================================
+# OS Specific
+# ============================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+*.stackdump
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+*.lnk
+
+# Linux
+*~
+.directory
+.Trash-*
+.nfs*
+
+# ============================================
+# Documentation & Reports
+# ============================================
+
+# Compiled documentation
+site/
+
+# Reports
+reports/
+*.pdf
+*.docx
+*.xlsx
+
+# Screenshots (except docs)
+screenshots/
+!docs/screenshots/
+
+# ============================================
+# Deployment & CI/CD
+# ============================================
+
+# Docker
+.dockerignore
+docker-compose.override.yml
+
+# Kubernetes
+*.kubeconfig
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.backup
+
+# ============================================
+# Miscellaneous
+# ============================================
+
+# Backup files
+*.bak
+*.backup
+*.old
+*_backup
+
+# Archives
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+
+# Large media files (should use cloud storage)
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.flv
+# Exception: Keep small test files in specific test directory
+!backend/tests/fixtures/*.mp4
+
+# Large images
+*.psd
+*.ai
+
+# Package files
+*.deb
+*.rpm
+
+# Cache
+.cache/
+*.cache
+
+# Local configuration overrides
+config.local.py
+config.local.js
+
+# Performance profiles
+*.prof
+*.pyprof
+
+# ============================================
+# Keep These Files
+# ============================================
+
+# Keep empty directories with .gitkeep
+!.gitkeep
+
+# Keep example environment files
+!.env.example
+!env.example
+!env.example.txt
+
+# Keep documentation images
+!docs/**/*.png
+!docs/**/*.jpg
+!docs/**/*.gif
+
+# Keep test fixtures (small files only)
+!backend/tests/fixtures/
+
+# ============================================
+# Project-Specific Notes
+# ============================================
+# - Credentials should be stored in .env (never commit!)
+# - Large media files should be in cloud storage
+# - Database dumps should be excluded
+# - Upload folders are gitignored by default

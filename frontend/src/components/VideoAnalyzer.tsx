@@ -4,6 +4,7 @@ import type { AnalysisOptions } from '../services/geminiService';
 import { AnalysisStatus } from '../types';
 import type { WildlifeDetection, BoundingBox } from '../types';
 import { v4 as uuidv4 } from 'uuid';
+import CloudImporter from './CloudImporter';
 
 interface VideoAnalyzerProps {
   onDetection: (detection: WildlifeDetection) => void;
@@ -38,6 +39,9 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
   const [showSettings, setShowSettings] = useState(false);
   const [minConfidence, setMinConfidence] = useState<number>(0.4);
   const [sensitivity, setSensitivity] = useState<AnalysisOptions['sensitivity']>('medium');
+  
+  // Cloud Import State
+  const [showCloudImporter, setShowCloudImporter] = useState(false);
 
   // Reset zoom when image changes
   useEffect(() => {
@@ -79,6 +83,33 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
       setActiveBoxes([]);
       setStatus(AnalysisStatus.IDLE);
       setIsImageLoading(true); // Assume loading for the new batch/first image
+    }
+  };
+
+  const handleCloudImport = async (url: string, provider: 'drive' | 's3' | 'azure') => {
+    // Convert cloud URLs to usable formats
+    let processedUrl = url;
+    
+    if (provider === 'drive') {
+      // Convert Google Drive share link to direct download
+      const fileIdMatch = url.match(/\/d\/([^\/]+)/);
+      if (fileIdMatch) {
+        processedUrl = `https://drive.google.com/uc?export=download&id=${fileIdMatch[1]}`;
+      }
+    }
+    
+    if (mode === 'VIDEO') {
+      setVideoSrc(processedUrl);
+      setImages([]);
+      setActiveBoxes([]);
+      setStatus(AnalysisStatus.IDLE);
+      if(videoRef.current) videoRef.current.currentTime = 0;
+    } else {
+      setImages(prev => [...prev, processedUrl]);
+      setCurrentImageIndex(prev => prev === 0 && images.length === 0 ? 0 : prev);
+      setActiveBoxes([]);
+      setStatus(AnalysisStatus.IDLE);
+      setIsImageLoading(true);
     }
   };
 
@@ -341,7 +372,14 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
                 className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm text-white font-medium transition-colors flex items-center gap-2"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                {mode === 'VIDEO' ? 'Upload Video' : 'Upload Images'}
+                Local
+            </button>
+            <button 
+                onClick={() => setShowCloudImporter(true)}
+                className="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 rounded-lg text-sm text-white font-medium transition-colors flex items-center gap-2 shadow-lg"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+                Cloud
             </button>
         </div>
       </div>
@@ -529,6 +567,15 @@ const VideoAnalyzer: React.FC<VideoAnalyzerProps> = ({ onDetection }) => {
         <p className="text-xs text-gray-500 mt-2 text-center">
             Upload multiple images to analyze scenes individually.
         </p>
+      )}
+
+      {/* Cloud Importer Modal */}
+      {showCloudImporter && (
+        <CloudImporter
+          mode={mode}
+          onImport={handleCloudImport}
+          onClose={() => setShowCloudImporter(false)}
+        />
       )}
     </div>
   );

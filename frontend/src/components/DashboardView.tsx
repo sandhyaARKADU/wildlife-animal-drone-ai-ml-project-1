@@ -1,6 +1,6 @@
 import React from 'react';
 import VideoAnalyzer from './VideoAnalyzer';
-import RadarMap from './RadarMap';
+import GoogleLocationMap from './GoogleLocationMap';
 import StatsPanel from './StatsPanel';
 import DetectionList from './DetectionList';
 import type { WildlifeDetection } from '../types';
@@ -23,10 +23,10 @@ const DashboardView: React.FC<DashboardViewProps> = ({ detections, onDetection }
         </div>
       </div>
 
-      {/* Right Column: Radar & List */}
+      {/* Right Column: Map & List */}
       <div className="lg:col-span-4 flex flex-col gap-4 md:gap-6 min-h-0 h-full overflow-auto">
         <div className="flex-shrink-0 h-[320px] lg:h-[400px]">
-          <RadarMap detections={detections} />
+          <GoogleLocationMap detections={detections} />
         </div>
         <div className="flex-1 min-h-[300px]">
           <DetectionList detections={detections} />

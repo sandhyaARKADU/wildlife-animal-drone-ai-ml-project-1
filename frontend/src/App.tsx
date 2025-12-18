@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import DashboardView from './components/DashboardView';
 import ReportsView from './components/ReportsView';
 import AnalyticsView from './components/AnalyticsView';
+import SystemDocsView from './components/SystemDocsView';
 import type { WildlifeDetection } from './types';
 
 const App: React.FC = () => {
@@ -16,7 +17,7 @@ const App: React.FC = () => {
     }
   });
 
-  const [currentView, setCurrentView] = useState<'dashboard' | 'reports' | 'analytics'>('dashboard');
+  const [currentView, setCurrentView] = useState<'dashboard' | 'reports' | 'analytics' | 'docs'>('dashboard');
 
   // Persistence effect
   useEffect(() => {
@@ -76,6 +77,12 @@ const App: React.FC = () => {
                 >
                     Mission Reports
                 </button>
+                <button 
+                    onClick={() => setCurrentView('docs')}
+                    className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${currentView === 'docs' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
+                >
+                    📚 System Docs
+                </button>
             </div>
 
             <div className="flex items-center gap-4 hidden md:flex">
@@ -99,6 +106,9 @@ const App: React.FC = () => {
             )}
             {currentView === 'reports' && (
                 <ReportsView detections={detections} onClearHistory={handleClearHistory} />
+            )}
+            {currentView === 'docs' && (
+                <SystemDocsView />
             )}
         </main>
       </div>

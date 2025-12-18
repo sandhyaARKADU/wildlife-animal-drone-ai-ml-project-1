@@ -1,6 +1,6 @@
 # EcoScan Drone AI - Backend Service
 
-Python/Flask REST API backend for wildlife detection and tracking.
+Python/FastAPI REST API backend for wildlife detection and tracking.
 
 ## Features
 
@@ -16,31 +16,35 @@ Python/Flask REST API backend for wildlife detection and tracking.
 ```
 backend/
 ├── app/
-│   ├── __init__.py          # Flask app factory
-│   ├── api/                  # API route blueprints
-│   │   ├── __init__.py       # Blueprint registration
+│   ├── main.py               # ⭐ FastAPI application entry point
+│   ├── database.py           # ⭐ Database configuration
+│   ├── __init__.py           # Package initialization
+│   ├── api/                  # API route handlers (FastAPI routers)
+│   │   ├── __init__.py
 │   │   ├── auth.py           # Authentication routes
 │   │   ├── missions.py       # Mission CRUD routes
 │   │   ├── detections.py     # Detection routes
 │   │   ├── storage.py        # Cloud storage routes
 │   │   ├── locations.py      # Google Maps routes
 │   │   └── analysis.py       # AI analysis routes
-│   ├── models/               # SQLAlchemy models
+│   ├── models/               # SQLAlchemy 2.0 models
 │   │   ├── __init__.py
 │   │   ├── user.py
 │   │   ├── mission.py
 │   │   ├── detection.py
 │   │   ├── location.py
-│   │   └── storage_config.py
-│   └── services/             # Business logic
-│       ├── __init__.py
-│       ├── storage_service.py   # Multi-provider storage
-│       ├── ai_service.py        # Gemini AI integration
-│       ├── geomap_service.py    # Google Maps integration
-│       └── mission_service.py   # Mission orchestration
-├── config.py                 # Configuration classes
+│   │   ├── storage_config.py
+│   │   └── media.py
+│   ├── services/             # Business logic
+│   │   ├── ai_service.py        # Gemini AI integration
+│   │   ├── geomap_service.py    # Google Maps integration
+│   │   ├── mission_service.py   # Mission orchestration
+│   │   └── storage/             # Multi-provider storage
+│   └── auth_utils.py         # JWT & authentication utilities
+├── config.py                 # Pydantic settings
 ├── requirements.txt          # Python dependencies
-├── run.py                    # Application entry point
+├── start.sh                  # ⭐ Quick start script
+├── HOW_TO_RUN.md             # ⭐ Comprehensive run guide
 └── env.example               # Environment variables template
 ```
 
@@ -104,11 +108,24 @@ flask db upgrade
 
 ### 7. Run Development Server
 
+**Option 1: Using the startup script (easiest)**
 ```bash
-python run.py
+chmod +x start.sh
+./start.sh
 ```
 
-Server will start at: `http://localhost:5000`
+**Option 2: Using Uvicorn directly (recommended)**
+```bash
+uvicorn app.main:app --reload --host 0.0.0.0 --port 5000
+```
+
+**Option 3: Using Python module**
+```bash
+python -m app.main
+```
+
+Server will start at: `http://localhost:5000`  
+API Docs: `http://localhost:5000/api/docs`
 
 ## API Endpoints
 

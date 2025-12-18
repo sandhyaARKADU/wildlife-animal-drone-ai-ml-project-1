@@ -36,6 +36,7 @@ googlemaps==4.10.0
 python-dotenv==1.0.1
 pydantic==2.10.3
 pydantic-settings==2.7.0
+email-validator==2.2.0  # Required for Pydantic EmailStr
 requests==2.32.3
 aiofiles==24.1.0  # Async file operations
 

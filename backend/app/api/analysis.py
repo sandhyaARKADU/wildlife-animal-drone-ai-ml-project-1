@@ -5,7 +5,7 @@ TODO: Migrate from Flask to FastAPI (stub for now)
 from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 
-from app import get_db
+from app.database import get_db
 from app.auth_utils import get_current_user
 from app.models.user import User
 

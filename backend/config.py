@@ -2,7 +2,8 @@
 Application Configuration for FastAPI
 """
 import os
-from typing import List, Set
+from typing import List, Set, Union
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from dotenv import load_dotenv
 
@@ -68,11 +69,19 @@ class Settings(BaseSettings):
     AZURE_STORAGE_KEY: str = ""
     AZURE_CONTAINER: str = ""
     
-    # CORS
-    CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://localhost:3000"]
+    # CORS - Can be string or list
+    CORS_ORIGINS: Union[str, List[str]] = "http://localhost:5173,http://localhost:3000"
     CORS_ALLOW_CREDENTIALS: bool = True
     CORS_ALLOW_METHODS: List[str] = ["*"]
     CORS_ALLOW_HEADERS: List[str] = ["*"]
+    
+    @field_validator('CORS_ORIGINS', mode='before')
+    @classmethod
+    def parse_cors_origins(cls, v):
+        """Parse CORS_ORIGINS from comma-separated string or list"""
+        if isinstance(v, str):
+            return [origin.strip() for origin in v.split(',') if origin.strip()]
+        return v
     
     # Upload Configuration
     MAX_CONTENT_LENGTH: int = 100 * 1024 * 1024  # 100MB
@@ -84,12 +93,6 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 5000
     WORKERS: int = 4
-    
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        # Parse CORS_ORIGINS if it's a string
-        if isinstance(self.CORS_ORIGINS, str):
-            self.CORS_ORIGINS = [origin.strip() for origin in self.CORS_ORIGINS.split(',')]
 
 
 class DevelopmentSettings(Settings):

@@ -48,13 +48,12 @@ const App: React.FC = () => {
         {/* Header */}
         <header className="flex-shrink-0 flex flex-col md:flex-row justify-between items-center mb-4 md:mb-6 pb-4 border-b border-gray-800 gap-4 md:gap-0">
             <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-emerald-600 rounded-lg flex items-center justify-center shadow-lg shadow-emerald-500/20">
+                {/* <div className="w-10 h-10 bg-emerald-600 rounded-lg flex items-center justify-center shadow-lg shadow-emerald-500/20">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-white"><path d="M12 2L2 7l10 5 10-5-10-5zm0 9l2-5-2 5zm0 0l-2-5 2 5z"></path><path d="M2 17l10 5 10-5M2 12l10 5 10-5"></path></svg>
-                </div>
-                <div>
-                    <h1 className="text-2xl font-bold text-white tracking-tight leading-none">ECO<span className="text-emerald-500">SCAN</span></h1>
-                    <p className="text-[10px] text-gray-400 tracking-[0.2em] font-mono">AERIAL INTEL SYSTEM</p>
-                </div>
+                </div> */}
+                {/* <div>
+                    <p className="text-[10px] text-gray-400 tracking-[0.2em] font-mono">POC VERSION of project</p>
+                </div> */}
             </div>
 
             {/* Navigation Tabs */}

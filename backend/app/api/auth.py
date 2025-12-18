@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
-from app import get_db
+from app.database import get_db
 from app.models.user import User
 from app.auth_utils import (
     get_password_hash,

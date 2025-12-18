@@ -6,9 +6,9 @@ interface GoogleLocationMapProps {
   detections: WildlifeDetection[];
 }
 
-// Default center: Nairobi National Park, Kenya
-const DEFAULT_CENTER = { lat: -1.2921, lng: 36.8219 };
-const DEFAULT_ZOOM = 12;
+// Default center: Bandipur National Park, Karnataka, India
+const DEFAULT_CENTER = { lat: 11.6571, lng: 76.6260 };
+const DEFAULT_ZOOM = 11;
 
 const GoogleLocationMap: React.FC<GoogleLocationMapProps> = ({ detections }) => {
   const [selectedDetection, setSelectedDetection] = useState<WildlifeDetection | null>(null);

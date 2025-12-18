@@ -1678,6 +1678,539 @@ const SystemDocsView: React.FC<SystemDocsViewProps> = ({ onClose }) => {
                   </div>
                 </div>
 
+                {/* Infrastructure Scaling Strategy */}
+                <div className="bg-gray-900/50 rounded-xl p-6 mt-6">
+                  <h3 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
+                    <span>🏗️</span>
+                    Infrastructure Scaling Strategy
+                  </h3>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+                    {/* Horizontal Scaling */}
+                    <div className="bg-gradient-to-br from-blue-500/10 to-blue-600/5 border border-blue-500/30 rounded-xl p-5">
+                      <h4 className="font-bold text-blue-200 mb-3 text-lg flex items-center gap-2">
+                        <span>↔️</span>
+                        Horizontal Scaling
+                      </h4>
+                      <div className="space-y-2 text-sm text-gray-300">
+                        <div className="flex items-start gap-2">
+                          <span className="text-blue-400 mt-1">•</span>
+                          <span><strong>API Servers:</strong> Load balanced (2-10 instances)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-blue-400 mt-1">•</span>
+                          <span><strong>Workers:</strong> Auto-scale based on queue depth</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-blue-400 mt-1">•</span>
+                          <span><strong>Database:</strong> Read replicas for queries</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-blue-400 mt-1">•</span>
+                          <span><strong>Cache:</strong> Redis cluster (3-5 nodes)</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Vertical Scaling */}
+                    <div className="bg-gradient-to-br from-purple-500/10 to-purple-600/5 border border-purple-500/30 rounded-xl p-5">
+                      <h4 className="font-bold text-purple-200 mb-3 text-lg flex items-center gap-2">
+                        <span>↕️</span>
+                        Vertical Scaling
+                      </h4>
+                      <div className="space-y-2 text-sm text-gray-300">
+                        <div className="flex items-start gap-2">
+                          <span className="text-purple-400 mt-1">•</span>
+                          <span><strong>CPU Workers:</strong> 2-4 vCPU, 4-8GB RAM</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-purple-400 mt-1">•</span>
+                          <span><strong>GPU Workers:</strong> 4-8 vCPU, 16-32GB RAM, T4 GPU</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-purple-400 mt-1">•</span>
+                          <span><strong>Database:</strong> 8-16 vCPU, 32-64GB RAM</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-purple-400 mt-1">•</span>
+                          <span><strong>Redis:</strong> 2-4 vCPU, 4-16GB RAM</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Auto-scaling Triggers */}
+                  <div className="bg-gray-800/50 rounded-xl p-5 border border-gray-700">
+                    <h4 className="font-bold text-white mb-4 text-lg">Auto-scaling Triggers</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="space-y-2">
+                        <div className="text-sm font-semibold text-emerald-400">CPU Utilization</div>
+                        <div className="text-xs text-gray-400">Scale up: &gt; 70%</div>
+                        <div className="text-xs text-gray-400">Scale down: &lt; 30%</div>
+                      </div>
+                      <div className="space-y-2">
+                        <div className="text-sm font-semibold text-emerald-400">Queue Depth</div>
+                        <div className="text-xs text-gray-400">Scale up: &gt; 1000 jobs</div>
+                        <div className="text-xs text-gray-400">Scale down: &lt; 100 jobs</div>
+                      </div>
+                      <div className="space-y-2">
+                        <div className="text-sm font-semibold text-emerald-400">Response Time</div>
+                        <div className="text-xs text-gray-400">Scale up: &gt; 500ms p95</div>
+                        <div className="text-xs text-gray-400">Scale down: &lt; 200ms p95</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Future Planning & Technology Evolution */}
+                <div className="bg-gray-900/50 rounded-xl p-6 mt-6">
+                  <h3 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
+                    <span>🔮</span>
+                    Future Planning & Technology Evolution
+                  </h3>
+
+                  {/* Short-term (3-6 months) */}
+                  <div className="mb-6">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="px-3 py-1 bg-blue-500/20 border border-blue-500/50 rounded-full text-blue-300 text-sm font-semibold">
+                        Q1-Q2 2025
+                      </div>
+                      <h4 className="font-bold text-white text-lg">Short-term Goals</h4>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {[
+                        {
+                          title: 'Real-time Processing',
+                          items: ['RTSP/WebRTC integration', 'Live drone feed analysis', 'Real-time alerts', 'WebSocket notifications']
+                        },
+                        {
+                          title: 'Advanced Analytics',
+                          items: ['ML-powered insights', 'Population trends', 'Behavior patterns', 'Migration tracking']
+                        },
+                        {
+                          title: 'Multi-tenancy',
+                          items: ['Organization isolation', 'Role-based access', 'Custom branding', 'API rate limits']
+                        },
+                        {
+                          title: 'Mobile Support',
+                          items: ['Progressive Web App', 'Offline capabilities', 'Push notifications', 'Field data collection']
+                        }
+                      ].map((goal) => (
+                        <div key={goal.title} className="bg-gray-800/50 rounded-lg p-4 border border-gray-700">
+                          <h5 className="font-bold text-white mb-3 text-base">{goal.title}</h5>
+                          <div className="space-y-1">
+                            {goal.items.map((item, i) => (
+                              <div key={i} className="flex items-center gap-2 text-sm text-gray-300">
+                                <span className="text-blue-400">→</span>
+                                <span>{item}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Mid-term (6-12 months) */}
+                  <div className="mb-6">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="px-3 py-1 bg-purple-500/20 border border-purple-500/50 rounded-full text-purple-300 text-sm font-semibold">
+                        Q3-Q4 2025
+                      </div>
+                      <h4 className="font-bold text-white text-lg">Mid-term Goals</h4>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {[
+                        {
+                          title: 'Edge Computing',
+                          items: ['On-drone processing', 'Edge AI models', 'Offline mode', 'Local caching']
+                        },
+                        {
+                          title: 'Advanced Models',
+                          items: ['Species-specific models', 'Behavior classification', 'Age/health detection', 'Individual identification']
+                        },
+                        {
+                          title: 'Integration Hub',
+                          items: ['REST API', 'GraphQL support', 'Webhooks', 'Third-party connectors']
+                        },
+                        {
+                          title: 'Enterprise Features',
+                          items: ['SSO/SAML', 'Audit logging', 'Compliance reports', 'SLA guarantees']
+                        }
+                      ].map((goal) => (
+                        <div key={goal.title} className="bg-gray-800/50 rounded-lg p-4 border border-gray-700">
+                          <h5 className="font-bold text-white mb-3 text-base">{goal.title}</h5>
+                          <div className="space-y-1">
+                            {goal.items.map((item, i) => (
+                              <div key={i} className="flex items-center gap-2 text-sm text-gray-300">
+                                <span className="text-purple-400">→</span>
+                                <span>{item}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Long-term (12+ months) */}
+                  <div>
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="px-3 py-1 bg-emerald-500/20 border border-emerald-500/50 rounded-full text-emerald-300 text-sm font-semibold">
+                        2026+
+                      </div>
+                      <h4 className="font-bold text-white text-lg">Long-term Vision</h4>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {[
+                        {
+                          title: 'AI Evolution',
+                          items: ['Autonomous monitoring', 'Predictive analytics', 'Self-learning models', 'Multi-modal AI']
+                        },
+                        {
+                          title: 'Global Scale',
+                          items: ['Multi-region deployment', 'CDN integration', 'Edge POP network', 'Global load balancing']
+                        },
+                        {
+                          title: 'Research Platform',
+                          items: ['Data sharing', 'Collaborative tools', 'Research API', 'Academic partnerships']
+                        }
+                      ].map((goal) => (
+                        <div key={goal.title} className="bg-gray-800/50 rounded-lg p-4 border border-gray-700">
+                          <h5 className="font-bold text-white mb-3 text-base">{goal.title}</h5>
+                          <div className="space-y-1">
+                            {goal.items.map((item, i) => (
+                              <div key={i} className="flex items-center gap-2 text-sm text-gray-300">
+                                <span className="text-emerald-400">→</span>
+                                <span>{item}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Performance Optimization */}
+                <div className="bg-gray-900/50 rounded-xl p-6 mt-6">
+                  <h3 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
+                    <span>⚡</span>
+                    Performance Optimization
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {/* Database Optimization */}
+                    <div className="bg-gray-800/50 rounded-xl p-5 border border-gray-700">
+                      <h4 className="font-bold text-white mb-3 flex items-center gap-2">
+                        <span className="text-yellow-400">🗄️</span>
+                        Database Optimization
+                      </h4>
+                      <div className="space-y-2 text-sm text-gray-300">
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>Index optimization for frequent queries</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>Query result caching (Redis)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>Connection pooling (100+ connections)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>Partitioning by date/mission</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-yellow-400">•</span>
+                          <span>Archive old data to cold storage</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* API Optimization */}
+                    <div className="bg-gray-800/50 rounded-xl p-5 border border-gray-700">
+                      <h4 className="font-bold text-white mb-3 flex items-center gap-2">
+                        <span className="text-cyan-400">🚀</span>
+                        API Optimization
+                      </h4>
+                      <div className="space-y-2 text-sm text-gray-300">
+                        <div className="flex items-start gap-2">
+                          <span className="text-cyan-400">•</span>
+                          <span>Response compression (gzip/brotli)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-cyan-400">•</span>
+                          <span>Pagination for large datasets</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-cyan-400">•</span>
+                          <span>GraphQL for flexible queries</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-cyan-400">•</span>
+                          <span>Rate limiting per user/API key</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-cyan-400">•</span>
+                          <span>CDN for static assets</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Processing Optimization */}
+                    <div className="bg-gray-800/50 rounded-xl p-5 border border-gray-700">
+                      <h4 className="font-bold text-white mb-3 flex items-center gap-2">
+                        <span className="text-green-400">⚙️</span>
+                        Processing Optimization
+                      </h4>
+                      <div className="space-y-2 text-sm text-gray-300">
+                        <div className="flex items-start gap-2">
+                          <span className="text-green-400">•</span>
+                          <span>Adaptive frame sampling (2-10s intervals)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-green-400">•</span>
+                          <span>Batch processing (multiple frames at once)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-green-400">•</span>
+                          <span>Frame deduplication (hash-based)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-green-400">•</span>
+                          <span>GPU utilization monitoring</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-green-400">•</span>
+                          <span>Parallel video processing</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* ML Model Optimization */}
+                    <div className="bg-gray-800/50 rounded-xl p-5 border border-gray-700">
+                      <h4 className="font-bold text-white mb-3 flex items-center gap-2">
+                        <span className="text-purple-400">🤖</span>
+                        ML Model Optimization
+                      </h4>
+                      <div className="space-y-2 text-sm text-gray-300">
+                        <div className="flex items-start gap-2">
+                          <span className="text-purple-400">•</span>
+                          <span>Model quantization (INT8/FP16)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-purple-400">•</span>
+                          <span>TensorRT optimization for GPU</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-purple-400">•</span>
+                          <span>ONNX runtime for cross-platform</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-purple-400">•</span>
+                          <span>Model pruning (reduce size by 40%)</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-purple-400">•</span>
+                          <span>Ensemble models for accuracy</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Monitoring & Observability */}
+                <div className="bg-gray-900/50 rounded-xl p-6 mt-6">
+                  <h3 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
+                    <span>📊</span>
+                    Monitoring & Observability
+                  </h3>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5">
+                    {/* Metrics */}
+                    <div className="bg-gradient-to-br from-blue-500/10 to-blue-600/5 border border-blue-500/30 rounded-xl p-5">
+                      <h4 className="font-bold text-blue-200 mb-3">Metrics (Prometheus)</h4>
+                      <div className="space-y-2 text-xs text-gray-300">
+                        <div>• API response times (p50, p95, p99)</div>
+                        <div>• Worker processing rates</div>
+                        <div>• Queue depths & wait times</div>
+                        <div>• Database query performance</div>
+                        <div>• GPU/CPU utilization</div>
+                        <div>• Error rates by endpoint</div>
+                      </div>
+                    </div>
+
+                    {/* Logging */}
+                    <div className="bg-gradient-to-br from-purple-500/10 to-purple-600/5 border border-purple-500/30 rounded-xl p-5">
+                      <h4 className="font-bold text-purple-200 mb-3">Logging (ELK Stack)</h4>
+                      <div className="space-y-2 text-xs text-gray-300">
+                        <div>• Structured JSON logging</div>
+                        <div>• Request/response tracking</div>
+                        <div>• Error stack traces</div>
+                        <div>• Audit logs (who, what, when)</div>
+                        <div>• Security events</div>
+                        <div>• Performance bottlenecks</div>
+                      </div>
+                    </div>
+
+                    {/* Tracing */}
+                    <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-600/5 border border-emerald-500/30 rounded-xl p-5">
+                      <h4 className="font-bold text-emerald-200 mb-3">Tracing (Jaeger)</h4>
+                      <div className="space-y-2 text-xs text-gray-300">
+                        <div>• Distributed request tracing</div>
+                        <div>• Service dependency maps</div>
+                        <div>• Latency breakdown</div>
+                        <div>• Database query traces</div>
+                        <div>• External API calls</div>
+                        <div>• Worker job flows</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Alerting Rules */}
+                  <div className="bg-gray-800/50 rounded-xl p-5 border border-gray-700">
+                    <h4 className="font-bold text-white mb-4">Critical Alerts</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                      {[
+                        { name: 'High Error Rate', threshold: '> 5% in 5 min', severity: 'Critical', color: 'red' },
+                        { name: 'API Slow Response', threshold: '> 1s p95', severity: 'Warning', color: 'yellow' },
+                        { name: 'Queue Backup', threshold: '> 10K jobs', severity: 'Warning', color: 'yellow' },
+                        { name: 'Database Down', threshold: 'Connection failed', severity: 'Critical', color: 'red' },
+                        { name: 'Worker Failures', threshold: '> 10% failure rate', severity: 'Warning', color: 'yellow' },
+                        { name: 'Cost Spike', threshold: '> 150% of avg', severity: 'Warning', color: 'yellow' }
+                      ].map((alert) => (
+                        <div key={alert.name} className="bg-gray-900/50 rounded-lg p-3 border border-gray-700">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="font-semibold text-white text-sm">{alert.name}</span>
+                            <span className={`text-xs px-2 py-1 rounded-full ${alert.color === 'red' ? 'bg-red-500/20 text-red-300' : 'bg-yellow-500/20 text-yellow-300'}`}>
+                              {alert.severity}
+                            </span>
+                          </div>
+                          <div className="text-xs text-gray-400">{alert.threshold}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Security & Compliance */}
+                <div className="bg-gray-900/50 rounded-xl p-6 mt-6">
+                  <h3 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
+                    <span>🔒</span>
+                    Security & Compliance
+                  </h3>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {/* Security Layers */}
+                    <div className="space-y-4">
+                      <div className="bg-gradient-to-br from-red-500/10 to-red-600/5 border border-red-500/30 rounded-xl p-5">
+                        <h4 className="font-bold text-red-200 mb-3">Security Measures</h4>
+                        <div className="space-y-2 text-sm text-gray-300">
+                          <div className="flex items-start gap-2">
+                            <span className="text-red-400">•</span>
+                            <span><strong>Network:</strong> HTTPS/TLS 1.3, WAF, DDoS protection</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-red-400">•</span>
+                            <span><strong>Auth:</strong> JWT tokens, OAuth 2.0, MFA support</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-red-400">•</span>
+                            <span><strong>Data:</strong> Encryption at rest (AES-256)</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-red-400">•</span>
+                            <span><strong>Secrets:</strong> Vault/KMS for API keys</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-red-400">•</span>
+                            <span><strong>Access:</strong> RBAC, least privilege principle</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="bg-gradient-to-br from-yellow-500/10 to-yellow-600/5 border border-yellow-500/30 rounded-xl p-5">
+                        <h4 className="font-bold text-yellow-200 mb-3">Data Privacy</h4>
+                        <div className="space-y-2 text-sm text-gray-300">
+                          <div className="flex items-start gap-2">
+                            <span className="text-yellow-400">•</span>
+                            <span>GDPR compliance (data portability, right to deletion)</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-yellow-400">•</span>
+                            <span>Data retention policies (configurable)</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-yellow-400">•</span>
+                            <span>PII anonymization where applicable</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-yellow-400">•</span>
+                            <span>Audit logging for compliance</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Compliance & Standards */}
+                    <div className="space-y-4">
+                      <div className="bg-gradient-to-br from-blue-500/10 to-blue-600/5 border border-blue-500/30 rounded-xl p-5">
+                        <h4 className="font-bold text-blue-200 mb-3">Disaster Recovery</h4>
+                        <div className="space-y-2 text-sm text-gray-300">
+                          <div className="flex items-start gap-2">
+                            <span className="text-blue-400">•</span>
+                            <span><strong>Backups:</strong> Daily automated backups</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-blue-400">•</span>
+                            <span><strong>RTO:</strong> Recovery Time Objective &lt; 4 hours</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-blue-400">•</span>
+                            <span><strong>RPO:</strong> Recovery Point Objective &lt; 1 hour</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-blue-400">•</span>
+                            <span><strong>Geo-redundancy:</strong> Multi-region replication</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-blue-400">•</span>
+                            <span><strong>Failover:</strong> Automated failover to standby</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="bg-gradient-to-br from-purple-500/10 to-purple-600/5 border border-purple-500/30 rounded-xl p-5">
+                        <h4 className="font-bold text-purple-200 mb-3">CI/CD Pipeline</h4>
+                        <div className="space-y-2 text-sm text-gray-300">
+                          <div className="flex items-start gap-2">
+                            <span className="text-purple-400">•</span>
+                            <span>Automated testing (unit, integration, e2e)</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-purple-400">•</span>
+                            <span>Security scanning (SAST, DAST)</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-purple-400">•</span>
+                            <span>Dependency vulnerability checks</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-purple-400">•</span>
+                            <span>Blue-green deployments (zero downtime)</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-purple-400">•</span>
+                            <span>Automated rollback on failures</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 {/* Documentation Links */}
                 <div className="mt-6 bg-gradient-to-r from-emerald-500/10 to-blue-500/10 border-2 border-emerald-500/30 rounded-xl p-6">
                   <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">

@@ -165,7 +165,7 @@ const GoogleLocationMap: React.FC<GoogleLocationMapProps> = ({ detections }) => 
       <div className="flex-1 relative rounded-lg overflow-hidden border border-gray-800">
         <APIProvider apiKey={apiKey}>
           <Map
-            mapId="ecoscan-wildlife-map"
+            mapId="wildlife-detection-map"
             defaultCenter={mapCenter}
             defaultZoom={mapZoom}
             center={mapCenter}

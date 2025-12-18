@@ -1,5 +1,5 @@
 {
-  "name": "EcoScan Drone AI",
+  "name": "Wildlife Detection System",
   "description": "AI-powered wildlife detection and tracking system for analyzing drone footage. Upload video files to detect, identify, and track wildlife species using Gemini Vision.",
   "requestFramePermissions": [
     "camera"

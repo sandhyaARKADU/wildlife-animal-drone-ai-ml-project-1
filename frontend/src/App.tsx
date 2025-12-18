@@ -9,7 +9,7 @@ const App: React.FC = () => {
   // Load initial state from local storage safely
   const [detections, setDetections] = useState<WildlifeDetection[]>(() => {
     try {
-      const saved = localStorage.getItem('ecoScanDetections');
+      const saved = localStorage.getItem('wildlifeDetections');
       return saved ? JSON.parse(saved) : [];
     } catch (e) {
       console.error("Failed to load history", e);
@@ -22,7 +22,7 @@ const App: React.FC = () => {
   // Persistence effect
   useEffect(() => {
     try {
-      localStorage.setItem('ecoScanDetections', JSON.stringify(detections));
+      localStorage.setItem('wildlifeDetections', JSON.stringify(detections));
     } catch (e) {
       console.error("Storage quota exceeded", e);
       // Optional: Logic to trim old entries could go here
@@ -36,7 +36,7 @@ const App: React.FC = () => {
   const handleClearHistory = () => {
     if (window.confirm('Are you sure you want to clear all detection history? This cannot be undone.')) {
         setDetections([]);
-        localStorage.removeItem('ecoScanDetections');
+        localStorage.removeItem('wildlifeDetections');
     }
   };
 

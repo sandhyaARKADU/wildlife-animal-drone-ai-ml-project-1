@@ -1,6 +1,94 @@
 import React, { useState } from 'react';
 
 type Section = 'overview' | 'architecture' | 'user-flow' | 'data-flow' | 'database' | 'services';
+type ColorName = 'blue' | 'emerald' | 'purple' | 'yellow' | 'orange' | 'cyan' | 'green';
+
+// Color mapping helper with static Tailwind classes
+const getColorClasses = (color: ColorName) => {
+  const colors: Record<ColorName, {
+    bg: string;
+    bgLight: string;
+    bgHover: string;
+    border: string;
+    text: string;
+    textLight: string;
+    gradient: string;
+    shadow: string;
+  }> = {
+    blue: {
+      bg: 'bg-blue-500',
+      bgLight: 'bg-blue-500/20',
+      bgHover: 'bg-blue-500/30',
+      border: 'border-blue-500/50',
+      text: 'text-blue-400',
+      textLight: 'text-blue-200',
+      gradient: 'from-blue-500/30 to-blue-600/20',
+      shadow: 'shadow-blue-500/30',
+    },
+    emerald: {
+      bg: 'bg-emerald-500',
+      bgLight: 'bg-emerald-500/20',
+      bgHover: 'bg-emerald-500/30',
+      border: 'border-emerald-500/50',
+      text: 'text-emerald-400',
+      textLight: 'text-emerald-200',
+      gradient: 'from-emerald-500/30 to-emerald-600/20',
+      shadow: 'shadow-emerald-500/30',
+    },
+    purple: {
+      bg: 'bg-purple-500',
+      bgLight: 'bg-purple-500/20',
+      bgHover: 'bg-purple-500/30',
+      border: 'border-purple-500/50',
+      text: 'text-purple-400',
+      textLight: 'text-purple-200',
+      gradient: 'from-purple-500/30 to-purple-600/20',
+      shadow: 'shadow-purple-500/30',
+    },
+    yellow: {
+      bg: 'bg-yellow-500',
+      bgLight: 'bg-yellow-500/20',
+      bgHover: 'bg-yellow-500/30',
+      border: 'border-yellow-500/50',
+      text: 'text-yellow-400',
+      textLight: 'text-yellow-200',
+      gradient: 'from-yellow-500/30 to-yellow-600/20',
+      shadow: 'shadow-yellow-500/30',
+    },
+    orange: {
+      bg: 'bg-orange-500',
+      bgLight: 'bg-orange-500/20',
+      bgHover: 'bg-orange-500/30',
+      border: 'border-orange-500/50',
+      text: 'text-orange-400',
+      textLight: 'text-orange-200',
+      gradient: 'from-orange-500/30 to-orange-600/20',
+      shadow: 'shadow-orange-500/30',
+    },
+    cyan: {
+      bg: 'bg-cyan-500',
+      bgLight: 'bg-cyan-500/20',
+      bgHover: 'bg-cyan-500/30',
+      border: 'border-cyan-500/50',
+      text: 'text-cyan-400',
+      textLight: 'text-cyan-200',
+      gradient: 'from-cyan-500/30 to-cyan-600/20',
+      shadow: 'shadow-cyan-500/30',
+    },
+    green: {
+      bg: 'bg-green-500',
+      bgLight: 'bg-green-500/20',
+      bgHover: 'bg-green-500/30',
+      border: 'border-green-500/50',
+      text: 'text-green-400',
+      textLight: 'text-green-200',
+      gradient: 'from-green-500/30 to-green-600/20',
+      shadow: 'shadow-green-500/30',
+    },
+  };
+  
+  return colors[color] || colors.blue;
+};
 
 const SystemDocsView: React.FC = () => {
   const [activeSection, setActiveSection] = useState<Section>('overview');
@@ -11,18 +99,18 @@ const SystemDocsView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 p-6">
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 p-4 md:p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold text-white mb-2 flex items-center gap-3">
+        <div className="mb-6 md:mb-8">
+          <h1 className="text-3xl md:text-4xl font-bold text-white mb-2 flex items-center gap-3 tracking-tight">
             <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500">
               <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
               <path d="M2 17l10 5 10-5M2 12l10 5 10-5"></path>
             </svg>
-            EcoScan System Documentation
+            System Documentation
           </h1>
-          <p className="text-gray-400">Complete system design, architecture, and data flow documentation</p>
+          <p className="text-gray-400 text-sm md:text-base">Complete system design, architecture, and data flow documentation</p>
         </div>
 
         {/* Navigation Tabs */}
@@ -38,10 +126,10 @@ const SystemDocsView: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveSection(tab.id as Section)}
-              className={`px-4 py-2 rounded-lg font-medium transition-all ${
+              className={`px-4 py-2.5 rounded-lg font-semibold text-sm transition-all ${
                 activeSection === tab.id
-                  ? 'bg-emerald-600 text-white shadow-lg'
-                  : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+                  ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/30'
+                  : 'bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white'
               }`}
             >
               <span className="mr-2">{tab.icon}</span>
@@ -55,7 +143,7 @@ const SystemDocsView: React.FC = () => {
           {/* Overview Section */}
           {activeSection === 'overview' && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              <div className="glass-panel rounded-xl p-6">
+              <div className="glass-panel rounded-xl p-6 hover:scale-105 transition-transform">
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-12 h-12 bg-blue-500/20 rounded-lg flex items-center justify-center">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-blue-400">
@@ -65,13 +153,13 @@ const SystemDocsView: React.FC = () => {
                   <h3 className="text-xl font-bold text-white">System Purpose</h3>
                 </div>
                 <p className="text-gray-300 leading-relaxed">
-                  EcoScan is an AI-powered wildlife detection and tracking system designed to analyze drone footage
+                  This is an AI-powered wildlife detection and tracking system designed to analyze drone footage
                   and identify animals in their natural habitat. The system processes video and image data to detect,
                   classify, and track wildlife with geographic location mapping.
                 </p>
               </div>
 
-              <div className="glass-panel rounded-xl p-6">
+              <div className="glass-panel rounded-xl p-6 hover:scale-105 transition-transform">
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-12 h-12 bg-emerald-500/20 rounded-lg flex items-center justify-center">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-emerald-400">
@@ -105,7 +193,7 @@ const SystemDocsView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="glass-panel rounded-xl p-6">
+              <div className="glass-panel rounded-xl p-6 hover:scale-105 transition-transform">
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-12 h-12 bg-purple-500/20 rounded-lg flex items-center justify-center">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-purple-400">
@@ -142,102 +230,123 @@ const SystemDocsView: React.FC = () => {
             </div>
           )}
 
-          {/* Architecture Section */}
+          {/* Architecture Section with Connected Services */}
           {activeSection === 'architecture' && (
             <div className="space-y-6">
               <div className="glass-panel rounded-xl p-6">
-                <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
+                <h2 className="text-2xl md:text-3xl font-bold text-white mb-6 flex items-center gap-2">
                   <span>🏗️</span>
                   System Architecture
                 </h2>
                 
-                {/* Architecture Diagram */}
-                <div className="bg-gray-900/50 rounded-lg p-6 mb-6 overflow-x-auto">
-                  <div className="min-w-[800px]">
+                {/* Architecture Diagram with Connections */}
+                <div className="bg-gray-900/50 rounded-xl p-6 md:p-8 mb-6 overflow-x-auto">
+                  <div className="min-w-[900px]">
                     {/* Frontend Layer */}
-                    <div className="mb-6">
-                      <h3 className="text-lg font-semibold text-blue-400 mb-3">Frontend Layer (React + TypeScript)</h3>
+                    <div className="mb-8">
+                      <h3 className="text-lg font-bold text-blue-400 mb-4 flex items-center gap-2">
+                        <span className="w-3 h-3 bg-blue-500 rounded-full"></span>
+                        Frontend Layer (React + TypeScript)
+                      </h3>
                       <div className="grid grid-cols-4 gap-4">
-                        <div className="bg-blue-500/20 border border-blue-500/50 rounded-lg p-4 text-center">
-                          <div className="text-2xl mb-2">📱</div>
-                          <div className="text-sm font-medium text-white">Dashboard</div>
-                          <div className="text-xs text-gray-400 mt-1">Live Operations</div>
-                        </div>
-                        <div className="bg-blue-500/20 border border-blue-500/50 rounded-lg p-4 text-center">
-                          <div className="text-2xl mb-2">📊</div>
-                          <div className="text-sm font-medium text-white">Analytics</div>
-                          <div className="text-xs text-gray-400 mt-1">Data Insights</div>
-                        </div>
-                        <div className="bg-blue-500/20 border border-blue-500/50 rounded-lg p-4 text-center">
-                          <div className="text-2xl mb-2">📄</div>
-                          <div className="text-sm font-medium text-white">Reports</div>
-                          <div className="text-xs text-gray-400 mt-1">Mission History</div>
-                        </div>
-                        <div className="bg-blue-500/20 border border-blue-500/50 rounded-lg p-4 text-center">
-                          <div className="text-2xl mb-2">🗺️</div>
-                          <div className="text-sm font-medium text-white">Maps</div>
-                          <div className="text-xs text-gray-400 mt-1">Location View</div>
-                        </div>
+                        {[
+                          { icon: '📱', title: 'Dashboard', desc: 'Live Operations' },
+                          { icon: '📊', title: 'Analytics', desc: 'Data Insights' },
+                          { icon: '📄', title: 'Reports', desc: 'Mission History' },
+                          { icon: '🗺️', title: 'Maps', desc: 'Location View' },
+                        ].map((comp) => (
+                          <div key={comp.title} className="bg-blue-500/20 border-2 border-blue-500/50 rounded-xl p-4 text-center hover:bg-blue-500/30 transition-all shadow-lg">
+                            <div className="text-3xl mb-2">{comp.icon}</div>
+                            <div className="text-sm font-bold text-white">{comp.title}</div>
+                            <div className="text-xs text-gray-300 mt-1">{comp.desc}</div>
+                          </div>
+                        ))}
                       </div>
+                    </div>
+
+                    {/* Connection Arrow */}
+                    <div className="flex justify-center mb-6">
+                      <div className="w-1 h-12 bg-gradient-to-b from-blue-500 to-emerald-500 rounded-full"></div>
                     </div>
 
                     {/* API Gateway */}
-                    <div className="mb-6 flex justify-center">
-                      <div className="bg-gradient-to-r from-emerald-500/20 to-blue-500/20 border border-emerald-500/50 rounded-lg p-4 px-8">
-                        <div className="text-lg font-semibold text-white">🌐 API Gateway (FastAPI)</div>
-                        <div className="text-sm text-gray-400 mt-1">RESTful API Endpoints</div>
+                    <div className="mb-8 flex justify-center">
+                      <div className="bg-gradient-to-r from-emerald-500/30 to-blue-500/30 border-2 border-emerald-400/60 rounded-xl p-6 px-12 shadow-lg hover:scale-105 transition-transform">
+                        <div className="text-2xl font-bold text-white mb-2 flex items-center justify-center gap-2">
+                          <span>🌐</span>
+                          API Gateway (FastAPI)
+                        </div>
+                        <div className="text-sm text-gray-300 text-center">RESTful API Endpoints</div>
                       </div>
+                    </div>
+
+                    {/* Connection Arrow */}
+                    <div className="flex justify-center mb-6">
+                      <div className="w-1 h-12 bg-gradient-to-b from-emerald-500 to-purple-500 rounded-full"></div>
                     </div>
 
                     {/* Backend Services */}
-                    <div className="mb-6">
-                      <h3 className="text-lg font-semibold text-emerald-400 mb-3">Backend Services (FastAPI)</h3>
+                    <div className="mb-8">
+                      <h3 className="text-lg font-bold text-emerald-400 mb-4 flex items-center gap-2">
+                        <span className="w-3 h-3 bg-emerald-500 rounded-full"></span>
+                        Backend Services (FastAPI)
+                      </h3>
                       <div className="grid grid-cols-3 gap-4">
-                        <div className="bg-emerald-500/20 border border-emerald-500/50 rounded-lg p-4">
-                          <div className="text-lg font-medium text-white mb-2">🔐 Auth Service</div>
-                          <div className="text-xs text-gray-300">JWT Authentication</div>
-                          <div className="text-xs text-gray-300">User Management</div>
-                        </div>
-                        <div className="bg-emerald-500/20 border border-emerald-500/50 rounded-lg p-4">
-                          <div className="text-lg font-medium text-white mb-2">🤖 AI Analysis</div>
-                          <div className="text-xs text-gray-300">Gemini API Integration</div>
-                          <div className="text-xs text-gray-300">Image Processing</div>
-                        </div>
-                        <div className="bg-emerald-500/20 border border-emerald-500/50 rounded-lg p-4">
-                          <div className="text-lg font-medium text-white mb-2">📦 Storage</div>
-                          <div className="text-xs text-gray-300">Cloud Integration</div>
-                          <div className="text-xs text-gray-300">File Management</div>
-                        </div>
+                        {[
+                          { icon: '🔐', title: 'Auth Service', desc: ['JWT Authentication', 'User Management'] },
+                          { icon: '🤖', title: 'AI Analysis', desc: ['Gemini API Integration', 'Image Processing'] },
+                          { icon: '📦', title: 'Storage', desc: ['Cloud Integration', 'File Management'] },
+                        ].map((service) => (
+                          <div key={service.title} className="bg-emerald-500/20 border-2 border-emerald-500/50 rounded-xl p-5 hover:bg-emerald-500/30 transition-all shadow-lg">
+                            <div className="text-2xl mb-2">{service.icon}</div>
+                            <div className="text-base font-bold text-white mb-2">{service.title}</div>
+                            {service.desc.map((d, i) => (
+                              <div key={i} className="text-xs text-gray-300">{d}</div>
+                            ))}
+                          </div>
+                        ))}
                       </div>
                     </div>
 
+                    {/* Connection Arrow */}
+                    <div className="flex justify-center mb-6">
+                      <div className="w-1 h-12 bg-gradient-to-b from-emerald-500 to-purple-500 rounded-full"></div>
+                    </div>
+
                     {/* Database */}
-                    <div className="mb-6 flex justify-center">
-                      <div className="bg-purple-500/20 border border-purple-500/50 rounded-lg p-4 px-8">
-                        <div className="text-lg font-semibold text-white">🗄️ MySQL Database</div>
-                        <div className="text-sm text-gray-400 mt-1">Data Persistence Layer</div>
+                    <div className="mb-8 flex justify-center">
+                      <div className="bg-gradient-to-r from-purple-500/30 to-purple-600/20 border-2 border-purple-400/60 rounded-xl p-6 px-12 shadow-lg hover:scale-105 transition-transform">
+                        <div className="text-2xl font-bold text-white mb-2 flex items-center justify-center gap-2">
+                          <span>🗄️</span>
+                          MySQL Database
+                        </div>
+                        <div className="text-sm text-gray-300 text-center">Data Persistence Layer</div>
                       </div>
+                    </div>
+
+                    {/* Connection Arrow */}
+                    <div className="flex justify-center mb-6">
+                      <div className="w-1 h-12 bg-gradient-to-b from-purple-500 to-yellow-500 rounded-full"></div>
                     </div>
 
                     {/* External Services */}
                     <div>
-                      <h3 className="text-lg font-semibold text-yellow-400 mb-3">External Services</h3>
+                      <h3 className="text-lg font-bold text-yellow-400 mb-4 flex items-center gap-2">
+                        <span className="w-3 h-3 bg-yellow-500 rounded-full"></span>
+                        External Services
+                      </h3>
                       <div className="grid grid-cols-3 gap-4">
-                        <div className="bg-yellow-500/20 border border-yellow-500/50 rounded-lg p-4 text-center">
-                          <div className="text-2xl mb-2">🤖</div>
-                          <div className="text-sm font-medium text-white">Google Gemini</div>
-                          <div className="text-xs text-gray-400">AI Detection</div>
-                        </div>
-                        <div className="bg-yellow-500/20 border border-yellow-500/50 rounded-lg p-4 text-center">
-                          <div className="text-2xl mb-2">🗺️</div>
-                          <div className="text-sm font-medium text-white">Google Maps</div>
-                          <div className="text-xs text-gray-400">Location Services</div>
-                        </div>
-                        <div className="bg-yellow-500/20 border border-yellow-500/50 rounded-lg p-4 text-center">
-                          <div className="text-2xl mb-2">☁️</div>
-                          <div className="text-sm font-medium text-white">Cloud Storage</div>
-                          <div className="text-xs text-gray-400">Drive/S3/Azure</div>
-                        </div>
+                        {[
+                          { icon: '🤖', title: 'Google Gemini', desc: 'AI Detection' },
+                          { icon: '🗺️', title: 'Google Maps', desc: 'Location Services' },
+                          { icon: '☁️', title: 'Cloud Storage', desc: 'Drive/S3/Azure' },
+                        ].map((ext) => (
+                          <div key={ext.title} className="bg-yellow-500/20 border-2 border-yellow-500/50 rounded-xl p-4 text-center hover:bg-yellow-500/30 transition-all shadow-lg">
+                            <div className="text-3xl mb-2">{ext.icon}</div>
+                            <div className="text-sm font-bold text-white">{ext.title}</div>
+                            <div className="text-xs text-gray-300 mt-1">{ext.desc}</div>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -245,24 +354,54 @@ const SystemDocsView: React.FC = () => {
 
                 {/* Architecture Details */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-gray-800/50 rounded-lg p-4">
-                    <h4 className="font-semibold text-white mb-2">Frontend Architecture</h4>
-                    <ul className="text-sm text-gray-300 space-y-1">
-                      <li>• React 19 with TypeScript</li>
-                      <li>• Vite for build tooling</li>
-                      <li>• Tailwind CSS for styling</li>
-                      <li>• Component-based architecture</li>
-                      <li>• State management with React Hooks</li>
+                  <div className="bg-gray-800/50 rounded-xl p-5 border border-gray-700">
+                    <h4 className="font-bold text-white mb-3 text-lg">Frontend Architecture</h4>
+                    <ul className="text-sm text-gray-300 space-y-2">
+                      <li className="flex items-center gap-2">
+                        <span className="text-emerald-400">•</span>
+                        <span>React 19 with TypeScript</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="text-emerald-400">•</span>
+                        <span>Vite for build tooling</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="text-emerald-400">•</span>
+                        <span>Tailwind CSS for styling</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="text-emerald-400">•</span>
+                        <span>Component-based architecture</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="text-emerald-400">•</span>
+                        <span>State management with React Hooks</span>
+                      </li>
                     </ul>
                   </div>
-                  <div className="bg-gray-800/50 rounded-lg p-4">
-                    <h4 className="font-semibold text-white mb-2">Backend Architecture</h4>
-                    <ul className="text-sm text-gray-300 space-y-1">
-                      <li>• FastAPI async framework</li>
-                      <li>• SQLAlchemy 2.0 ORM</li>
-                      <li>• RESTful API design</li>
-                      <li>• JWT authentication</li>
-                      <li>• CORS middleware</li>
+                  <div className="bg-gray-800/50 rounded-xl p-5 border border-gray-700">
+                    <h4 className="font-bold text-white mb-3 text-lg">Backend Architecture</h4>
+                    <ul className="text-sm text-gray-300 space-y-2">
+                      <li className="flex items-center gap-2">
+                        <span className="text-emerald-400">•</span>
+                        <span>FastAPI async framework</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="text-emerald-400">•</span>
+                        <span>SQLAlchemy 2.0 ORM</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="text-emerald-400">•</span>
+                        <span>RESTful API design</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="text-emerald-400">•</span>
+                        <span>JWT authentication</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="text-emerald-400">•</span>
+                        <span>CORS middleware</span>
+                      </li>
                     </ul>
                   </div>
                 </div>
@@ -270,63 +409,84 @@ const SystemDocsView: React.FC = () => {
             </div>
           )}
 
-          {/* User Flow Section */}
+          {/* User Flow Section with Connected Steps */}
           {activeSection === 'user-flow' && (
             <div className="space-y-6">
               <div className="glass-panel rounded-xl p-6">
-                <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
+                <h2 className="text-2xl md:text-3xl font-bold text-white mb-6 flex items-center gap-2">
                   <span>👤</span>
                   User Flow & Workflow
                 </h2>
 
-                {/* User Flow Diagram */}
-                <div className="bg-gray-900/50 rounded-lg p-6 mb-6 overflow-x-auto">
-                  <div className="min-w-[900px]">
-                    <div className="flex items-center justify-between mb-8">
-                      {/* Step 1 */}
+                {/* User Flow Diagram with Visual Connections */}
+                <div className="bg-gray-900/50 rounded-xl p-6 md:p-8 mb-6 overflow-x-auto">
+                  <div className="min-w-[1000px]">
+                    <div className="flex items-center justify-between">
+                      {/* Step 1: Login/Register */}
                       <div className="flex flex-col items-center">
-                        <div className="w-16 h-16 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold text-xl mb-2">
+                        <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center text-white font-bold text-2xl mb-4 shadow-xl border-4 border-blue-300">
                           1
                         </div>
-                        <div className="bg-blue-500/20 border border-blue-500/50 rounded-lg p-4 w-48 text-center">
-                          <div className="text-lg font-semibold text-white mb-1">Login/Register</div>
-                          <div className="text-xs text-gray-300">User Authentication</div>
+                        <div className="bg-gradient-to-br from-blue-500/30 to-blue-600/20 border-2 border-blue-400/60 rounded-xl p-5 w-64 text-center hover:bg-blue-500/40 transition-all shadow-lg">
+                          <div className="text-lg font-bold text-white mb-2">Login/Register</div>
+                          <div className="text-xs text-gray-200">User Authentication</div>
                         </div>
                       </div>
-                      <div className="flex-1 h-1 bg-gradient-to-r from-blue-500 to-emerald-500 mx-4"></div>
-
-                      {/* Step 2 */}
+                      {/* Connection 1 */}
+                      <div className="flex-1 mx-6 relative">
+                        <div className="h-2 bg-gradient-to-r from-blue-500 via-blue-400 to-emerald-500 rounded-full shadow-lg"></div>
+                        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-gray-900 rounded-full p-2 border-2 border-white/20">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="text-emerald-400">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                          </svg>
+                        </div>
+                      </div>
+                      {/* Step 2: Upload Media */}
                       <div className="flex flex-col items-center">
-                        <div className="w-16 h-16 bg-emerald-500 rounded-full flex items-center justify-center text-white font-bold text-xl mb-2">
+                        <div className="w-20 h-20 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-full flex items-center justify-center text-white font-bold text-2xl mb-4 shadow-xl border-4 border-emerald-300">
                           2
                         </div>
-                        <div className="bg-emerald-500/20 border border-emerald-500/50 rounded-lg p-4 w-48 text-center">
-                          <div className="text-lg font-semibold text-white mb-1">Upload Media</div>
-                          <div className="text-xs text-gray-300">Local or Cloud</div>
+                        <div className="bg-gradient-to-br from-emerald-500/30 to-emerald-600/20 border-2 border-emerald-400/60 rounded-xl p-5 w-64 text-center hover:bg-emerald-500/40 transition-all shadow-lg">
+                          <div className="text-lg font-bold text-white mb-2">Upload Media</div>
+                          <div className="text-xs text-gray-200">Local or Cloud</div>
                         </div>
                       </div>
-                      <div className="flex-1 h-1 bg-gradient-to-r from-emerald-500 to-purple-500 mx-4"></div>
-
-                      {/* Step 3 */}
+                      {/* Connection 2 */}
+                      <div className="flex-1 mx-6 relative">
+                        <div className="h-2 bg-gradient-to-r from-emerald-500 via-emerald-400 to-purple-500 rounded-full shadow-lg"></div>
+                        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-gray-900 rounded-full p-2 border-2 border-white/20">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="text-purple-400">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                          </svg>
+                        </div>
+                      </div>
+                      {/* Step 3: AI Analysis */}
                       <div className="flex flex-col items-center">
-                        <div className="w-16 h-16 bg-purple-500 rounded-full flex items-center justify-center text-white font-bold text-xl mb-2">
+                        <div className="w-20 h-20 bg-gradient-to-br from-purple-500 to-purple-600 rounded-full flex items-center justify-center text-white font-bold text-2xl mb-4 shadow-xl border-4 border-purple-300">
                           3
                         </div>
-                        <div className="bg-purple-500/20 border border-purple-500/50 rounded-lg p-4 w-48 text-center">
-                          <div className="text-lg font-semibold text-white mb-1">AI Analysis</div>
-                          <div className="text-xs text-gray-300">Gemini Processing</div>
+                        <div className="bg-gradient-to-br from-purple-500/30 to-purple-600/20 border-2 border-purple-400/60 rounded-xl p-5 w-64 text-center hover:bg-purple-500/40 transition-all shadow-lg">
+                          <div className="text-lg font-bold text-white mb-2">AI Analysis</div>
+                          <div className="text-xs text-gray-200">Gemini Processing</div>
                         </div>
                       </div>
-                      <div className="flex-1 h-1 bg-gradient-to-r from-purple-500 to-yellow-500 mx-4"></div>
-
-                      {/* Step 4 */}
+                      {/* Connection 3 */}
+                      <div className="flex-1 mx-6 relative">
+                        <div className="h-2 bg-gradient-to-r from-purple-500 via-purple-400 to-yellow-500 rounded-full shadow-lg"></div>
+                        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-gray-900 rounded-full p-2 border-2 border-white/20">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="text-yellow-400">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                          </svg>
+                        </div>
+                      </div>
+                      {/* Step 4: View Results */}
                       <div className="flex flex-col items-center">
-                        <div className="w-16 h-16 bg-yellow-500 rounded-full flex items-center justify-center text-white font-bold text-xl mb-2">
+                        <div className="w-20 h-20 bg-gradient-to-br from-yellow-500 to-yellow-600 rounded-full flex items-center justify-center text-white font-bold text-2xl mb-4 shadow-xl border-4 border-yellow-300">
                           4
                         </div>
-                        <div className="bg-yellow-500/20 border border-yellow-500/50 rounded-lg p-4 w-48 text-center">
-                          <div className="text-lg font-semibold text-white mb-1">View Results</div>
-                          <div className="text-xs text-gray-300">Map & Analytics</div>
+                        <div className="bg-gradient-to-br from-yellow-500/30 to-yellow-600/20 border-2 border-yellow-400/60 rounded-xl p-5 w-64 text-center hover:bg-yellow-500/40 transition-all shadow-lg">
+                          <div className="text-lg font-bold text-white mb-2">View Results</div>
+                          <div className="text-xs text-gray-200">Map & Analytics</div>
                         </div>
                       </div>
                     </div>
@@ -383,28 +543,28 @@ const SystemDocsView: React.FC = () => {
                   ].map((flow) => (
                     <div
                       key={flow.step}
-                      className="bg-gray-800/50 rounded-lg p-4 cursor-pointer hover:bg-gray-800 transition-colors"
+                      className="bg-gray-800/50 rounded-xl p-5 cursor-pointer hover:bg-gray-800 transition-all border-2 border-gray-700 hover:border-emerald-500/50 hover:scale-[1.02]"
                       onClick={() => toggleCard(`flow-${flow.step}`)}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 bg-emerald-500/20 rounded-lg flex items-center justify-center text-emerald-400 font-bold">
+                          <div className="w-16 h-16 bg-emerald-500/20 rounded-xl flex items-center justify-center text-emerald-400 font-bold text-2xl border-2 border-emerald-500/50">
                             {flow.step}
                           </div>
                           <div>
-                            <h3 className="font-semibold text-white">{flow.title}</h3>
-                            <p className="text-sm text-gray-400">{flow.description}</p>
+                            <h3 className="font-bold text-white text-xl">{flow.title}</h3>
+                            <p className="text-sm text-gray-300 mt-1">{flow.description}</p>
                           </div>
                         </div>
                         <svg
                           xmlns="http://www.w3.org/2000/svg"
-                          width="20"
-                          height="20"
+                          width="24"
+                          height="24"
                           viewBox="0 0 24 24"
                           fill="none"
                           stroke="currentColor"
                           strokeWidth="2"
-                          className={`text-gray-400 transition-transform ${
+                          className={`text-gray-400 transition-transform duration-300 ${
                             expandedCard === `flow-${flow.step}` ? 'rotate-180' : ''
                           }`}
                         >
@@ -412,12 +572,12 @@ const SystemDocsView: React.FC = () => {
                         </svg>
                       </div>
                       {expandedCard === `flow-${flow.step}` && (
-                        <div className="mt-4 pt-4 border-t border-gray-700">
-                          <ul className="space-y-2">
+                        <div className="mt-5 pt-5 border-t-2 border-gray-700">
+                          <ul className="space-y-3">
                             {flow.details.map((detail, idx) => (
-                              <li key={idx} className="flex items-start gap-2 text-sm text-gray-300">
-                                <span className="text-emerald-400 mt-1">→</span>
-                                <span>{detail}</span>
+                              <li key={idx} className="flex items-start gap-3 text-sm text-gray-200">
+                                <span className="text-emerald-400 mt-1 font-bold text-lg">→</span>
+                                <span className="leading-relaxed">{detail}</span>
                               </li>
                             ))}
                           </ul>
@@ -430,140 +590,244 @@ const SystemDocsView: React.FC = () => {
             </div>
           )}
 
-          {/* Data Flow Section */}
+          {/* Data Flow Section with Connected Pipeline */}
           {activeSection === 'data-flow' && (
             <div className="space-y-6">
               <div className="glass-panel rounded-xl p-6">
-                <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
+                <h2 className="text-2xl md:text-3xl font-bold text-white mb-6 flex items-center gap-2">
                   <span>🔄</span>
                   Data Processing Flow
                 </h2>
 
-                {/* Data Flow Diagram */}
-                <div className="bg-gray-900/50 rounded-lg p-6 mb-6">
+                {/* Data Flow Diagram with Visual Connections */}
+                <div className="bg-gray-900/50 rounded-xl p-6 md:p-8 mb-6">
                   <div className="space-y-6">
-                    {/* Input */}
+                    {/* Input Data */}
                     <div className="flex items-center gap-4">
-                      <div className="bg-blue-500/20 border border-blue-500/50 rounded-lg p-4 flex-1">
-                        <div className="font-semibold text-white mb-2">📥 Input Data</div>
-                        <div className="text-sm text-gray-300">Video/Image files from local or cloud storage</div>
+                      <div className="bg-gradient-to-br from-blue-500/30 to-blue-600/20 border-2 border-blue-400/60 rounded-xl p-6 flex-1 hover:bg-blue-500/40 transition-all shadow-lg">
+                        <div className="font-bold text-white mb-3 text-xl flex items-center gap-3">
+                          <span className="text-3xl">📥</span>
+                          <span>Input Data</span>
+                        </div>
+                        <div className="text-sm text-gray-200">Video/Image files from local or cloud storage</div>
                       </div>
-                      <div className="text-2xl">→</div>
+                      <div className="flex flex-col items-center">
+                        <div className="w-12 h-12 bg-gradient-to-b from-blue-500 to-emerald-500 rounded-full flex items-center justify-center shadow-lg border-4 border-white/10">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" className="text-white">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                          </svg>
+                        </div>
+                      </div>
                     </div>
 
                     {/* Processing */}
                     <div className="flex items-center gap-4">
-                      <div className="bg-emerald-500/20 border border-emerald-500/50 rounded-lg p-4 flex-1">
-                        <div className="font-semibold text-white mb-2">⚙️ Processing</div>
-                        <div className="text-sm text-gray-300 space-y-1">
-                          <div>• Frame extraction (for videos)</div>
-                          <div>• Image preprocessing</div>
-                          <div>• Base64 encoding</div>
-                          <div>• API request preparation</div>
+                      <div className="bg-gradient-to-br from-emerald-500/30 to-emerald-600/20 border-2 border-emerald-400/60 rounded-xl p-6 flex-1 hover:bg-emerald-500/40 transition-all shadow-lg">
+                        <div className="font-bold text-white mb-3 text-xl flex items-center gap-3">
+                          <span className="text-3xl">⚙️</span>
+                          <span>Processing</span>
+                        </div>
+                        <div className="text-sm text-gray-200 space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-emerald-400 font-bold">•</span>
+                            <span>Frame extraction (for videos)</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-emerald-400 font-bold">•</span>
+                            <span>Image preprocessing</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-emerald-400 font-bold">•</span>
+                            <span>Base64 encoding</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-emerald-400 font-bold">•</span>
+                            <span>API request preparation</span>
+                          </div>
                         </div>
                       </div>
-                      <div className="text-2xl">→</div>
+                      <div className="flex flex-col items-center">
+                        <div className="w-12 h-12 bg-gradient-to-b from-emerald-500 to-purple-500 rounded-full flex items-center justify-center shadow-lg border-4 border-white/10">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" className="text-white">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                          </svg>
+                        </div>
+                      </div>
                     </div>
 
                     {/* AI Analysis */}
                     <div className="flex items-center gap-4">
-                      <div className="bg-purple-500/20 border border-purple-500/50 rounded-lg p-4 flex-1">
-                        <div className="font-semibold text-white mb-2">🤖 AI Analysis (Gemini)</div>
-                        <div className="text-sm text-gray-300 space-y-1">
-                          <div>• Image sent to Gemini API</div>
-                          <div>• Object detection & classification</div>
-                          <div>• Species identification</div>
-                          <div>• Confidence scoring</div>
-                          <div>• Bounding box coordinates</div>
+                      <div className="bg-gradient-to-br from-purple-500/30 to-purple-600/20 border-2 border-purple-400/60 rounded-xl p-6 flex-1 hover:bg-purple-500/40 transition-all shadow-lg">
+                        <div className="font-bold text-white mb-3 text-xl flex items-center gap-3">
+                          <span className="text-3xl">🤖</span>
+                          <span>AI Analysis (Gemini)</span>
+                        </div>
+                        <div className="text-sm text-gray-200 space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-purple-400 font-bold">•</span>
+                            <span>Image sent to Gemini API</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-purple-400 font-bold">•</span>
+                            <span>Object detection & classification</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-purple-400 font-bold">•</span>
+                            <span>Species identification</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-purple-400 font-bold">•</span>
+                            <span>Confidence scoring</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-purple-400 font-bold">•</span>
+                            <span>Bounding box coordinates</span>
+                          </div>
                         </div>
                       </div>
-                      <div className="text-2xl">→</div>
+                      <div className="flex flex-col items-center">
+                        <div className="w-12 h-12 bg-gradient-to-b from-purple-500 to-yellow-500 rounded-full flex items-center justify-center shadow-lg border-4 border-white/10">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" className="text-white">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                          </svg>
+                        </div>
+                      </div>
                     </div>
 
-                    {/* Storage */}
+                    {/* Data Storage */}
                     <div className="flex items-center gap-4">
-                      <div className="bg-yellow-500/20 border border-yellow-500/50 rounded-lg p-4 flex-1">
-                        <div className="font-semibold text-white mb-2">💾 Data Storage</div>
-                        <div className="text-sm text-gray-300 space-y-1">
-                          <div>• Detection records saved to MySQL</div>
-                          <div>• Location data stored</div>
-                          <div>• Thumbnails generated</div>
-                          <div>• Mission tracking updated</div>
+                      <div className="bg-gradient-to-br from-yellow-500/30 to-yellow-600/20 border-2 border-yellow-400/60 rounded-xl p-6 flex-1 hover:bg-yellow-500/40 transition-all shadow-lg">
+                        <div className="font-bold text-white mb-3 text-xl flex items-center gap-3">
+                          <span className="text-3xl">💾</span>
+                          <span>Data Storage</span>
+                        </div>
+                        <div className="text-sm text-gray-200 space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-yellow-400 font-bold">•</span>
+                            <span>Detection records saved to MySQL</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-yellow-400 font-bold">•</span>
+                            <span>Location data stored</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-yellow-400 font-bold">•</span>
+                            <span>Thumbnails generated</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-yellow-400 font-bold">•</span>
+                            <span>Mission tracking updated</span>
+                          </div>
                         </div>
                       </div>
-                      <div className="text-2xl">→</div>
+                      <div className="flex flex-col items-center">
+                        <div className="w-12 h-12 bg-gradient-to-b from-yellow-500 to-green-500 rounded-full flex items-center justify-center shadow-lg border-4 border-white/10">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" className="text-white">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                          </svg>
+                        </div>
+                      </div>
                     </div>
 
-                    {/* Output */}
-                    <div className="bg-green-500/20 border border-green-500/50 rounded-lg p-4">
-                      <div className="font-semibold text-white mb-2">📤 Output & Visualization</div>
-                      <div className="text-sm text-gray-300 space-y-1">
-                        <div>• Results displayed on map</div>
-                        <div>• Analytics dashboard updated</div>
-                        <div>• Reports generated</div>
-                        <div>• Real-time notifications</div>
+                    {/* Output & Visualization */}
+                    <div className="bg-gradient-to-br from-green-500/30 to-green-600/20 border-2 border-green-400/60 rounded-xl p-6 hover:bg-green-500/40 transition-all shadow-lg">
+                      <div className="font-bold text-white mb-3 text-xl flex items-center gap-3">
+                        <span className="text-3xl">📤</span>
+                        <span>Output & Visualization</span>
+                      </div>
+                      <div className="text-sm text-gray-200 space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-green-400 font-bold">•</span>
+                          <span>Results displayed on map</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-green-400 font-bold">•</span>
+                          <span>Analytics dashboard updated</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-green-400 font-bold">•</span>
+                          <span>Reports generated</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-green-400 font-bold">•</span>
+                          <span>Real-time notifications</span>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* API Request/Response Flow */}
-                <div className="bg-gray-800/50 rounded-lg p-6">
-                  <h3 className="text-lg font-semibold text-white mb-4">API Request Flow</h3>
-                  <div className="space-y-3">
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                {/* API Request/Response Flow with Connections */}
+                <div className="bg-gray-800/50 rounded-xl p-6 border-2 border-gray-700">
+                  <h3 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
+                    <span className="w-3 h-3 bg-emerald-400 rounded-full animate-pulse"></span>
+                    API Request Flow
+                  </h3>
+                  <div className="space-y-4">
+                    {/* Step 1 */}
+                    <div className="flex items-start gap-4">
+                      <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0 border-2 border-blue-300 shadow-lg">
                         1
                       </div>
-                      <div className="flex-1">
-                        <div className="font-medium text-white">Frontend → Backend</div>
-                        <div className="text-sm text-gray-400 mt-1">
-                          POST /api/v1/analyze/frame - Send image data with analysis options
-                        </div>
+                      <div className="flex-1 bg-gray-900/50 rounded-lg p-4 border-2 border-gray-700 hover:border-emerald-500/50 transition-all">
+                        <div className="font-semibold text-white mb-1 text-lg">Frontend → Backend</div>
+                        <div className="text-sm text-gray-300">POST /api/v1/analyze/frame - Send image data with analysis options</div>
                       </div>
                     </div>
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 bg-emerald-500 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                    <div className="flex justify-center -my-2">
+                      <div className="w-1 h-6 bg-gradient-to-b from-blue-500 to-emerald-500 rounded-full"></div>
+                    </div>
+
+                    {/* Step 2 */}
+                    <div className="flex items-start gap-4">
+                      <div className="w-12 h-12 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0 border-2 border-emerald-300 shadow-lg">
                         2
                       </div>
-                      <div className="flex-1">
-                        <div className="font-medium text-white">Backend → Gemini API</div>
-                        <div className="text-sm text-gray-400 mt-1">
-                          Send base64 image with prompt for wildlife detection
-                        </div>
+                      <div className="flex-1 bg-gray-900/50 rounded-lg p-4 border-2 border-gray-700 hover:border-emerald-500/50 transition-all">
+                        <div className="font-semibold text-white mb-1 text-lg">Backend → Gemini API</div>
+                        <div className="text-sm text-gray-300">Send base64 image with prompt for wildlife detection</div>
                       </div>
                     </div>
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                    <div className="flex justify-center -my-2">
+                      <div className="w-1 h-6 bg-gradient-to-b from-emerald-500 to-purple-500 rounded-full"></div>
+                    </div>
+
+                    {/* Step 3 */}
+                    <div className="flex items-start gap-4">
+                      <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-purple-600 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0 border-2 border-purple-300 shadow-lg">
                         3
                       </div>
-                      <div className="flex-1">
-                        <div className="font-medium text-white">Gemini API → Backend</div>
-                        <div className="text-sm text-gray-400 mt-1">
-                          Return JSON with species, confidence, bounding boxes, behavior
-                        </div>
+                      <div className="flex-1 bg-gray-900/50 rounded-lg p-4 border-2 border-gray-700 hover:border-emerald-500/50 transition-all">
+                        <div className="font-semibold text-white mb-1 text-lg">Gemini API → Backend</div>
+                        <div className="text-sm text-gray-300">Return JSON with species, confidence, bounding boxes, behavior</div>
                       </div>
                     </div>
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 bg-yellow-500 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                    <div className="flex justify-center -my-2">
+                      <div className="w-1 h-6 bg-gradient-to-b from-purple-500 to-yellow-500 rounded-full"></div>
+                    </div>
+
+                    {/* Step 4 */}
+                    <div className="flex items-start gap-4">
+                      <div className="w-12 h-12 bg-gradient-to-br from-yellow-500 to-yellow-600 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0 border-2 border-yellow-300 shadow-lg">
                         4
                       </div>
-                      <div className="flex-1">
-                        <div className="font-medium text-white">Backend → Database</div>
-                        <div className="text-sm text-gray-400 mt-1">
-                          Save detection, location, bounding boxes to MySQL
-                        </div>
+                      <div className="flex-1 bg-gray-900/50 rounded-lg p-4 border-2 border-gray-700 hover:border-emerald-500/50 transition-all">
+                        <div className="font-semibold text-white mb-1 text-lg">Backend → Database</div>
+                        <div className="text-sm text-gray-300">Save detection, location, bounding boxes to MySQL</div>
                       </div>
                     </div>
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                    <div className="flex justify-center -my-2">
+                      <div className="w-1 h-6 bg-gradient-to-b from-yellow-500 to-green-500 rounded-full"></div>
+                    </div>
+
+                    {/* Step 5 */}
+                    <div className="flex items-start gap-4">
+                      <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0 border-2 border-green-300 shadow-lg">
                         5
                       </div>
-                      <div className="flex-1">
-                        <div className="font-medium text-white">Backend → Frontend</div>
-                        <div className="text-sm text-gray-400 mt-1">
-                          Return detection results with location data
-                        </div>
+                      <div className="flex-1 bg-gray-900/50 rounded-lg p-4 border-2 border-gray-700 hover:border-emerald-500/50 transition-all">
+                        <div className="font-semibold text-white mb-1 text-lg">Backend → Frontend</div>
+                        <div className="text-sm text-gray-300">Return detection results with location data</div>
                       </div>
                     </div>
                   </div>
@@ -572,348 +836,537 @@ const SystemDocsView: React.FC = () => {
             </div>
           )}
 
-          {/* Database Schema Section */}
+          {/* Database Schema Section with Enhanced Colors */}
           {activeSection === 'database' && (
             <div className="space-y-6">
               <div className="glass-panel rounded-xl p-6">
-                <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
+                <h2 className="text-2xl md:text-3xl font-bold text-white mb-6 flex items-center gap-2">
                   <span>🗄️</span>
                   Database Schema
                 </h2>
 
-                {/* ER Diagram */}
-                <div className="bg-gray-900/50 rounded-lg p-6 mb-6 overflow-x-auto">
-                  <div className="min-w-[1000px]">
-                    <div className="grid grid-cols-4 gap-4 mb-6">
+                {/* ER Diagram with Enhanced Colors and Typography */}
+                <div className="bg-gray-900/50 rounded-xl p-6 md:p-8 mb-6 overflow-x-auto">
+                  <div className="min-w-[1100px]">
+                    <div className="grid grid-cols-4 gap-5 mb-6">
                       {/* Users Table */}
-                      <div className="bg-blue-500/20 border border-blue-500/50 rounded-lg p-4">
-                        <div className="font-bold text-blue-400 mb-3 text-center">👤 users</div>
-                        <div className="space-y-1 text-xs">
-                          <div className="bg-gray-800/50 p-1 rounded">id (PK)</div>
-                          <div className="bg-gray-800/50 p-1 rounded">email (UNIQUE)</div>
-                          <div className="bg-gray-800/50 p-1 rounded">password_hash</div>
-                          <div className="bg-gray-800/50 p-1 rounded">name</div>
-                          <div className="bg-gray-800/50 p-1 rounded">role</div>
-                          <div className="bg-gray-800/50 p-1 rounded">is_active</div>
-                          <div className="bg-gray-800/50 p-1 rounded">created_at</div>
+                      <div className="bg-gradient-to-br from-blue-500/40 via-blue-600/30 to-blue-700/20 border-2 border-blue-400/70 rounded-xl p-5 shadow-xl hover:shadow-blue-500/30 transition-all hover:scale-105">
+                        <div className="font-bold text-blue-200 mb-4 text-center text-base uppercase tracking-wider flex items-center justify-center gap-2">
+                          <span className="text-xl">👤</span>
+                          <span>users</span>
+                        </div>
+                        <div className="space-y-2 text-xs">
+                          <div className="bg-blue-900/60 p-2 rounded-lg border-2 border-blue-700/70 font-mono text-blue-100 font-semibold">id (PK)</div>
+                          <div className="bg-blue-900/60 p-2 rounded-lg border-2 border-blue-700/70 font-mono text-blue-100 font-semibold">email (UNIQUE)</div>
+                          <div className="bg-blue-900/50 p-2 rounded-lg border border-blue-700/50 text-blue-200">password_hash</div>
+                          <div className="bg-blue-900/50 p-2 rounded-lg border border-blue-700/50 text-blue-200">name</div>
+                          <div className="bg-blue-900/50 p-2 rounded-lg border border-blue-700/50 text-blue-200">role</div>
+                          <div className="bg-blue-900/50 p-2 rounded-lg border border-blue-700/50 text-blue-200">is_active</div>
+                          <div className="bg-blue-900/50 p-2 rounded-lg border border-blue-700/50 text-blue-200">created_at</div>
                         </div>
                       </div>
 
                       {/* Missions Table */}
-                      <div className="bg-emerald-500/20 border border-emerald-500/50 rounded-lg p-4">
-                        <div className="font-bold text-emerald-400 mb-3 text-center">📋 missions</div>
-                        <div className="space-y-1 text-xs">
-                          <div className="bg-gray-800/50 p-1 rounded">id (PK)</div>
-                          <div className="bg-gray-800/50 p-1 rounded">user_id (FK → users)</div>
-                          <div className="bg-gray-800/50 p-1 rounded">name</div>
-                          <div className="bg-gray-800/50 p-1 rounded">status</div>
-                          <div className="bg-gray-800/50 p-1 rounded">source_type</div>
-                          <div className="bg-gray-800/50 p-1 rounded">total_frames</div>
-                          <div className="bg-gray-800/50 p-1 rounded">processed_frames</div>
+                      <div className="bg-gradient-to-br from-emerald-500/40 via-emerald-600/30 to-emerald-700/20 border-2 border-emerald-400/70 rounded-xl p-5 shadow-xl hover:shadow-emerald-500/30 transition-all hover:scale-105">
+                        <div className="font-bold text-emerald-200 mb-4 text-center text-base uppercase tracking-wider flex items-center justify-center gap-2">
+                          <span className="text-xl">📋</span>
+                          <span>missions</span>
+                        </div>
+                        <div className="space-y-2 text-xs">
+                          <div className="bg-emerald-900/60 p-2 rounded-lg border-2 border-emerald-700/70 font-mono text-emerald-100 font-semibold">id (PK)</div>
+                          <div className="bg-emerald-900/60 p-2 rounded-lg border-2 border-emerald-700/70 font-mono text-emerald-100 font-semibold">user_id (FK → users)</div>
+                          <div className="bg-emerald-900/50 p-2 rounded-lg border border-emerald-700/50 text-emerald-200">name</div>
+                          <div className="bg-emerald-900/50 p-2 rounded-lg border border-emerald-700/50 text-emerald-200">status</div>
+                          <div className="bg-emerald-900/50 p-2 rounded-lg border border-emerald-700/50 text-emerald-200">source_type</div>
+                          <div className="bg-emerald-900/50 p-2 rounded-lg border border-emerald-700/50 text-emerald-200">total_frames</div>
+                          <div className="bg-emerald-900/50 p-2 rounded-lg border border-emerald-700/50 text-emerald-200">processed_frames</div>
                         </div>
                       </div>
 
                       {/* Detections Table */}
-                      <div className="bg-purple-500/20 border border-purple-500/50 rounded-lg p-4">
-                        <div className="font-bold text-purple-400 mb-3 text-center">🔍 detections</div>
-                        <div className="space-y-1 text-xs">
-                          <div className="bg-gray-800/50 p-1 rounded">id (PK)</div>
-                          <div className="bg-gray-800/50 p-1 rounded">mission_id (FK → missions)</div>
-                          <div className="bg-gray-800/50 p-1 rounded">species</div>
-                          <div className="bg-gray-800/50 p-1 rounded">count</div>
-                          <div className="bg-gray-800/50 p-1 rounded">confidence</div>
-                          <div className="bg-gray-800/50 p-1 rounded">behavior</div>
-                          <div className="bg-gray-800/50 p-1 rounded">timestamp</div>
+                      <div className="bg-gradient-to-br from-purple-500/40 via-purple-600/30 to-purple-700/20 border-2 border-purple-400/70 rounded-xl p-5 shadow-xl hover:shadow-purple-500/30 transition-all hover:scale-105">
+                        <div className="font-bold text-purple-200 mb-4 text-center text-base uppercase tracking-wider flex items-center justify-center gap-2">
+                          <span className="text-xl">🔍</span>
+                          <span>detections</span>
+                        </div>
+                        <div className="space-y-2 text-xs">
+                          <div className="bg-purple-900/60 p-2 rounded-lg border-2 border-purple-700/70 font-mono text-purple-100 font-semibold">id (PK)</div>
+                          <div className="bg-purple-900/60 p-2 rounded-lg border-2 border-purple-700/70 font-mono text-purple-100 font-semibold">mission_id (FK → missions)</div>
+                          <div className="bg-purple-900/50 p-2 rounded-lg border border-purple-700/50 text-purple-200">species</div>
+                          <div className="bg-purple-900/50 p-2 rounded-lg border border-purple-700/50 text-purple-200">count</div>
+                          <div className="bg-purple-900/50 p-2 rounded-lg border border-purple-700/50 text-purple-200">confidence</div>
+                          <div className="bg-purple-900/50 p-2 rounded-lg border border-purple-700/50 text-purple-200">behavior</div>
+                          <div className="bg-purple-900/50 p-2 rounded-lg border border-purple-700/50 text-purple-200">timestamp</div>
                         </div>
                       </div>
 
                       {/* Locations Table */}
-                      <div className="bg-yellow-500/20 border border-yellow-500/50 rounded-lg p-4">
-                        <div className="font-bold text-yellow-400 mb-3 text-center">📍 locations</div>
-                        <div className="space-y-1 text-xs">
-                          <div className="bg-gray-800/50 p-1 rounded">id (PK)</div>
-                          <div className="bg-gray-800/50 p-1 rounded">detection_id (FK → detections)</div>
-                          <div className="bg-gray-800/50 p-1 rounded">latitude</div>
-                          <div className="bg-gray-800/50 p-1 rounded">longitude</div>
-                          <div className="bg-gray-800/50 p-1 rounded">altitude</div>
-                          <div className="bg-gray-800/50 p-1 rounded">address</div>
+                      <div className="bg-gradient-to-br from-yellow-500/40 via-yellow-600/30 to-yellow-700/20 border-2 border-yellow-400/70 rounded-xl p-5 shadow-xl hover:shadow-yellow-500/30 transition-all hover:scale-105">
+                        <div className="font-bold text-yellow-200 mb-4 text-center text-base uppercase tracking-wider flex items-center justify-center gap-2">
+                          <span className="text-xl">📍</span>
+                          <span>locations</span>
+                        </div>
+                        <div className="space-y-2 text-xs">
+                          <div className="bg-yellow-900/60 p-2 rounded-lg border-2 border-yellow-700/70 font-mono text-yellow-100 font-semibold">id (PK)</div>
+                          <div className="bg-yellow-900/60 p-2 rounded-lg border-2 border-yellow-700/70 font-mono text-yellow-100 font-semibold">detection_id (FK → detections)</div>
+                          <div className="bg-yellow-900/50 p-2 rounded-lg border border-yellow-700/50 text-yellow-200">latitude</div>
+                          <div className="bg-yellow-900/50 p-2 rounded-lg border border-yellow-700/50 text-yellow-200">longitude</div>
+                          <div className="bg-yellow-900/50 p-2 rounded-lg border border-yellow-700/50 text-yellow-200">altitude</div>
+                          <div className="bg-yellow-900/50 p-2 rounded-lg border border-yellow-700/50 text-yellow-200">address</div>
                         </div>
                       </div>
                     </div>
 
-                    {/* Relationships */}
-                    <div className="bg-gray-800/50 rounded-lg p-4">
-                      <div className="text-sm text-gray-300 space-y-2">
-                        <div className="flex items-center gap-2">
-                          <span className="text-blue-400">users</span>
-                          <span>1:N</span>
-                          <span className="text-emerald-400">missions</span>
-                          <span className="text-gray-500">(One user has many missions)</span>
+                    {/* Relationships with Enhanced Visual Connections */}
+                    <div className="bg-gradient-to-br from-gray-800/80 to-gray-900/80 rounded-xl p-6 border-2 border-gray-600">
+                      <h4 className="text-base font-bold text-white mb-5 uppercase tracking-wider flex items-center gap-2">
+                        <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse"></span>
+                        Table Relationships
+                      </h4>
+                      <div className="space-y-4">
+                        {/* users → missions */}
+                        <div className="flex items-center gap-4 bg-gray-900/50 p-4 rounded-lg border border-gray-700 hover:border-emerald-500/50 transition-all">
+                          <div className="bg-gradient-to-r from-blue-500/40 to-blue-600/30 px-4 py-2.5 rounded-lg border-2 border-blue-400/60 font-mono text-sm font-bold text-blue-200">
+                            users
+                          </div>
+                          <div className="text-emerald-400 font-bold text-lg">1:N</div>
+                          <div className="flex-1 h-1 bg-gradient-to-r from-blue-500/50 via-emerald-500/50 to-emerald-500/50 rounded-full"></div>
+                          <div className="bg-gradient-to-r from-emerald-500/40 to-emerald-600/30 px-4 py-2.5 rounded-lg border-2 border-emerald-400/60 font-mono text-sm font-bold text-emerald-200">
+                            missions
+                          </div>
+                          <div className="text-gray-400 text-sm ml-2 italic">(One user has many missions)</div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-emerald-400">missions</span>
-                          <span>1:N</span>
-                          <span className="text-purple-400">detections</span>
-                          <span className="text-gray-500">(One mission has many detections)</span>
+                        {/* missions → detections */}
+                        <div className="flex items-center gap-4 bg-gray-900/50 p-4 rounded-lg border border-gray-700 hover:border-emerald-500/50 transition-all">
+                          <div className="bg-gradient-to-r from-emerald-500/40 to-emerald-600/30 px-4 py-2.5 rounded-lg border-2 border-emerald-400/60 font-mono text-sm font-bold text-emerald-200">
+                            missions
+                          </div>
+                          <div className="text-purple-400 font-bold text-lg">1:N</div>
+                          <div className="flex-1 h-1 bg-gradient-to-r from-emerald-500/50 via-purple-500/50 to-purple-500/50 rounded-full"></div>
+                          <div className="bg-gradient-to-r from-purple-500/40 to-purple-600/30 px-4 py-2.5 rounded-lg border-2 border-purple-400/60 font-mono text-sm font-bold text-purple-200">
+                            detections
+                          </div>
+                          <div className="text-gray-400 text-sm ml-2 italic">(One mission has many detections)</div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-purple-400">detections</span>
-                          <span>1:1</span>
-                          <span className="text-yellow-400">locations</span>
-                          <span className="text-gray-500">(One detection has one location)</span>
+                        {/* detections → locations */}
+                        <div className="flex items-center gap-4 bg-gray-900/50 p-4 rounded-lg border border-gray-700 hover:border-emerald-500/50 transition-all">
+                          <div className="bg-gradient-to-r from-purple-500/40 to-purple-600/30 px-4 py-2.5 rounded-lg border-2 border-purple-400/60 font-mono text-sm font-bold text-purple-200">
+                            detections
+                          </div>
+                          <div className="text-yellow-400 font-bold text-lg">1:1</div>
+                          <div className="flex-1 h-1 bg-gradient-to-r from-purple-500/50 via-yellow-500/50 to-yellow-500/50 rounded-full"></div>
+                          <div className="bg-gradient-to-r from-yellow-500/40 to-yellow-600/30 px-4 py-2.5 rounded-lg border-2 border-yellow-400/60 font-mono text-sm font-bold text-yellow-200">
+                            locations
+                          </div>
+                          <div className="text-gray-400 text-sm ml-2 italic">(One detection has one location)</div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-purple-400">detections</span>
-                          <span>1:N</span>
-                          <span className="text-orange-400">bounding_boxes</span>
-                          <span className="text-gray-500">(One detection has many bounding boxes)</span>
+                        {/* detections → bounding_boxes */}
+                        <div className="flex items-center gap-4 bg-gray-900/50 p-4 rounded-lg border border-gray-700 hover:border-emerald-500/50 transition-all">
+                          <div className="bg-gradient-to-r from-purple-500/40 to-purple-600/30 px-4 py-2.5 rounded-lg border-2 border-purple-400/60 font-mono text-sm font-bold text-purple-200">
+                            detections
+                          </div>
+                          <div className="text-orange-400 font-bold text-lg">1:N</div>
+                          <div className="flex-1 h-1 bg-gradient-to-r from-purple-500/50 via-orange-500/50 to-orange-500/50 rounded-full"></div>
+                          <div className="bg-gradient-to-r from-orange-500/40 to-orange-600/30 px-4 py-2.5 rounded-lg border-2 border-orange-400/60 font-mono text-sm font-bold text-orange-200">
+                            bounding_boxes
+                          </div>
+                          <div className="text-gray-400 text-sm ml-2 italic">(One detection has many bounding boxes)</div>
                         </div>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Table Details */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {[
-                    {
-                      name: 'users',
-                      color: 'blue',
-                      description: 'Stores user accounts and authentication data',
-                      keyFields: ['id', 'email', 'password_hash', 'role'],
-                    },
-                    {
-                      name: 'missions',
-                      color: 'emerald',
-                      description: 'Groups detections from a single analysis session',
-                      keyFields: ['id', 'user_id', 'name', 'status', 'source_type'],
-                    },
-                    {
-                      name: 'detections',
-                      color: 'purple',
-                      description: 'Individual wildlife detection results',
-                      keyFields: ['id', 'mission_id', 'species', 'confidence', 'timestamp'],
-                    },
-                    {
-                      name: 'locations',
-                      color: 'yellow',
-                      description: 'Geographic coordinates for each detection',
-                      keyFields: ['id', 'detection_id', 'latitude', 'longitude'],
-                    },
-                    {
-                      name: 'bounding_boxes',
-                      color: 'orange',
-                      description: 'Bounding box coordinates for detected animals',
-                      keyFields: ['id', 'detection_id', 'xmin', 'ymin', 'xmax', 'ymax'],
-                    },
-                    {
-                      name: 'storage_configs',
-                      color: 'cyan',
-                      description: 'Cloud storage configuration for users',
-                      keyFields: ['id', 'user_id', 'provider', 'credentials'],
-                    },
-                  ].map((table) => (
-                    <div
-                      key={table.name}
-                      className={`bg-${table.color}-500/20 border border-${table.color}-500/50 rounded-lg p-4 cursor-pointer hover:bg-${table.color}-500/30 transition-colors`}
-                      onClick={() => toggleCard(`table-${table.name}`)}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <h3 className="font-semibold text-white">{table.name}</h3>
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          className={`text-gray-400 transition-transform ${
-                            expandedCard === `table-${table.name}` ? 'rotate-180' : ''
-                          }`}
-                        >
-                          <polyline points="6 9 12 15 18 9"></polyline>
-                        </svg>
-                      </div>
-                      <p className="text-sm text-gray-400 mb-2">{table.description}</p>
-                      {expandedCard === `table-${table.name}` && (
-                        <div className="mt-3 pt-3 border-t border-gray-700">
-                          <div className="text-xs text-gray-300">
-                            <div className="font-medium mb-1">Key Fields:</div>
-                            <div className="space-y-1">
-                              {table.keyFields.map((field) => (
-                                <div key={field} className="bg-gray-800/50 p-1 rounded">
-                                  {field}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      )}
+                {/* Table Details with Enhanced Typography */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {/* Users Table Card */}
+                  <div
+                    className="bg-gradient-to-br from-blue-500/30 to-blue-600/20 border-2 border-blue-400/60 rounded-xl p-5 cursor-pointer hover:bg-blue-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('table-users')}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="font-bold text-blue-200 text-lg">users</h3>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-blue-300 transition-transform duration-300 ${expandedCard === 'table-users' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
                     </div>
-                  ))}
+                    <p className="text-sm text-gray-200 mb-3 leading-relaxed">Stores user accounts and authentication data</p>
+                    {expandedCard === 'table-users' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="font-semibold mb-3 text-white text-sm">Key Fields:</div>
+                        <div className="space-y-2">
+                          {['id', 'email', 'password_hash', 'role'].map((field) => (
+                            <div key={field} className="bg-blue-900/60 p-2.5 rounded-lg border-2 border-blue-700/70 font-mono text-blue-100 font-semibold text-xs">
+                              {field}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Missions Table Card */}
+                  <div
+                    className="bg-gradient-to-br from-emerald-500/30 to-emerald-600/20 border-2 border-emerald-400/60 rounded-xl p-5 cursor-pointer hover:bg-emerald-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('table-missions')}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="font-bold text-emerald-200 text-lg">missions</h3>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-emerald-300 transition-transform duration-300 ${expandedCard === 'table-missions' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </div>
+                    <p className="text-sm text-gray-200 mb-3 leading-relaxed">Groups detections from a single analysis session</p>
+                    {expandedCard === 'table-missions' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="font-semibold mb-3 text-white text-sm">Key Fields:</div>
+                        <div className="space-y-2">
+                          {['id', 'user_id', 'name', 'status', 'source_type'].map((field) => (
+                            <div key={field} className="bg-emerald-900/60 p-2.5 rounded-lg border-2 border-emerald-700/70 font-mono text-emerald-100 font-semibold text-xs">
+                              {field}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Detections Table Card */}
+                  <div
+                    className="bg-gradient-to-br from-purple-500/30 to-purple-600/20 border-2 border-purple-400/60 rounded-xl p-5 cursor-pointer hover:bg-purple-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('table-detections')}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="font-bold text-purple-200 text-lg">detections</h3>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-purple-300 transition-transform duration-300 ${expandedCard === 'table-detections' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </div>
+                    <p className="text-sm text-gray-200 mb-3 leading-relaxed">Individual wildlife detection results</p>
+                    {expandedCard === 'table-detections' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="font-semibold mb-3 text-white text-sm">Key Fields:</div>
+                        <div className="space-y-2">
+                          {['id', 'mission_id', 'species', 'confidence', 'timestamp'].map((field) => (
+                            <div key={field} className="bg-purple-900/60 p-2.5 rounded-lg border-2 border-purple-700/70 font-mono text-purple-100 font-semibold text-xs">
+                              {field}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Locations Table Card */}
+                  <div
+                    className="bg-gradient-to-br from-yellow-500/30 to-yellow-600/20 border-2 border-yellow-400/60 rounded-xl p-5 cursor-pointer hover:bg-yellow-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('table-locations')}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="font-bold text-yellow-200 text-lg">locations</h3>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-yellow-300 transition-transform duration-300 ${expandedCard === 'table-locations' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </div>
+                    <p className="text-sm text-gray-200 mb-3 leading-relaxed">Geographic coordinates for each detection</p>
+                    {expandedCard === 'table-locations' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="font-semibold mb-3 text-white text-sm">Key Fields:</div>
+                        <div className="space-y-2">
+                          {['id', 'detection_id', 'latitude', 'longitude'].map((field) => (
+                            <div key={field} className="bg-yellow-900/60 p-2.5 rounded-lg border-2 border-yellow-700/70 font-mono text-yellow-100 font-semibold text-xs">
+                              {field}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bounding Boxes Table Card */}
+                  <div
+                    className="bg-gradient-to-br from-orange-500/30 to-orange-600/20 border-2 border-orange-400/60 rounded-xl p-5 cursor-pointer hover:bg-orange-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('table-bounding_boxes')}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="font-bold text-orange-200 text-lg">bounding_boxes</h3>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-orange-300 transition-transform duration-300 ${expandedCard === 'table-bounding_boxes' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </div>
+                    <p className="text-sm text-gray-200 mb-3 leading-relaxed">Bounding box coordinates for detected animals</p>
+                    {expandedCard === 'table-bounding_boxes' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="font-semibold mb-3 text-white text-sm">Key Fields:</div>
+                        <div className="space-y-2">
+                          {['id', 'detection_id', 'xmin', 'ymin', 'xmax', 'ymax'].map((field) => (
+                            <div key={field} className="bg-orange-900/60 p-2.5 rounded-lg border-2 border-orange-700/70 font-mono text-orange-100 font-semibold text-xs">
+                              {field}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Storage Configs Table Card */}
+                  <div
+                    className="bg-gradient-to-br from-cyan-500/30 to-cyan-600/20 border-2 border-cyan-400/60 rounded-xl p-5 cursor-pointer hover:bg-cyan-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('table-storage_configs')}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="font-bold text-cyan-200 text-lg">storage_configs</h3>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-cyan-300 transition-transform duration-300 ${expandedCard === 'table-storage_configs' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </div>
+                    <p className="text-sm text-gray-200 mb-3 leading-relaxed">Cloud storage configuration for users</p>
+                    {expandedCard === 'table-storage_configs' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="font-semibold mb-3 text-white text-sm">Key Fields:</div>
+                        <div className="space-y-2">
+                          {['id', 'user_id', 'provider', 'credentials'].map((field) => (
+                            <div key={field} className="bg-cyan-900/60 p-2.5 rounded-lg border-2 border-cyan-700/70 font-mono text-cyan-100 font-semibold text-xs">
+                              {field}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Services Section */}
+          {/* Services Section with Connected Flow */}
           {activeSection === 'services' && (
             <div className="space-y-6">
               <div className="glass-panel rounded-xl p-6">
-                <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
+                <h2 className="text-2xl md:text-3xl font-bold text-white mb-6 flex items-center gap-2">
                   <span>⚙️</span>
                   Services & API Endpoints
                 </h2>
 
-                {/* Service Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {[
-                    {
-                      name: 'Authentication Service',
-                      icon: '🔐',
-                      color: 'blue',
-                      endpoints: [
-                        'POST /api/v1/auth/register',
-                        'POST /api/v1/auth/login',
-                        'POST /api/v1/auth/refresh',
-                        'GET /api/v1/auth/me',
-                      ],
-                      description: 'Handles user registration, login, and JWT token management',
-                    },
-                    {
-                      name: 'AI Analysis Service',
-                      icon: '🤖',
-                      color: 'purple',
-                      endpoints: [
-                        'POST /api/v1/analyze/frame',
-                        'POST /api/v1/analyze/batch',
-                        'GET /api/v1/analyze/status/{id}',
-                      ],
-                      description: 'Processes images through Google Gemini API for wildlife detection',
-                    },
-                    {
-                      name: 'Mission Service',
-                      icon: '📋',
-                      color: 'emerald',
-                      endpoints: [
-                        'GET /api/v1/missions',
-                        'POST /api/v1/missions',
-                        'GET /api/v1/missions/{id}',
-                        'PUT /api/v1/missions/{id}',
-                        'DELETE /api/v1/missions/{id}',
-                      ],
-                      description: 'Manages analysis missions and tracks processing status',
-                    },
-                    {
-                      name: 'Detection Service',
-                      icon: '🔍',
-                      color: 'yellow',
-                      endpoints: [
-                        'GET /api/v1/detections',
-                        'GET /api/v1/detections/{id}',
-                        'GET /api/v1/detections/mission/{mission_id}',
-                        'DELETE /api/v1/detections/{id}',
-                      ],
-                      description: 'Retrieves and manages wildlife detection records',
-                    },
-                    {
-                      name: 'Location Service',
-                      icon: '📍',
-                      color: 'orange',
-                      endpoints: [
-                        'GET /api/v1/locations',
-                        'GET /api/v1/locations/detection/{detection_id}',
-                        'GET /api/v1/locations/geojson',
-                      ],
-                      description: 'Provides geographic data and GeoJSON for map visualization',
-                    },
-                    {
-                      name: 'Storage Service',
-                      icon: '☁️',
-                      color: 'cyan',
-                      endpoints: [
-                        'GET /api/v1/storage/configs',
-                        'POST /api/v1/storage/configs',
-                        'POST /api/v1/storage/upload',
-                        'GET /api/v1/storage/files',
-                      ],
-                      description: 'Manages cloud storage integrations (Drive, S3, Azure)',
-                    },
-                  ].map((service) => (
-                    <div
-                      key={service.name}
-                      className={`bg-${service.color}-500/20 border border-${service.color}-500/50 rounded-lg p-6 cursor-pointer hover:bg-${service.color}-500/30 transition-colors`}
-                      onClick={() => toggleCard(`service-${service.name}`)}
-                    >
-                      <div className="flex items-start justify-between mb-3">
-                        <div className="flex items-center gap-3">
-                          <div className="text-3xl">{service.icon}</div>
-                          <div>
-                            <h3 className="font-semibold text-white text-lg">{service.name}</h3>
-                            <p className="text-sm text-gray-400 mt-1">{service.description}</p>
-                          </div>
+                {/* Service Cards with Enhanced Design and Visual Connections */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {/* Authentication Service */}
+                  <div
+                    className="bg-gradient-to-br from-blue-500/30 to-blue-600/20 border-2 border-blue-400/60 rounded-xl p-6 cursor-pointer hover:bg-blue-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('service-Authentication Service')}
+                  >
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <div className="text-4xl">🔐</div>
+                        <div>
+                          <h3 className="font-bold text-white text-lg">Authentication Service</h3>
+                          <p className="text-sm text-gray-200 mt-1 leading-relaxed">Handles user registration, login, and JWT token management</p>
                         </div>
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          className={`text-gray-400 transition-transform ${
-                            expandedCard === `service-${service.name}` ? 'rotate-180' : ''
-                          }`}
-                        >
-                          <polyline points="6 9 12 15 18 9"></polyline>
-                        </svg>
                       </div>
-                      {expandedCard === `service-${service.name}` && (
-                        <div className="mt-4 pt-4 border-t border-gray-700">
-                          <div className="text-sm font-medium text-white mb-2">API Endpoints:</div>
-                          <div className="space-y-2">
-                            {service.endpoints.map((endpoint) => (
-                              <div
-                                key={endpoint}
-                                className="bg-gray-800/50 p-2 rounded font-mono text-xs text-gray-300"
-                              >
-                                {endpoint}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-blue-300 transition-transform duration-300 ${expandedCard === 'service-Authentication Service' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
                     </div>
-                  ))}
+                    {expandedCard === 'service-Authentication Service' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="text-sm font-semibold text-white mb-3">API Endpoints:</div>
+                        <div className="space-y-2">
+                          {['POST /api/v1/auth/register', 'POST /api/v1/auth/login', 'POST /api/v1/auth/refresh', 'GET /api/v1/auth/me'].map((endpoint) => (
+                            <div key={endpoint} className="bg-gray-900/70 p-3 rounded-lg font-mono text-xs text-gray-200 border border-gray-700 hover:border-emerald-500/50 transition-all">
+                              {endpoint}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* AI Analysis Service */}
+                  <div
+                    className="bg-gradient-to-br from-purple-500/30 to-purple-600/20 border-2 border-purple-400/60 rounded-xl p-6 cursor-pointer hover:bg-purple-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('service-AI Analysis Service')}
+                  >
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <div className="text-4xl">🤖</div>
+                        <div>
+                          <h3 className="font-bold text-white text-lg">AI Analysis Service</h3>
+                          <p className="text-sm text-gray-200 mt-1 leading-relaxed">Processes images through Google Gemini API for wildlife detection</p>
+                        </div>
+                      </div>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-purple-300 transition-transform duration-300 ${expandedCard === 'service-AI Analysis Service' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </div>
+                    {expandedCard === 'service-AI Analysis Service' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="text-sm font-semibold text-white mb-3">API Endpoints:</div>
+                        <div className="space-y-2">
+                          {['POST /api/v1/analyze/frame', 'POST /api/v1/analyze/batch', 'GET /api/v1/analyze/status/{id}'].map((endpoint) => (
+                            <div key={endpoint} className="bg-gray-900/70 p-3 rounded-lg font-mono text-xs text-gray-200 border border-gray-700 hover:border-emerald-500/50 transition-all">
+                              {endpoint}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Mission Service */}
+                  <div
+                    className="bg-gradient-to-br from-emerald-500/30 to-emerald-600/20 border-2 border-emerald-400/60 rounded-xl p-6 cursor-pointer hover:bg-emerald-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('service-Mission Service')}
+                  >
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <div className="text-4xl">📋</div>
+                        <div>
+                          <h3 className="font-bold text-white text-lg">Mission Service</h3>
+                          <p className="text-sm text-gray-200 mt-1 leading-relaxed">Manages analysis missions and tracks processing status</p>
+                        </div>
+                      </div>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-emerald-300 transition-transform duration-300 ${expandedCard === 'service-Mission Service' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </div>
+                    {expandedCard === 'service-Mission Service' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="text-sm font-semibold text-white mb-3">API Endpoints:</div>
+                        <div className="space-y-2">
+                          {['GET /api/v1/missions', 'POST /api/v1/missions', 'GET /api/v1/missions/{id}', 'PUT /api/v1/missions/{id}', 'DELETE /api/v1/missions/{id}'].map((endpoint) => (
+                            <div key={endpoint} className="bg-gray-900/70 p-3 rounded-lg font-mono text-xs text-gray-200 border border-gray-700 hover:border-emerald-500/50 transition-all">
+                              {endpoint}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Detection Service */}
+                  <div
+                    className="bg-gradient-to-br from-yellow-500/30 to-yellow-600/20 border-2 border-yellow-400/60 rounded-xl p-6 cursor-pointer hover:bg-yellow-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('service-Detection Service')}
+                  >
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <div className="text-4xl">🔍</div>
+                        <div>
+                          <h3 className="font-bold text-white text-lg">Detection Service</h3>
+                          <p className="text-sm text-gray-200 mt-1 leading-relaxed">Retrieves and manages wildlife detection records</p>
+                        </div>
+                      </div>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-yellow-300 transition-transform duration-300 ${expandedCard === 'service-Detection Service' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </div>
+                    {expandedCard === 'service-Detection Service' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="text-sm font-semibold text-white mb-3">API Endpoints:</div>
+                        <div className="space-y-2">
+                          {['GET /api/v1/detections', 'GET /api/v1/detections/{id}', 'GET /api/v1/detections/mission/{mission_id}', 'DELETE /api/v1/detections/{id}'].map((endpoint) => (
+                            <div key={endpoint} className="bg-gray-900/70 p-3 rounded-lg font-mono text-xs text-gray-200 border border-gray-700 hover:border-emerald-500/50 transition-all">
+                              {endpoint}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Location Service */}
+                  <div
+                    className="bg-gradient-to-br from-orange-500/30 to-orange-600/20 border-2 border-orange-400/60 rounded-xl p-6 cursor-pointer hover:bg-orange-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('service-Location Service')}
+                  >
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <div className="text-4xl">📍</div>
+                        <div>
+                          <h3 className="font-bold text-white text-lg">Location Service</h3>
+                          <p className="text-sm text-gray-200 mt-1 leading-relaxed">Provides geographic data and GeoJSON for map visualization</p>
+                        </div>
+                      </div>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-orange-300 transition-transform duration-300 ${expandedCard === 'service-Location Service' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </div>
+                    {expandedCard === 'service-Location Service' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="text-sm font-semibold text-white mb-3">API Endpoints:</div>
+                        <div className="space-y-2">
+                          {['GET /api/v1/locations', 'GET /api/v1/locations/detection/{detection_id}', 'GET /api/v1/locations/geojson'].map((endpoint) => (
+                            <div key={endpoint} className="bg-gray-900/70 p-3 rounded-lg font-mono text-xs text-gray-200 border border-gray-700 hover:border-emerald-500/50 transition-all">
+                              {endpoint}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Storage Service */}
+                  <div
+                    className="bg-gradient-to-br from-cyan-500/30 to-cyan-600/20 border-2 border-cyan-400/60 rounded-xl p-6 cursor-pointer hover:bg-cyan-500/40 transition-all hover:scale-105 shadow-lg"
+                    onClick={() => toggleCard('service-Storage Service')}
+                  >
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <div className="text-4xl">☁️</div>
+                        <div>
+                          <h3 className="font-bold text-white text-lg">Storage Service</h3>
+                          <p className="text-sm text-gray-200 mt-1 leading-relaxed">Manages cloud storage integrations (Drive, S3, Azure)</p>
+                        </div>
+                      </div>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`text-cyan-300 transition-transform duration-300 ${expandedCard === 'service-Storage Service' ? 'rotate-180' : ''}`}>
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </div>
+                    {expandedCard === 'service-Storage Service' && (
+                      <div className="mt-4 pt-4 border-t-2 border-gray-700">
+                        <div className="text-sm font-semibold text-white mb-3">API Endpoints:</div>
+                        <div className="space-y-2">
+                          {['GET /api/v1/storage/configs', 'POST /api/v1/storage/configs', 'POST /api/v1/storage/upload', 'GET /api/v1/storage/files'].map((endpoint) => (
+                            <div key={endpoint} className="bg-gray-900/70 p-3 rounded-lg font-mono text-xs text-gray-200 border border-gray-700 hover:border-emerald-500/50 transition-all">
+                              {endpoint}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* External Services */}
+              {/* External Services with Connections */}
               <div className="glass-panel rounded-xl p-6">
-                <h3 className="text-xl font-bold text-white mb-4">External Services Integration</h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <h3 className="text-xl font-bold text-white mb-5">External Services Integration</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                   {[
                     {
                       name: 'Google Gemini AI',
                       description: 'AI model for wildlife detection and classification',
                       usage: 'Image analysis, species identification, confidence scoring',
+                      icon: '🤖',
                     },
                     {
                       name: 'Google Maps Platform',
                       description: 'Interactive maps and location services',
                       usage: 'Map rendering, geocoding, marker placement',
+                      icon: '🗺️',
                     },
                     {
                       name: 'Cloud Storage',
                       description: 'File storage from multiple providers',
                       usage: 'Google Drive, AWS S3, Azure Blob Storage',
+                      icon: '☁️',
                     },
                   ].map((service) => (
-                    <div key={service.name} className="bg-gray-800/50 rounded-lg p-4">
-                      <h4 className="font-semibold text-white mb-2">{service.name}</h4>
-                      <p className="text-sm text-gray-400 mb-2">{service.description}</p>
-                      <p className="text-xs text-gray-500">{service.usage}</p>
+                    <div key={service.name} className="bg-gray-800/50 rounded-xl p-5 border-2 border-gray-700 hover:border-emerald-500/50 transition-all hover:scale-105">
+                      <div className="text-3xl mb-3">{service.icon}</div>
+                      <h4 className="font-bold text-white mb-2 text-lg">{service.name}</h4>
+                      <p className="text-sm text-gray-300 mb-2">{service.description}</p>
+                      <p className="text-xs text-gray-400">{service.usage}</p>
                     </div>
                   ))}
                 </div>
@@ -927,4 +1380,3 @@ const SystemDocsView: React.FC = () => {
 };
 
 export default SystemDocsView;
-

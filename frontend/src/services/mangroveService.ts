@@ -38,6 +38,62 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Comparison response type
+export interface ComparisonResult {
+  image1: {
+    label: string;
+    filename: string;
+    tree_count: number;
+    canopy_density: number;
+    confidence: number;
+    health_status: string;
+    health_score: number;
+    diseases_detected: string[];
+    disease_severity: string;
+    leaf_color_distribution: { green: number; yellow: number; brown: number };
+    defoliation_percentage: number;
+    description: string;
+  };
+  image2: {
+    label: string;
+    filename: string;
+    tree_count: number;
+    canopy_density: number;
+    confidence: number;
+    health_status: string;
+    health_score: number;
+    diseases_detected: string[];
+    disease_severity: string;
+    leaf_color_distribution: { green: number; yellow: number; brown: number };
+    defoliation_percentage: number;
+    description: string;
+  };
+  changes: {
+    tree_count_change: number;
+    tree_count_change_percent: number;
+    health_score_change: number;
+    health_trend: 'improving' | 'stable' | 'declining';
+    canopy_density_change: number;
+    defoliation_change: number;
+    new_diseases: string[];
+    resolved_diseases: string[];
+    persistent_diseases: string[];
+  };
+  alert: {
+    level: 'none' | 'info' | 'warning' | 'critical';
+    messages: string[];
+    requires_attention: boolean;
+  };
+  summary: string;
+}
+
+export interface ComparisonResponse {
+  success: boolean;
+  comparison: ComparisonResult;
+  analysis_mode: string;
+  message: string;
+}
+
 export const mangroveService = {
   /**
    * Analyze a mangrove image for health assessment
@@ -238,6 +294,37 @@ export const mangroveService = {
       : '/mangrove/diseases/summary';
     
     const response = await api.get(url);
+    return response.data;
+  },
+
+  /**
+   * Compare two mangrove images directly
+   */
+  async compareImages(
+    file1: File,
+    file2: File,
+    label1: string = 'Before',
+    label2: string = 'After',
+    analysisMode: 'llm' | 'ml' = 'llm',
+    minConfidence: number = 0.4,
+    sensitivity: 'low' | 'medium' | 'high' = 'medium'
+  ): Promise<ComparisonResponse> {
+    const formData = new FormData();
+    formData.append('file1', file1);
+    formData.append('file2', file2);
+    formData.append('label1', label1);
+    formData.append('label2', label2);
+    formData.append('analysis_mode', analysisMode);
+    formData.append('min_confidence', minConfidence.toString());
+    formData.append('sensitivity', sensitivity);
+
+    const response = await api.post<ComparisonResponse>(
+      '/mangrove/compare/images',
+      formData,
+      {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      }
+    );
     return response.data;
   },
 };

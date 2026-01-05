@@ -111,8 +111,9 @@ async def analyze_image(
             )
             db.add(bbox)
         
-        # Extract GPS if available
-        gps_data = ai_service.extract_gps_from_image(image_data)
+        # Extract GPS if available (works for both ML and LLM modes)
+        gps_extractor = AIService()
+        gps_data = gps_extractor.extract_gps_from_image(image_data)
         if gps_data:
             location = Location(
                 detection_id=detection.id,
@@ -122,8 +123,9 @@ async def analyze_image(
             )
             db.add(location)
         
-        # Create thumbnail
-        thumbnail_data = ai_service.create_thumbnail(image_data)
+        # Create thumbnail (works for both ML and LLM modes)
+        thumbnail_service = AIService()
+        thumbnail_data = thumbnail_service.create_thumbnail(image_data)
         # TODO: Save thumbnail to storage
         
         db.commit()

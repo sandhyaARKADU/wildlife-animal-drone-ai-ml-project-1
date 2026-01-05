@@ -110,16 +110,16 @@ async def analyze_mangrove_image(
             )
             try:
                 result = ai_service.analyze_mangrove_image(image_data, options)
-        except Exception as ai_error:
-            # Better error message for AI failures
-            error_msg = str(ai_error)
-            if "API_KEY" in error_msg.upper() or "GEMINI" in error_msg.upper():
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Gemini API error: {error_msg}. Please check GEMINI_API_KEY in .env file"
-                )
-            else:
-                raise HTTPException(status_code=500, detail=f"AI analysis failed: {error_msg}")
+            except Exception as ai_error:
+                # Better error message for AI failures
+                error_msg = str(ai_error)
+                if "API_KEY" in error_msg.upper() or "GEMINI" in error_msg.upper():
+                    raise HTTPException(
+                        status_code=500,
+                        detail=f"Gemini API error: {error_msg}. Please check GEMINI_API_KEY in .env file"
+                    )
+                else:
+                    raise HTTPException(status_code=500, detail=f"AI analysis failed: {error_msg}")
         
         # Create detection record
         detection = MangroveDetection(
@@ -172,8 +172,10 @@ async def analyze_mangrove_image(
             )
             db.add(disease_record)
         
-        # Extract GPS if available
-        gps_data = ai_service.extract_gps_from_image(image_data)
+        # Extract GPS if available (works for both ML and LLM modes)
+        from app.services.ai_service import AIService
+        gps_extractor = AIService()
+        gps_data = gps_extractor.extract_gps_from_image(image_data)
         if gps_data:
             location = Location(
                 mangrove_detection_id=detection.id,

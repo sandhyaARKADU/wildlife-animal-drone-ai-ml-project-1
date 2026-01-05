@@ -23,6 +23,12 @@ google-genai==1.0.0
 pillow==11.1.0
 opencv-python-headless==4.10.0.84
 
+# ML Models & PyTorch (for Mac M4 with MPS support)
+torch>=2.5.0  # PyTorch with MPS support
+torchvision>=0.20.0  # Vision models
+ultralytics>=8.3.0  # YOLO11
+numpy>=1.24.0  # Already used, but ensure version
+
 # Storage Providers
 boto3==1.35.0  # AWS S3
 google-api-python-client==2.150.0  # Google Drive

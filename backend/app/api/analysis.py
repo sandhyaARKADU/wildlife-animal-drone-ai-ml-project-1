@@ -14,6 +14,7 @@ from app.models.detection import Detection, BoundingBox
 from app.models.mission import Mission
 from app.models.location import Location
 from app.services.ai_service import AIService, AnalysisOptions
+from app.services.ml_service import MLService
 
 router = APIRouter(prefix="/api/v1/analyze", tags=["analysis"])
 
@@ -24,6 +25,7 @@ async def analyze_image(
     mission_id: str = Form(...),
     min_confidence: float = Form(0.3),
     sensitivity: str = Form('medium'),
+    analysis_mode: str = Form('llm'),  # 'llm' or 'ml'
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
@@ -61,16 +63,25 @@ async def analyze_image(
         # Read image data
         image_data = await file.read()
         
-        # Initialize AI service
-        ai_service = AIService()
-        options = AnalysisOptions(
-            min_confidence=min_confidence,
-            sensitivity=sensitivity,
-            extract_gps=True
-        )
-        
-        # Analyze image
-        result = ai_service.analyze_image(image_data, options)
+        # Choose service based on analysis_mode
+        if analysis_mode.lower() == 'ml':
+            # Use ML models
+            ml_service = MLService()
+            options = AnalysisOptions(
+                min_confidence=min_confidence,
+                sensitivity=sensitivity,
+                extract_gps=True
+            )
+            result = ml_service.analyze_image(image_data, options)
+        else:
+            # Use LLM (default)
+            ai_service = AIService()
+            options = AnalysisOptions(
+                min_confidence=min_confidence,
+                sensitivity=sensitivity,
+                extract_gps=True
+            )
+            result = ai_service.analyze_image(image_data, options)
         
         # Create detection record
         detection = Detection(
@@ -100,8 +111,9 @@ async def analyze_image(
             )
             db.add(bbox)
         
-        # Extract GPS if available
-        gps_data = ai_service.extract_gps_from_image(image_data)
+        # Extract GPS if available (works for both ML and LLM modes)
+        gps_extractor = AIService()
+        gps_data = gps_extractor.extract_gps_from_image(image_data)
         if gps_data:
             location = Location(
                 detection_id=detection.id,
@@ -111,8 +123,9 @@ async def analyze_image(
             )
             db.add(location)
         
-        # Create thumbnail
-        thumbnail_data = ai_service.create_thumbnail(image_data)
+        # Create thumbnail (works for both ML and LLM modes)
+        thumbnail_service = AIService()
+        thumbnail_data = thumbnail_service.create_thumbnail(image_data)
         # TODO: Save thumbnail to storage
         
         db.commit()
@@ -135,6 +148,7 @@ async def analyze_video(
     mission_id: str = Form(...),
     frame_interval: float = Form(2.0),
     min_confidence: float = Form(0.3),
+    analysis_mode: str = Form('llm'),  # 'llm' or 'ml'
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
@@ -163,12 +177,19 @@ async def analyze_video(
         # Read video data
         video_data = await file.read()
         
-        # Initialize services
-        ai_service = AIService()
-        options = AnalysisOptions(
-            min_confidence=min_confidence,
-            frame_interval=frame_interval
-        )
+        # Choose service based on analysis_mode
+        if analysis_mode.lower() == 'ml':
+            ml_service = MLService()
+            options = AnalysisOptions(
+                min_confidence=min_confidence,
+                frame_interval=frame_interval
+            )
+        else:
+            ai_service = AIService()
+            options = AnalysisOptions(
+                min_confidence=min_confidence,
+                frame_interval=frame_interval
+            )
         
         # Extract and analyze frames
         from app.services.processing import ProcessingService
@@ -181,7 +202,10 @@ async def analyze_video(
             
             try:
                 # Analyze frame
-                result = ai_service.analyze_image(frame_data, options)
+                if analysis_mode.lower() == 'ml':
+                    result = ml_service.analyze_image(frame_data, options)
+                else:
+                    result = ai_service.analyze_image(frame_data, options)
                 
                 # Only save if detection found
                 if result.species != 'None' and result.count > 0:

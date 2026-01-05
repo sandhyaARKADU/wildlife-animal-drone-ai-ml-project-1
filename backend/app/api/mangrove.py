@@ -17,6 +17,7 @@ from app.models.historical_comparison import HistoricalComparison
 from app.models.mission import Mission
 from app.models.location import Location
 from app.services.mangrove_ai_service import MangroveAIService, AnalysisOptions
+from app.services.ml_service import MLService
 
 router = APIRouter(prefix="/api/v1/mangrove", tags=["mangrove"])
 
@@ -28,6 +29,7 @@ async def analyze_mangrove_image(
     area_id: Optional[str] = Form(None),
     min_confidence: float = Form(0.4),
     sensitivity: str = Form('medium'),
+    analysis_mode: str = Form('llm'),  # 'llm' or 'ml'
     db: Session = Depends(get_db),
     current_user: User = Depends(get_optional_user)
 ):
@@ -66,27 +68,58 @@ async def analyze_mangrove_image(
         # Read image data
         image_data = await file.read()
         
-        # Initialize AI service
-        ai_service = MangroveAIService()
-        options = AnalysisOptions(
-            min_confidence=min_confidence,
-            sensitivity=sensitivity,
-            extract_gps=True
-        )
-        
-        # Analyze image
-        try:
-            result = ai_service.analyze_mangrove_image(image_data, options)
-        except Exception as ai_error:
-            # Better error message for AI failures
-            error_msg = str(ai_error)
-            if "API_KEY" in error_msg.upper() or "GEMINI" in error_msg.upper():
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Gemini API error: {error_msg}. Please check GEMINI_API_KEY in .env file"
+        # Choose service based on analysis_mode
+        if analysis_mode.lower() == 'ml':
+            # Use ML models
+            ml_service = MLService()
+            options = AnalysisOptions(
+                min_confidence=min_confidence,
+                sensitivity=sensitivity,
+                extract_gps=True
+            )
+            try:
+                result_dict = ml_service.analyze_mangrove_image(image_data, options)
+                # Convert ML result to MangroveDetectionResult format
+                from app.services.mangrove_ai_service import MangroveDetectionResult
+                result = MangroveDetectionResult(
+                    tree_count=result_dict.get('tree_count', 0),
+                    canopy_density=result_dict.get('canopy_density', 0.0),
+                    confidence=result_dict.get('confidence', 0.0),
+                    health_status=result_dict.get('health_status', 'unknown'),
+                    health_score=result_dict.get('health_score', 0.0),
+                    diseases_detected=result_dict.get('diseases_detected', []),
+                    disease_severity=result_dict.get('disease_severity', 'none'),
+                    leaf_color_distribution=result_dict.get('leaf_color_distribution', {}),
+                    defoliation_percentage=result_dict.get('defoliation_percentage', 0.0),
+                    water_level=result_dict.get('water_level'),
+                    human_impact=result_dict.get('human_impact', []),
+                    storm_damage=result_dict.get('storm_damage', {}),
+                    bounding_boxes=result_dict.get('bounding_boxes', []),
+                    description=result_dict.get('description', ''),
+                    timestamp=result_dict.get('timestamp')
                 )
-            else:
-                raise HTTPException(status_code=500, detail=f"AI analysis failed: {error_msg}")
+            except Exception as ml_error:
+                raise HTTPException(status_code=500, detail=f"ML analysis failed: {str(ml_error)}")
+        else:
+            # Use LLM (default)
+            ai_service = MangroveAIService()
+            options = AnalysisOptions(
+                min_confidence=min_confidence,
+                sensitivity=sensitivity,
+                extract_gps=True
+            )
+            try:
+                result = ai_service.analyze_mangrove_image(image_data, options)
+            except Exception as ai_error:
+                # Better error message for AI failures
+                error_msg = str(ai_error)
+                if "API_KEY" in error_msg.upper() or "GEMINI" in error_msg.upper():
+                    raise HTTPException(
+                        status_code=500,
+                        detail=f"Gemini API error: {error_msg}. Please check GEMINI_API_KEY in .env file"
+                    )
+                else:
+                    raise HTTPException(status_code=500, detail=f"AI analysis failed: {error_msg}")
         
         # Create detection record
         detection = MangroveDetection(
@@ -139,8 +172,10 @@ async def analyze_mangrove_image(
             )
             db.add(disease_record)
         
-        # Extract GPS if available
-        gps_data = ai_service.extract_gps_from_image(image_data)
+        # Extract GPS if available (works for both ML and LLM modes)
+        from app.services.ai_service import AIService
+        gps_extractor = AIService()
+        gps_data = gps_extractor.extract_gps_from_image(image_data)
         if gps_data:
             location = Location(
                 mangrove_detection_id=detection.id,
@@ -685,6 +720,213 @@ async def get_diseases_summary(
             "unique_diseases": len(disease_stats),
             "diseases": disease_stats,
             "area_id": area_id
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/compare/images")
+async def compare_mangrove_images(
+    file1: UploadFile = File(...),
+    file2: UploadFile = File(...),
+    label1: str = Form("Before"),
+    label2: str = Form("After"),
+    analysis_mode: str = Form('llm'),
+    min_confidence: float = Form(0.4),
+    sensitivity: str = Form('medium'),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Compare two mangrove images directly without requiring historical data.
+    
+    Args:
+        file1: First image (typically the 'before' or 'baseline' image)
+        file2: Second image (typically the 'after' or 'current' image)
+        label1: Label for first image
+        label2: Label for second image
+        analysis_mode: 'llm' for AI analysis, 'ml' for ML models
+        min_confidence: Minimum confidence threshold
+        sensitivity: Analysis sensitivity
+    
+    Returns:
+        Comparison results with metrics from both images
+    """
+    try:
+        # Read image data
+        image_data1 = await file1.read()
+        image_data2 = await file2.read()
+        
+        # Initialize analysis options
+        options = AnalysisOptions(
+            min_confidence=min_confidence,
+            sensitivity=sensitivity,
+            extract_gps=True
+        )
+        
+        # Analyze both images
+        if analysis_mode.lower() == 'ml':
+            ml_service = MLService()
+            result1_dict = ml_service.analyze_mangrove_image(image_data1, options)
+            result2_dict = ml_service.analyze_mangrove_image(image_data2, options)
+            
+            # Convert to consistent format
+            result1 = {
+                'tree_count': result1_dict.get('tree_count', 0),
+                'canopy_density': result1_dict.get('canopy_density', 0.0),
+                'confidence': result1_dict.get('confidence', 0.0),
+                'health_status': result1_dict.get('health_status', 'unknown'),
+                'health_score': result1_dict.get('health_score', 0.0),
+                'diseases_detected': result1_dict.get('diseases_detected', []),
+                'disease_severity': result1_dict.get('disease_severity', 'none'),
+                'leaf_color_distribution': result1_dict.get('leaf_color_distribution', {}),
+                'defoliation_percentage': result1_dict.get('defoliation_percentage', 0.0),
+                'description': result1_dict.get('description', ''),
+            }
+            result2 = {
+                'tree_count': result2_dict.get('tree_count', 0),
+                'canopy_density': result2_dict.get('canopy_density', 0.0),
+                'confidence': result2_dict.get('confidence', 0.0),
+                'health_status': result2_dict.get('health_status', 'unknown'),
+                'health_score': result2_dict.get('health_score', 0.0),
+                'diseases_detected': result2_dict.get('diseases_detected', []),
+                'disease_severity': result2_dict.get('disease_severity', 'none'),
+                'leaf_color_distribution': result2_dict.get('leaf_color_distribution', {}),
+                'defoliation_percentage': result2_dict.get('defoliation_percentage', 0.0),
+                'description': result2_dict.get('description', ''),
+            }
+        else:
+            ai_service = MangroveAIService()
+            ai_result1 = ai_service.analyze_mangrove_image(image_data1, options)
+            ai_result2 = ai_service.analyze_mangrove_image(image_data2, options)
+            
+            result1 = {
+                'tree_count': ai_result1.tree_count,
+                'canopy_density': ai_result1.canopy_density,
+                'confidence': ai_result1.confidence,
+                'health_status': ai_result1.health_status.lower() if ai_result1.health_status else 'unknown',
+                'health_score': ai_result1.health_score,
+                'diseases_detected': [d['name'] for d in ai_result1.diseases_detected],
+                'disease_severity': ai_result1.disease_severity.lower() if ai_result1.disease_severity else 'none',
+                'leaf_color_distribution': ai_result1.leaf_color_distribution,
+                'defoliation_percentage': ai_result1.defoliation_percentage,
+                'description': ai_result1.description,
+            }
+            result2 = {
+                'tree_count': ai_result2.tree_count,
+                'canopy_density': ai_result2.canopy_density,
+                'confidence': ai_result2.confidence,
+                'health_status': ai_result2.health_status.lower() if ai_result2.health_status else 'unknown',
+                'health_score': ai_result2.health_score,
+                'diseases_detected': [d['name'] for d in ai_result2.diseases_detected],
+                'disease_severity': ai_result2.disease_severity.lower() if ai_result2.disease_severity else 'none',
+                'leaf_color_distribution': ai_result2.leaf_color_distribution,
+                'defoliation_percentage': ai_result2.defoliation_percentage,
+                'description': ai_result2.description,
+            }
+        
+        # Calculate changes
+        tree_count_change = result2['tree_count'] - result1['tree_count']
+        tree_count_change_percent = (tree_count_change / result1['tree_count'] * 100) if result1['tree_count'] > 0 else 0
+        
+        health_score_change = result2['health_score'] - result1['health_score']
+        
+        if health_score_change > 5:
+            health_trend = 'improving'
+        elif health_score_change < -5:
+            health_trend = 'declining'
+        else:
+            health_trend = 'stable'
+        
+        canopy_density_change = result2['canopy_density'] - result1['canopy_density']
+        defoliation_change = result2['defoliation_percentage'] - result1['defoliation_percentage']
+        
+        # Disease changes
+        prev_diseases = set(result1['diseases_detected'])
+        curr_diseases = set(result2['diseases_detected'])
+        new_diseases = list(curr_diseases - prev_diseases)
+        resolved_diseases = list(prev_diseases - curr_diseases)
+        persistent_diseases = list(prev_diseases & curr_diseases)
+        
+        # Generate alert level
+        alert_level = 'none'
+        alert_messages = []
+        
+        if tree_count_change_percent < -30:
+            alert_level = 'critical'
+            alert_messages.append(f"Critical tree loss: {abs(tree_count_change_percent):.1f}% decrease")
+        elif tree_count_change_percent < -15:
+            alert_level = 'warning'
+            alert_messages.append(f"Moderate tree loss: {abs(tree_count_change_percent):.1f}% decrease")
+        
+        if health_score_change < -20:
+            alert_level = 'critical'
+            alert_messages.append(f"Severe health decline: {abs(health_score_change):.1f} point drop")
+        elif health_score_change < -10:
+            if alert_level != 'critical':
+                alert_level = 'warning'
+            alert_messages.append(f"Health declining: {abs(health_score_change):.1f} point drop")
+        
+        if new_diseases:
+            if alert_level == 'none':
+                alert_level = 'warning'
+            alert_messages.append(f"New diseases detected: {', '.join(new_diseases)}")
+        
+        if health_score_change > 10:
+            if alert_level == 'none':
+                alert_level = 'info'
+            alert_messages.append(f"Health improving: {health_score_change:.1f} point increase")
+        
+        if resolved_diseases:
+            if alert_level == 'none':
+                alert_level = 'info'
+            alert_messages.append(f"Diseases resolved: {', '.join(resolved_diseases)}")
+        
+        # Generate summary
+        summary_parts = []
+        if tree_count_change != 0:
+            summary_parts.append(f"Tree count {'increased' if tree_count_change > 0 else 'decreased'} by {abs(tree_count_change)} ({abs(tree_count_change_percent):.1f}%)")
+        if abs(health_score_change) > 0:
+            summary_parts.append(f"Health score {'improved' if health_score_change > 0 else 'declined'} by {abs(health_score_change):.1f} points")
+        if abs(canopy_density_change) > 0:
+            summary_parts.append(f"Canopy density {'increased' if canopy_density_change > 0 else 'decreased'} by {abs(canopy_density_change):.1f}%")
+        
+        change_summary = ". ".join(summary_parts) if summary_parts else "No significant changes detected."
+        
+        return {
+            "success": True,
+            "comparison": {
+                "image1": {
+                    "label": label1,
+                    "filename": file1.filename,
+                    **result1
+                },
+                "image2": {
+                    "label": label2,
+                    "filename": file2.filename,
+                    **result2
+                },
+                "changes": {
+                    "tree_count_change": tree_count_change,
+                    "tree_count_change_percent": round(tree_count_change_percent, 2),
+                    "health_score_change": round(health_score_change, 2),
+                    "health_trend": health_trend,
+                    "canopy_density_change": round(canopy_density_change, 2),
+                    "defoliation_change": round(defoliation_change, 2),
+                    "new_diseases": new_diseases,
+                    "resolved_diseases": resolved_diseases,
+                    "persistent_diseases": persistent_diseases
+                },
+                "alert": {
+                    "level": alert_level,
+                    "messages": alert_messages,
+                    "requires_attention": alert_level in ['warning', 'critical']
+                },
+                "summary": change_summary
+            },
+            "analysis_mode": analysis_mode,
+            "message": "Comparison completed successfully"
         }
         
     except Exception as e:

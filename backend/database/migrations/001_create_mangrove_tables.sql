@@ -4,6 +4,7 @@
 
 -- ============================================================================
 -- 1. AREAS TABLE - Geographic monitoring zones
+-- NOTE: Creating WITHOUT foreign key to mangrove_detections (will add later)
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS areas (
@@ -40,9 +41,8 @@ CREATE TABLE IF NOT EXISTS areas (
     INDEX idx_name (name),
     INDEX idx_coordinates (center_latitude, center_longitude),
     
-    -- Foreign keys
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (baseline_detection_id) REFERENCES mangrove_detections(id) ON DELETE SET NULL
+    -- Foreign keys (only to users table for now)
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
@@ -94,7 +94,43 @@ CREATE TABLE IF NOT EXISTS mangrove_detections (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
--- 3. MANGROOVE_BOUNDING_BOXES TABLE - Bounding boxes for detections
+-- 3. DISEASE_RECORDS TABLE - Individual disease detection records
+-- NOTE: Creating this BEFORE bounding boxes to avoid circular FK
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS disease_records (
+    id VARCHAR(36) PRIMARY KEY,
+    detection_id VARCHAR(36) NOT NULL,
+    
+    -- Disease information
+    disease_name VARCHAR(200) NOT NULL,
+    disease_type ENUM('fungal', 'bacterial', 'pest', 'environmental', 'unknown') DEFAULT 'unknown',
+    severity ENUM('mild', 'moderate', 'severe') DEFAULT 'mild',
+    confidence DECIMAL(4,3) NOT NULL,
+    
+    -- Impact assessment
+    affected_area_percentage DECIMAL(5,2) DEFAULT 0,
+    symptoms_detected JSON,
+    
+    -- Treatment and notes
+    treatment_recommended TEXT,
+    notes TEXT,
+    
+    -- Metadata
+    detected_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    
+    -- Indexes
+    INDEX idx_detection_id (detection_id),
+    INDEX idx_disease_name (disease_name),
+    INDEX idx_disease_type (disease_type),
+    
+    -- Foreign keys
+    FOREIGN KEY (detection_id) REFERENCES mangrove_detections(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- 4. MANGROOVE_BOUNDING_BOXES TABLE - Bounding boxes for detections
+-- NOTE: Creating AFTER disease_records since it references them
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS mangroove_bounding_boxes (
@@ -121,10 +157,6 @@ CREATE TABLE IF NOT EXISTS mangroove_bounding_boxes (
     FOREIGN KEY (detection_id) REFERENCES mangrove_detections(id) ON DELETE CASCADE,
     FOREIGN KEY (disease_record_id) REFERENCES disease_records(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ============================================================================
--- 4. DISEASE_RECORDS TABLE - Individual disease detection records
--- ============================================================================
 
 CREATE TABLE IF NOT EXISTS disease_records (
     id VARCHAR(36) PRIMARY KEY,
@@ -219,9 +251,19 @@ CREATE TABLE IF NOT EXISTS historical_comparisons (
 
 ALTER TABLE locations 
     MODIFY COLUMN detection_id VARCHAR(36) NULL,
-    ADD COLUMN mangrove_detection_id VARCHAR(36) AFTER detection_id,
-    ADD INDEX idx_mangrove_detection (mangrove_detection_id),
-    ADD FOREIGN KEY (mangrove_detection_id) REFERENCES mangrove_detections(id) ON DELETE CASCADE;
+    ADD COLUMN IF NOT EXISTS mangrove_detection_id VARCHAR(36) AFTER detection_id,
+    ADD INDEX IF NOT EXISTS idx_mangrove_detection (mangrove_detection_id),
+    ADD CONSTRAINT fk_location_mangrove_detection 
+        FOREIGN KEY (mangrove_detection_id) REFERENCES mangrove_detections(id) ON DELETE CASCADE;
+
+-- ============================================================================
+-- 7. ADD FOREIGN KEY FROM AREAS TO MANGROVE_DETECTIONS
+-- Now that mangrove_detections exists, we can add the circular FK
+-- ============================================================================
+
+ALTER TABLE areas
+    ADD CONSTRAINT fk_area_baseline_detection
+        FOREIGN KEY (baseline_detection_id) REFERENCES mangrove_detections(id) ON DELETE SET NULL;
 
 -- ============================================================================
 -- MIGRATION COMPLETE

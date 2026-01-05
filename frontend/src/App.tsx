@@ -3,7 +3,10 @@ import DashboardView from './components/DashboardView';
 import ReportsView from './components/ReportsView';
 import AnalyticsView from './components/AnalyticsView';
 import SystemDocsView from './components/SystemDocsView';
+import MangroveAnalyzer from './components/mangrove/MangroveAnalyzer';
+import MangroveHealthDashboard from './components/mangrove/MangroveHealthDashboard';
 import type { WildlifeDetection } from './types';
+import type { MangroveDetection, Area } from './types/mangrove';
 
 const App: React.FC = () => {
   // Load initial state from local storage safely
@@ -17,8 +20,16 @@ const App: React.FC = () => {
     }
   });
 
-  const [currentView, setCurrentView] = useState<'dashboard' | 'reports' | 'analytics' | 'docs'>('dashboard');
+  const [currentView, setCurrentView] = useState<'dashboard' | 'reports' | 'analytics' | 'mangrove' | 'docs'>('dashboard');
   const [showDocs, setShowDocs] = useState(false);
+  
+  // Mangrove state
+  const [mangroveDetections, setMangroveDetections] = useState<MangroveDetection[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [selectedArea, setSelectedArea] = useState<Area | undefined>(undefined);
+  
+  // Mock mission ID - in production, this should be managed properly
+  const mockMissionId = 'mission-' + Date.now();
 
   // Persistence effect
   useEffect(() => {
@@ -32,6 +43,10 @@ const App: React.FC = () => {
 
   const handleDetection = (detection: WildlifeDetection) => {
     setDetections(prev => [...prev, detection]);
+  };
+  
+  const handleMangroveDetection = (detection: MangroveDetection) => {
+    setMangroveDetections(prev => [...prev, detection]);
   };
 
   const handleClearHistory = () => {
@@ -77,6 +92,12 @@ const App: React.FC = () => {
                     Live Ops
                 </button>
                 <button 
+                    onClick={() => setCurrentView('mangrove')}
+                    className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all cursor-pointer ${currentView === 'mangrove' ? 'bg-emerald-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
+                >
+                    🌳 Mangrove
+                </button>
+                <button 
                     onClick={() => setCurrentView('analytics')}
                     className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all cursor-pointer ${currentView === 'analytics' ? 'bg-gray-700 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-800'}`}
                 >
@@ -117,6 +138,20 @@ const App: React.FC = () => {
         <main className="flex-1 min-h-0 overflow-auto relative">
             {currentView === 'dashboard' && (
                 <DashboardView detections={detections} onDetection={handleDetection} />
+            )}
+            {currentView === 'mangrove' && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-full">
+                    <div>
+                        <MangroveAnalyzer 
+                            missionId={mockMissionId}
+                            areas={areas}
+                            onDetection={handleMangroveDetection}
+                        />
+                    </div>
+                    <div>
+                        <MangroveHealthDashboard selectedArea={selectedArea} />
+                    </div>
+                </div>
             )}
             {currentView === 'analytics' && (
                 <AnalyticsView detections={detections} />

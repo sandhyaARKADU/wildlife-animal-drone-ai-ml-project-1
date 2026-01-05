@@ -5,9 +5,8 @@ import os
 import uuid
 from typing import List, Optional, Dict, Tuple
 from datetime import datetime
-from flask import current_app
+from sqlalchemy.orm import Session
 
-from app import db
 from app.models import Mission, Detection, BoundingBox, Location
 from app.services.storage_service import StorageService, StorageFactory
 from app.services.ai_service import AIService, AnalysisOptions
@@ -434,7 +433,7 @@ class MissionService:
     
     def _save_thumbnail(self, mission_id: str, data: bytes, index: int) -> str:
         """Save thumbnail and return path"""
-        thumbnail_folder = current_app.config.get('THUMBNAIL_FOLDER', 'thumbnails')
+        thumbnail_folder = os.getenv('THUMBNAIL_FOLDER', 'thumbnails')
         os.makedirs(thumbnail_folder, exist_ok=True)
         
         filename = f"{mission_id}_{index}.jpg"

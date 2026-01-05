@@ -9,7 +9,6 @@ from azure.storage.blob import BlobServiceClient, generate_blob_sas, BlobSasPerm
 from azure.core.exceptions import ResourceNotFoundError
 
 from app.services.storage.base import BaseStorageService, StorageFile
-from flask import current_app
 
 
 class AzureBlobStorageService(BaseStorageService):
@@ -35,8 +34,8 @@ class AzureBlobStorageService(BaseStorageService):
             connection_string: Azure storage connection string
             container_name: Container name (or from config)
         """
-        self.connection_string = connection_string or current_app.config.get('AZURE_STORAGE_CONNECTION_STRING')
-        self.container_name = container_name or current_app.config.get('AZURE_CONTAINER_NAME')
+        self.connection_string = connection_string or os.getenv('AZURE_STORAGE_CONNECTION_STRING')
+        self.container_name = container_name or os.getenv('AZURE_CONTAINER_NAME')
         
         self.blob_service_client = BlobServiceClient.from_connection_string(
             self.connection_string

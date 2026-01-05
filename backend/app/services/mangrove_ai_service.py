@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from PIL import Image
-from flask import current_app
+import os
 
 from app.services.ai_service import AIService, AnalysisOptions
 
@@ -194,15 +194,10 @@ class MangroveAIService(AIService):
             response = self.client.models.generate_content(
                 model=self.model_name,
                 contents=[
-                    self.types.Content(
-                        role="user",
-                        parts=[
-                            self.types.Part.from_text(prompt),
-                            self.types.Part.from_bytes(
-                                data=image_data,
-                                mime_type="image/jpeg"
-                            )
-                        ]
+                    prompt,
+                    self.types.Part.from_bytes(
+                        data=image_data,
+                        mime_type="image/jpeg"
                     )
                 ],
                 config=self.types.GenerateContentConfig(
@@ -275,21 +270,16 @@ class MangroveAIService(AIService):
             response = self.client.models.generate_content(
                 model=self.model_name,
                 contents=[
-                    self.types.Content(
-                        role="user",
-                        parts=[
-                            self.types.Part.from_text(prompt),
-                            self.types.Part.from_text("Historical/Baseline Image:"),
-                            self.types.Part.from_bytes(
-                                data=historical_image,
-                                mime_type="image/jpeg"
-                            ),
-                            self.types.Part.from_text("Current Image:"),
-                            self.types.Part.from_bytes(
-                                data=current_image,
-                                mime_type="image/jpeg"
-                            )
-                        ]
+                    prompt,
+                    "Historical/Baseline Image:",
+                    self.types.Part.from_bytes(
+                        data=historical_image,
+                        mime_type="image/jpeg"
+                    ),
+                    "Current Image:",
+                    self.types.Part.from_bytes(
+                        data=current_image,
+                        mime_type="image/jpeg"
                     )
                 ],
                 config=self.types.GenerateContentConfig(

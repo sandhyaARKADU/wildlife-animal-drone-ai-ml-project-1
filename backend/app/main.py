@@ -59,14 +59,16 @@ app.add_middleware(
 )
 
 # Register routers
-from app.api import auth, missions, detections, storage, locations, analysis
+from app.api import auth, missions, detections, storage, locations, analysis, mangrove, plantation
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(missions.router, prefix="/api/v1/missions", tags=["Missions"])
 app.include_router(detections.router, prefix="/api/v1/detections", tags=["Detections"])
 app.include_router(storage.router, prefix="/api/v1/storage", tags=["Storage"])
 app.include_router(locations.router, prefix="/api/v1/locations", tags=["Locations"])
-app.include_router(analysis.router, prefix="/api/v1/analyze", tags=["AI Analysis"])
+app.include_router(analysis.router)  # No prefix - routes define their own
+app.include_router(mangrove.router)  # No prefix - routes define their own
+app.include_router(plantation.router)  # No prefix - routes define their own
 
 
 # Health check endpoint

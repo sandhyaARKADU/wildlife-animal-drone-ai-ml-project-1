@@ -9,7 +9,6 @@ from google.cloud import storage
 from google.cloud.exceptions import NotFound
 
 from app.services.storage.base import BaseStorageService, StorageFile
-from flask import current_app
 
 
 class GCSStorageService(BaseStorageService):
@@ -35,10 +34,10 @@ class GCSStorageService(BaseStorageService):
             bucket_name: GCS bucket name (or from config)
             credentials_file: Path to service account JSON (or from config/env)
         """
-        self.bucket_name = bucket_name or current_app.config.get('GCS_BUCKET')
+        self.bucket_name = bucket_name or os.getenv('GCS_BUCKET')
         
         # Initialize client
-        credentials_path = credentials_file or current_app.config.get('GCS_CREDENTIALS_FILE')
+        credentials_path = credentials_file or os.getenv('GCS_CREDENTIALS_FILE')
         
         if credentials_path:
             self.client = storage.Client.from_service_account_json(credentials_path)

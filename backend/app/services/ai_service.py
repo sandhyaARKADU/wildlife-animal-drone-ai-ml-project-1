@@ -13,7 +13,7 @@ from datetime import datetime
 from PIL import Image
 import cv2
 import numpy as np
-from flask import current_app
+import os
 
 
 @dataclass
@@ -45,8 +45,8 @@ class AIService:
         from google import genai
         from google.genai import types
         
-        self.api_key = api_key or current_app.config.get('GEMINI_API_KEY')
-        self.model_name = model or current_app.config.get('GEMINI_MODEL', 'gemini-2.0-flash-exp')
+        self.api_key = api_key or os.getenv('GEMINI_API_KEY')
+        self.model_name = model or os.getenv('GEMINI_MODEL', 'gemini-2.0-flash-exp')
         
         self.client = genai.Client(api_key=self.api_key)
         self.types = types
@@ -123,15 +123,10 @@ class AIService:
             response = self.client.models.generate_content(
                 model=self.model_name,
                 contents=[
-                    self.types.Content(
-                        role="user",
-                        parts=[
-                            self.types.Part.from_text(prompt),
-                            self.types.Part.from_bytes(
-                                data=image_data,
-                                mime_type="image/jpeg"
-                            )
-                        ]
+                    prompt,
+                    self.types.Part.from_bytes(
+                        data=image_data,
+                        mime_type="image/jpeg"
                     )
                 ],
                 config=self.types.GenerateContentConfig(

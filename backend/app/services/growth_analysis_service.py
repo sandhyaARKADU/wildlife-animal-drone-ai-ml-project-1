@@ -210,15 +210,10 @@ class GrowthAnalysisService(MangroveAIService):
             response = self.client.models.generate_content(
                 model=self.model_name,
                 contents=[
-                    self.types.Content(
-                        role="user",
-                        parts=[
-                            self.types.Part.from_text(prompt),
-                            self.types.Part.from_bytes(
-                                data=image_data,
-                                mime_type="image/jpeg"
-                            )
-                        ]
+                    prompt,
+                    self.types.Part.from_bytes(
+                        data=image_data,
+                        mime_type="image/jpeg"
                     )
                 ],
                 config=self.types.GenerateContentConfig(

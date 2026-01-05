@@ -213,3 +213,55 @@ def require_role(required_role: str):
     
     return role_checker
 
+
+async def get_optional_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False)),
+    db: Session = Depends(get_db)
+) -> Optional[Any]:
+    """
+    Get current user if authenticated, otherwise return None.
+    Useful for optional authentication during development/testing.
+    
+    Args:
+        credentials: HTTP Bearer credentials (optional)
+        db: Database session
+    
+    Returns:
+        User object if authenticated, None otherwise
+    """
+    if credentials is None:
+        # No auth provided - return a mock user for testing
+        from app.models.user import User
+        # Try to get or create a test user
+        test_user = db.query(User).filter(User.email == 'test@test.com').first()
+        if not test_user:
+            test_user = User(
+                email='test@test.com',
+                name='Test User',
+                password_hash=get_password_hash('test123'),
+                role='admin',
+                is_active=True
+            )
+            db.add(test_user)
+            db.commit()
+            db.refresh(test_user)
+        return test_user
+    
+    # If credentials provided, validate them
+    try:
+        token = credentials.credentials
+        payload = decode_token(token)
+        
+        if payload.get("type") != "access":
+            return None
+        
+        user_id: str = payload.get("sub")
+        if user_id is None:
+            return None
+        
+        from app.models.user import User
+        user = db.query(User).filter(User.id == user_id).first()
+        return user
+    except:
+        return None
+

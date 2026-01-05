@@ -154,7 +154,7 @@ const ObjectDetector: React.FC = () => {
       <div className="glass-panel rounded-xl p-6 mb-6">
         <h2 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">
           <span className="text-4xl">🔍</span>
-          Object Detection
+          Trees, Animals and Other Objects Detection
         </h2>
         <p className="text-gray-400">Detect animals, trees, and other objects in your images and videos</p>
       </div>

@@ -45,7 +45,7 @@ const App: React.FC = () => {
           <div className="flex items-center gap-4">
             <h1 className="text-3xl font-bold text-white flex items-center gap-3">
               <span className="text-4xl">🌳</span>
-              EcoScan
+              Image and Video Analysis
             </h1>
             <div className="px-3 py-1 bg-emerald-600/20 border border-emerald-500 rounded-full">
               <span className="text-xs text-emerald-400 font-medium">AI-Powered</span>

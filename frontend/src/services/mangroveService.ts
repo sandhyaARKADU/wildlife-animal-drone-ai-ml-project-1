@@ -47,7 +47,8 @@ export const mangroveService = {
     missionId: string,
     areaId?: string,
     minConfidence: number = 0.4,
-    sensitivity: 'low' | 'medium' | 'high' = 'medium'
+    sensitivity: 'low' | 'medium' | 'high' = 'medium',
+    analysisMode: 'llm' | 'ml' = 'llm'
   ): Promise<MangroveAnalysisResponse> {
     const formData = new FormData();
     formData.append('file', file);
@@ -55,6 +56,7 @@ export const mangroveService = {
     if (areaId) formData.append('area_id', areaId);
     formData.append('min_confidence', minConfidence.toString());
     formData.append('sensitivity', sensitivity);
+    formData.append('analysis_mode', analysisMode);
 
     const response = await api.post<MangroveAnalysisResponse>(
       '/mangrove/analyze/image',

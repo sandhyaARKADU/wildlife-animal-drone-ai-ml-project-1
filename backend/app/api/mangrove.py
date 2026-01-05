@@ -17,6 +17,7 @@ from app.models.historical_comparison import HistoricalComparison
 from app.models.mission import Mission
 from app.models.location import Location
 from app.services.mangrove_ai_service import MangroveAIService, AnalysisOptions
+from app.services.ml_service import MLService
 
 router = APIRouter(prefix="/api/v1/mangrove", tags=["mangrove"])
 
@@ -28,6 +29,7 @@ async def analyze_mangrove_image(
     area_id: Optional[str] = Form(None),
     min_confidence: float = Form(0.4),
     sensitivity: str = Form('medium'),
+    analysis_mode: str = Form('llm'),  # 'llm' or 'ml'
     db: Session = Depends(get_db),
     current_user: User = Depends(get_optional_user)
 ):
@@ -66,17 +68,48 @@ async def analyze_mangrove_image(
         # Read image data
         image_data = await file.read()
         
-        # Initialize AI service
-        ai_service = MangroveAIService()
-        options = AnalysisOptions(
-            min_confidence=min_confidence,
-            sensitivity=sensitivity,
-            extract_gps=True
-        )
-        
-        # Analyze image
-        try:
-            result = ai_service.analyze_mangrove_image(image_data, options)
+        # Choose service based on analysis_mode
+        if analysis_mode.lower() == 'ml':
+            # Use ML models
+            ml_service = MLService()
+            options = AnalysisOptions(
+                min_confidence=min_confidence,
+                sensitivity=sensitivity,
+                extract_gps=True
+            )
+            try:
+                result_dict = ml_service.analyze_mangrove_image(image_data, options)
+                # Convert ML result to MangroveDetectionResult format
+                from app.services.mangrove_ai_service import MangroveDetectionResult
+                result = MangroveDetectionResult(
+                    tree_count=result_dict.get('tree_count', 0),
+                    canopy_density=result_dict.get('canopy_density', 0.0),
+                    confidence=result_dict.get('confidence', 0.0),
+                    health_status=result_dict.get('health_status', 'unknown'),
+                    health_score=result_dict.get('health_score', 0.0),
+                    diseases_detected=result_dict.get('diseases_detected', []),
+                    disease_severity=result_dict.get('disease_severity', 'none'),
+                    leaf_color_distribution=result_dict.get('leaf_color_distribution', {}),
+                    defoliation_percentage=result_dict.get('defoliation_percentage', 0.0),
+                    water_level=result_dict.get('water_level'),
+                    human_impact=result_dict.get('human_impact', []),
+                    storm_damage=result_dict.get('storm_damage', {}),
+                    bounding_boxes=result_dict.get('bounding_boxes', []),
+                    description=result_dict.get('description', ''),
+                    timestamp=result_dict.get('timestamp')
+                )
+            except Exception as ml_error:
+                raise HTTPException(status_code=500, detail=f"ML analysis failed: {str(ml_error)}")
+        else:
+            # Use LLM (default)
+            ai_service = MangroveAIService()
+            options = AnalysisOptions(
+                min_confidence=min_confidence,
+                sensitivity=sensitivity,
+                extract_gps=True
+            )
+            try:
+                result = ai_service.analyze_mangrove_image(image_data, options)
         except Exception as ai_error:
             # Better error message for AI failures
             error_msg = str(ai_error)

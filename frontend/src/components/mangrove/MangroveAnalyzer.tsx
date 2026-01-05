@@ -18,6 +18,7 @@ const MangroveAnalyzer: React.FC<MangroveAnalyzerProps> = ({
   onDetection 
 }) => {
   const [mode, setMode] = useState<'IMAGE' | 'VIDEO'>('IMAGE');
+  const [analysisMode, setAnalysisMode] = useState<'llm' | 'ml'>('llm'); // LLM or ML Models
   const [selectedArea, setSelectedArea] = useState<string>('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [currentImage, setCurrentImage] = useState<string | null>(null);
@@ -69,7 +70,8 @@ const MangroveAnalyzer: React.FC<MangroveAnalyzerProps> = ({
           missionId,
           selectedArea || undefined,
           minConfidence,
-          sensitivity
+          sensitivity,
+          analysisMode
         );
         
         setLatestDetection(response.detection);
@@ -135,6 +137,42 @@ const MangroveAnalyzer: React.FC<MangroveAnalyzerProps> = ({
             VIDEO
           </button>
         </div>
+      </div>
+
+      {/* Analysis Mode Toggle */}
+      <div className="mb-4">
+        <label className="block text-sm font-semibold text-gray-300 mb-2">
+          Analysis Mode
+        </label>
+        <div className="flex bg-gray-800 rounded-lg p-1 gap-1">
+          <button
+            onClick={() => setAnalysisMode('llm')}
+            className={`flex-1 px-4 py-2 rounded-md text-sm font-bold transition-all ${
+              analysisMode === 'llm' 
+                ? 'bg-blue-600 text-white' 
+                : 'text-gray-400 hover:text-white'
+            }`}
+            title="Uses Google Gemini LLM for detailed health analysis"
+          >
+            🤖 LLM Service
+          </button>
+          <button
+            onClick={() => setAnalysisMode('ml')}
+            className={`flex-1 px-4 py-2 rounded-md text-sm font-bold transition-all ${
+              analysisMode === 'ml' 
+                ? 'bg-purple-600 text-white' 
+                : 'text-gray-400 hover:text-white'
+            }`}
+            title="Uses ML classification models for fast health assessment"
+          >
+            🧠 ML Models
+          </button>
+        </div>
+        <p className="text-xs text-gray-500 mt-2">
+          {analysisMode === 'llm' 
+            ? 'Using Google Gemini for comprehensive health analysis' 
+            : 'Using ML models for real-time health classification'}
+        </p>
       </div>
 
       {/* Area Selection */}

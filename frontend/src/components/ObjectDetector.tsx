@@ -6,11 +6,24 @@ import React, { useRef, useState } from 'react';
 
 interface Detection {
   id: string;
-  species: string;
-  count: number;
+  scene_summary: string;
+  primary_objects: {
+    animals?: Array<{species: string; count: number; behavior: string}>;
+    trees?: {
+      total_count: number;
+      types: Array<{tree_type: string; count: number}>;
+      density: string;
+    };
+  };
+  environment: {
+    water_bodies?: Array<{type: string; size: string; condition: string}>;
+    terrain_type?: string;
+    vegetation_coverage?: string;
+    weather_visible?: string;
+  };
+  notable_features: string[];
+  ecological_assessment: string;
   confidence: number;
-  behavior?: string;
-  description: string;
   timestamp: string;
   bounding_boxes?: any[];
 }
@@ -68,11 +81,52 @@ const ObjectDetector: React.FC = () => {
 
       const result = await response.json();
       
+      console.log('API Response:', result); // Debug log
+      
       if (mode === 'VIDEO' && result.detections) {
         // For video, show first detection
-        setDetection(result.detections[0] || null);
-      } else {
-        setDetection(result.detection || null);
+        const firstDetection = result.detections[0];
+        if (firstDetection) {
+          setDetection({
+            id: firstDetection.id || Date.now().toString(),
+            scene_summary: firstDetection.description || firstDetection.scene_summary || 'No summary available',
+            primary_objects: firstDetection.primary_objects || {
+              animals: firstDetection.species && firstDetection.species !== 'None' ? [{
+                species: firstDetection.species,
+                count: firstDetection.count || 0,
+                behavior: firstDetection.behavior || ''
+              }] : [],
+              trees: { total_count: 0, types: [], density: 'unknown' }
+            },
+            environment: firstDetection.environment || {},
+            notable_features: firstDetection.notable_features || [],
+            ecological_assessment: firstDetection.ecological_assessment || '',
+            confidence: firstDetection.confidence || 0,
+            timestamp: firstDetection.timestamp || new Date().toISOString(),
+            bounding_boxes: firstDetection.bounding_boxes || []
+          });
+        }
+      } else if (result.detection) {
+        // For image, transform the response
+        const det = result.detection;
+        setDetection({
+          id: det.id || Date.now().toString(),
+          scene_summary: det.description || det.scene_summary || 'No summary available',
+          primary_objects: det.primary_objects || {
+            animals: det.species && det.species !== 'None' ? [{
+              species: det.species,
+              count: det.count || 0,
+              behavior: det.behavior || ''
+            }] : [],
+            trees: { total_count: 0, types: [], density: 'unknown' }
+          },
+          environment: det.environment || {},
+          notable_features: det.notable_features || [],
+          ecological_assessment: det.ecological_assessment || '',
+          confidence: det.confidence || 0,
+          timestamp: det.timestamp || new Date().toISOString(),
+          bounding_boxes: det.bounding_boxes || []
+        });
       }
 
     } catch (err: any) {
@@ -203,43 +257,146 @@ const ObjectDetector: React.FC = () => {
 
         {/* Results */}
         {detection && (
-          <div className="mt-6 bg-gradient-to-r from-emerald-900/30 to-cyan-900/30 border border-emerald-500 rounded-lg p-6">
-            <h3 className="text-2xl font-bold text-emerald-400 mb-4">Detection Results</h3>
-            
-            {/* Main Metrics */}
-            <div className="grid grid-cols-3 gap-4 mb-6">
-              <div className="bg-gray-800/50 rounded-lg p-4 text-center">
-                <div className="text-sm text-gray-400 mb-1">Species</div>
-                <div className="text-2xl font-bold text-white">{detection.species}</div>
-              </div>
-              <div className="bg-gray-800/50 rounded-lg p-4 text-center">
-                <div className="text-sm text-gray-400 mb-1">Count</div>
-                <div className="text-2xl font-bold text-emerald-400">{detection.count}</div>
-              </div>
-              <div className="bg-gray-800/50 rounded-lg p-4 text-center">
-                <div className="text-sm text-gray-400 mb-1">Confidence</div>
-                <div className="text-2xl font-bold text-white">{(detection.confidence * 100).toFixed(0)}%</div>
+          <div className="mt-6 space-y-6">
+            {/* Scene Summary */}
+            <div className="glass-panel rounded-xl p-6 bg-gradient-to-r from-emerald-900/30 to-cyan-900/30 border border-emerald-500">
+              <h3 className="text-2xl font-bold text-emerald-400 mb-4">Scene Analysis</h3>
+              <p className="text-lg text-gray-200 leading-relaxed">{detection.scene_summary}</p>
+              <div className="mt-3 text-sm text-gray-400">
+                Confidence: <span className="text-white font-bold">{(detection.confidence * 100).toFixed(0)}%</span>
               </div>
             </div>
 
-            {/* Behavior */}
-            {detection.behavior && (
-              <div className="mb-4 p-3 bg-gray-800/50 rounded-lg">
-                <div className="text-xs text-gray-400 mb-1">Behavior</div>
-                <p className="text-white font-medium">{detection.behavior}</p>
+            {/* Primary Objects */}
+            <div className="glass-panel rounded-xl p-6">
+              <h3 className="text-xl font-bold text-white mb-4">Detected Objects</h3>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Animals */}
+                {detection.primary_objects?.animals && detection.primary_objects.animals.length > 0 && (
+                  <div className="bg-gray-800/50 rounded-lg p-4">
+                    <div className="text-sm font-bold text-emerald-400 mb-3 flex items-center gap-2">
+                      <span>🦁</span> Animals
+                    </div>
+                    {detection.primary_objects.animals.map((animal, idx) => (
+                      <div key={idx} className="mb-2 last:mb-0">
+                        <div className="text-white font-medium">{animal.species}</div>
+                        <div className="text-sm text-gray-400">
+                          Count: {animal.count} • {animal.behavior}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Trees */}
+                {detection.primary_objects?.trees && detection.primary_objects.trees.total_count > 0 && (
+                  <div className="bg-gray-800/50 rounded-lg p-4">
+                    <div className="text-sm font-bold text-emerald-400 mb-3 flex items-center gap-2">
+                      <span>🌳</span> Trees
+                    </div>
+                    <div className="text-2xl font-bold text-white mb-2">
+                      {detection.primary_objects.trees.total_count} Total
+                    </div>
+                    <div className="text-sm text-gray-400 mb-2">
+                      Density: <span className="text-white">{detection.primary_objects.trees.density}</span>
+                    </div>
+                    {detection.primary_objects?.trees?.types && detection.primary_objects.trees.types.map((tree, idx) => (
+                      <div key={idx} className="text-sm text-gray-300">
+                        • {tree.tree_type}: {tree.count}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Environment */}
+            <div className="glass-panel rounded-xl p-6">
+              <h3 className="text-xl font-bold text-white mb-4">Environmental Features</h3>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Water Bodies */}
+                {detection.environment?.water_bodies && detection.environment.water_bodies.length > 0 && (
+                  <div className="bg-blue-900/20 border border-blue-500 rounded-lg p-4">
+                    <div className="text-sm font-bold text-blue-400 mb-2 flex items-center gap-2">
+                      <span>💧</span> Water Bodies
+                    </div>
+                    {detection.environment.water_bodies.map((water, idx) => (
+                      <div key={idx} className="text-sm text-gray-300 mb-1">
+                        • {water.type} ({water.size})
+                        {water.condition && ` - ${water.condition}`}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Terrain & Vegetation */}
+                <div className="space-y-3">
+                  {detection.environment?.terrain_type && (
+                    <div className="bg-gray-800/50 rounded-lg p-3">
+                      <div className="text-xs text-gray-400">Terrain</div>
+                      <div className="text-white font-medium">{detection.environment.terrain_type}</div>
+                    </div>
+                  )}
+                  {detection.environment?.vegetation_coverage && (
+                    <div className="bg-gray-800/50 rounded-lg p-3">
+                      <div className="text-xs text-gray-400">Vegetation</div>
+                      <div className="text-white font-medium">{detection.environment.vegetation_coverage}</div>
+                    </div>
+                  )}
+                  {detection.environment?.weather_visible && (
+                    <div className="bg-gray-800/50 rounded-lg p-3">
+                      <div className="text-xs text-gray-400">Weather</div>
+                      <div className="text-white font-medium">{detection.environment.weather_visible}</div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Notable Features */}
+            {detection.notable_features && detection.notable_features.length > 0 && (
+              <div className="glass-panel rounded-xl p-6">
+                <h3 className="text-xl font-bold text-white mb-4">Notable Features</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {detection.notable_features.map((feature, idx) => (
+                    <div key={idx} className="flex items-center gap-2 text-gray-300">
+                      <span className="text-emerald-400">•</span>
+                      {feature}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
-            {/* Description */}
-            <div className="p-4 bg-gray-800/50 rounded-lg">
-              <div className="text-xs text-gray-400 mb-2">AI Assessment</div>
-              <p className="text-gray-200">{detection.description}</p>
-            </div>
+            {/* Ecological Assessment */}
+            {detection.ecological_assessment && (
+              <div className="glass-panel rounded-xl p-6 bg-gradient-to-r from-green-900/20 to-emerald-900/20 border border-green-500/50">
+                <h3 className="text-xl font-bold text-white mb-3">Ecological Assessment</h3>
+                <p className="text-gray-200 leading-relaxed">{detection.ecological_assessment}</p>
+              </div>
+            )}
+            
+            {/* Show if minimal data detected */}
+            {(!detection.primary_objects?.animals || detection.primary_objects.animals.length === 0) && 
+             (!detection.primary_objects?.trees || detection.primary_objects.trees.total_count === 0) && 
+             (!detection.environment?.water_bodies || detection.environment.water_bodies.length === 0) && (
+              <div className="glass-panel rounded-xl p-6 bg-yellow-900/20 border border-yellow-500/50">
+                <h3 className="text-lg font-bold text-yellow-400 mb-2">Limited Detection</h3>
+                <p className="text-gray-300">
+                  The AI detected the scene but couldn't identify specific objects with high confidence. 
+                  The scene summary above provides the general assessment.
+                </p>
+              </div>
+            )}
 
-            {/* Bounding Boxes Count */}
+            {/* Bounding Boxes Summary */}
             {detection.bounding_boxes && detection.bounding_boxes.length > 0 && (
-              <div className="mt-4 text-sm text-gray-400">
-                Detected {detection.bounding_boxes.length} object(s) with bounding boxes
+              <div className="glass-panel rounded-xl p-4">
+                <div className="text-sm text-gray-400">
+                  <span className="font-medium text-white">{detection.bounding_boxes.length}</span> objects located with bounding boxes
+                </div>
               </div>
             )}
           </div>

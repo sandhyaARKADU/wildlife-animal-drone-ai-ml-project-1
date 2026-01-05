@@ -18,15 +18,52 @@ import os
 
 @dataclass
 class DetectionResult:
-    """Wildlife detection result from AI analysis"""
-    species: str
-    count: int
+    """Comprehensive scene detection result from AI analysis"""
+    scene_summary: str
+    primary_objects: Dict
+    environment: Dict
+    notable_features: List[str]
+    ecological_assessment: str
     confidence: float
-    behavior: str
-    description: str
     bounding_boxes: List[Dict]
     frame_number: Optional[int] = None
     timestamp: Optional[datetime] = None
+    
+    # Legacy fields for backward compatibility
+    @property
+    def species(self) -> str:
+        """Get primary species for backward compatibility"""
+        animals = self.primary_objects.get('animals', [])
+        if animals and len(animals) > 0:
+            return animals[0].get('species', 'Various')
+        trees = self.primary_objects.get('trees', {})
+        if trees.get('total_count', 0) > 0:
+            tree_types = trees.get('types', [])
+            if tree_types:
+                return tree_types[0].get('tree_type', 'Trees')
+        return 'None'
+    
+    @property
+    def count(self) -> int:
+        """Get primary object count for backward compatibility"""
+        animals = self.primary_objects.get('animals', [])
+        if animals and len(animals) > 0:
+            return animals[0].get('count', 0)
+        trees = self.primary_objects.get('trees', {})
+        return trees.get('total_count', 0)
+    
+    @property
+    def behavior(self) -> str:
+        """Get behavior for backward compatibility"""
+        animals = self.primary_objects.get('animals', [])
+        if animals and len(animals) > 0:
+            return animals[0].get('behavior', '')
+        return ''
+    
+    @property
+    def description(self) -> str:
+        """Get description for backward compatibility"""
+        return self.scene_summary
 
 
 @dataclass
@@ -51,48 +88,97 @@ class AIService:
         self.client = genai.Client(api_key=self.api_key)
         self.types = types
         
-        # Detection schema for structured output
+        # Enhanced detection schema for comprehensive scene analysis
         self.detection_schema = {
             "type": "object",
             "properties": {
-                "species": {
+                "scene_summary": {
                     "type": "string",
-                    "description": "The identified species of wildlife. If no wildlife is clearly visible, return 'None'."
+                    "description": "Comprehensive summary of the entire scene - what you see overall"
                 },
-                "count": {
-                    "type": "integer",
-                    "description": "The number of individuals of this species detected."
+                "primary_objects": {
+                    "type": "object",
+                    "properties": {
+                        "animals": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "species": {"type": "string"},
+                                    "count": {"type": "integer"},
+                                    "behavior": {"type": "string"}
+                                }
+                            }
+                        },
+                        "trees": {
+                            "type": "object",
+                            "properties": {
+                                "total_count": {"type": "integer"},
+                                "types": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "tree_type": {"type": "string", "description": "e.g., mangrove, palm, oak, pine"},
+                                            "count": {"type": "integer"}
+                                        }
+                                    }
+                                },
+                                "density": {"type": "string", "enum": ["sparse", "moderate", "dense"]}
+                            }
+                        }
+                    }
+                },
+                "environment": {
+                    "type": "object",
+                    "properties": {
+                        "water_bodies": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "type": {"type": "string", "description": "river, lake, ocean, pond, wetland, stream"},
+                                    "size": {"type": "string", "enum": ["small", "medium", "large"]},
+                                    "condition": {"type": "string"}
+                                }
+                            }
+                        },
+                        "terrain_type": {"type": "string"},
+                        "vegetation_coverage": {"type": "string"},
+                        "weather_visible": {"type": "string"}
+                    }
+                },
+                "notable_features": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "List of notable features (buildings, roads, unique formations, etc.)"
+                },
+                "ecological_assessment": {
+                    "type": "string",
+                    "description": "Brief ecological assessment of the area"
                 },
                 "confidence": {
                     "type": "number",
-                    "description": "Overall confidence score between 0 and 1 for the scene analysis."
-                },
-                "behavior": {
-                    "type": "string",
-                    "description": "Brief description of behavior (e.g., grazing, running, resting)."
-                },
-                "description": {
-                    "type": "string",
-                    "description": "A short assessment of the situation or environment."
+                    "description": "Overall confidence score (0-1)"
                 },
                 "bounding_boxes": {
                     "type": "array",
-                    "description": "Bounding boxes for each detected animal or animal group.",
                     "items": {
                         "type": "object",
                         "properties": {
-                            "ymin": {"type": "number", "description": "Y-coordinate of top edge (0.0-1.0)"},
-                            "xmin": {"type": "number", "description": "X-coordinate of left edge (0.0-1.0)"},
-                            "ymax": {"type": "number", "description": "Y-coordinate of bottom edge (0.0-1.0)"},
-                            "xmax": {"type": "number", "description": "X-coordinate of right edge (0.0-1.0)"},
-                            "label": {"type": "string", "description": "Specific label for this box"},
-                            "confidence": {"type": "number", "description": "Confidence score (0.0-1.0)"}
+                            "ymin": {"type": "number"},
+                            "xmin": {"type": "number"},
+                            "ymax": {"type": "number"},
+                            "xmax": {"type": "number"},
+                            "label": {"type": "string"},
+                            "confidence": {"type": "number"},
+                            "category": {"type": "string", "enum": ["animal", "tree", "water", "structure", "other"]}
                         },
                         "required": ["ymin", "xmin", "ymax", "xmax", "label", "confidence"]
                     }
                 }
             },
-            "required": ["species", "count", "confidence", "behavior", "description", "bounding_boxes"]
+            "required": ["scene_summary", "primary_objects", "environment", "confidence", "bounding_boxes"]
         }
     
     def analyze_image(
@@ -138,18 +224,6 @@ class AIService:
             # Parse response
             result_json = json.loads(response.text)
             
-            # Filter by confidence threshold
-            if result_json.get('confidence', 0) < options.min_confidence:
-                return DetectionResult(
-                    species='None',
-                    count=0,
-                    confidence=result_json.get('confidence', 0),
-                    behavior='',
-                    description='No wildlife detected above confidence threshold',
-                    bounding_boxes=[],
-                    timestamp=datetime.utcnow()
-                )
-            
             # Filter bounding boxes by confidence
             filtered_boxes = [
                 box for box in result_json.get('bounding_boxes', [])
@@ -157,11 +231,12 @@ class AIService:
             ]
             
             return DetectionResult(
-                species=result_json.get('species', 'Unknown'),
-                count=result_json.get('count', 0),
+                scene_summary=result_json.get('scene_summary', ''),
+                primary_objects=result_json.get('primary_objects', {}),
+                environment=result_json.get('environment', {}),
+                notable_features=result_json.get('notable_features', []),
+                ecological_assessment=result_json.get('ecological_assessment', ''),
                 confidence=result_json.get('confidence', 0),
-                behavior=result_json.get('behavior', ''),
-                description=result_json.get('description', ''),
                 bounding_boxes=filtered_boxes,
                 timestamp=datetime.utcnow()
             )
@@ -345,21 +420,48 @@ class AIService:
     
     def _build_prompt(self, sensitivity: str) -> str:
         """Build analysis prompt based on sensitivity level"""
-        base_prompt = """Analyze this drone/aerial image for wildlife detection.
-        
-Identify:
-1. Species of any wildlife present
-2. Count of individuals
-3. Behavior (grazing, running, resting, etc.)
-4. Environment description
-5. Bounding boxes for each animal/group (normalized 0-1 coordinates)
+        base_prompt = """Analyze this aerial/drone image comprehensively and provide detailed scene analysis.
 
-Return results as JSON with the specified schema."""
+IDENTIFY AND DESCRIBE:
+
+1. **Primary Objects & Wildlife:**
+   - Animals (species, count, behavior)
+   - Trees (types: mangrove, palm, deciduous, coniferous, etc.)
+   - Count and classify all visible trees
+   
+2. **Environmental Features:**
+   - Water bodies (river, lake, ocean, pond, wetland)
+   - Terrain (forest, grassland, mountainous, coastal, delta)
+   - Vegetation coverage (dense, sparse, mixed)
+   
+3. **Landscape Elements:**
+   - Buildings/structures (if any)
+   - Roads or paths
+   - Agricultural areas
+   - Human activity indicators
+   
+4. **Natural Features:**
+   - Soil/ground condition
+   - Weather conditions visible
+   - Time of day indicators (shadows, lighting)
+
+5. **Comprehensive Scene Description:**
+   - Overall scene summary
+   - Notable features
+   - Ecological assessment
+   - Any concerns or points of interest
+
+6. **Bounding Boxes:**
+   - For each significant object/animal/tree group
+   - Provide normalized coordinates (0-1)
+   - Include descriptive labels
+
+Return detailed results as JSON. Be specific about tree types, water features, and overall ecosystem."""
         
         sensitivity_modifiers = {
-            'low': "\n\nOnly report high-confidence detections (confidence > 0.7).",
-            'medium': "\n\nReport medium to high confidence detections.",
-            'high': "\n\nReport all potential detections, even with lower confidence."
+            'low': "\n\n**Analysis Mode**: Conservative - Only report clearly visible, high-confidence findings.",
+            'medium': "\n\n**Analysis Mode**: Balanced - Report all reasonably visible features.",
+            'high': "\n\n**Analysis Mode**: Comprehensive - Report all potential features, even subtle ones."
         }
         
         return base_prompt + sensitivity_modifiers.get(sensitivity, '')

@@ -38,15 +38,15 @@ class S3StorageService(BaseStorageService):
             access_key: AWS access key (or from config/env)
             secret_key: AWS secret key (or from config/env)
         """
-        self.bucket_name = bucket_name or current_app.config.get('AWS_S3_BUCKET')
-        self.region = region or current_app.config.get('AWS_S3_REGION', 'us-east-1')
+        self.bucket_name = bucket_name or os.getenv('AWS_S3_BUCKET')
+        self.region = region or os.getenv('AWS_S3_REGION', 'us-east-1')
         
         # Initialize boto3 client
         self.s3_client = boto3.client(
             's3',
             region_name=self.region,
-            aws_access_key_id=access_key or current_app.config.get('AWS_ACCESS_KEY_ID'),
-            aws_secret_access_key=secret_key or current_app.config.get('AWS_SECRET_ACCESS_KEY')
+            aws_access_key_id=access_key or os.getenv('AWS_ACCESS_KEY_ID'),
+            aws_secret_access_key=secret_key or os.getenv('AWS_SECRET_ACCESS_KEY')
         )
         self._connected = False
     

@@ -5,9 +5,8 @@ import os
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass
 from datetime import datetime
+from sqlalchemy.orm import Session
 
-from flask import current_app
-from app import db
 from app.models import Detection, Location
 
 
@@ -43,7 +42,7 @@ class GeoMapService:
     """Service for Google Maps integration and location management"""
     
     def __init__(self, api_key: str = None):
-        self.api_key = api_key or current_app.config.get('GOOGLE_MAPS_API_KEY')
+        self.api_key = api_key or os.getenv('GOOGLE_MAPS_API_KEY')
         self._maps_client = None
     
     @property

@@ -40,9 +40,9 @@ class GoogleDriveStorageService(BaseStorageService):
             credentials_file: Path to service account JSON
             folder_id: Root folder ID to use (or from config)
         """
-        self.folder_id = folder_id or current_app.config.get('GOOGLE_DRIVE_FOLDER_ID')
+        self.folder_id = folder_id or os.getenv('GOOGLE_DRIVE_FOLDER_ID')
         
-        credentials_path = credentials_file or current_app.config.get('GOOGLE_DRIVE_CREDENTIALS_FILE')
+        credentials_path = credentials_file or os.getenv('GOOGLE_DRIVE_CREDENTIALS_FILE')
         
         if credentials_path:
             credentials = service_account.Credentials.from_service_account_file(

@@ -11,8 +11,7 @@ import cv2
 import numpy as np
 from PIL import Image
 import io
-
-from flask import current_app
+import os
 
 
 class ProcessingService:
@@ -22,7 +21,7 @@ class ProcessingService:
     
     def __init__(self):
         """Initialize processing service."""
-        self.frame_interval = current_app.config.get('FRAME_EXTRACTION_INTERVAL', 5)
+        self.frame_interval = int(os.getenv('FRAME_EXTRACTION_INTERVAL', '5'))
     
     def extract_frames_from_video(
         self,

@@ -124,9 +124,9 @@ class AIService:
                 model=self.model_name,
                 contents=[
                     prompt,
-                    self.types.Part.from_bytes(
-                        data=image_data,
-                        mime_type="image/jpeg"
+                            self.types.Part.from_bytes(
+                                data=image_data,
+                                mime_type="image/jpeg"
                     )
                 ],
                 config=self.types.GenerateContentConfig(

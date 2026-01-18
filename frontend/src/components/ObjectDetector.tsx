@@ -1,9 +1,31 @@
 /**
- * Object Detector Component
- * Detect animals, trees, and other objects in images/videos
- * Fixed layout with consistent preview area
+ * Object Detector Component - Enhanced Universal Detection
+ * Detect ANY object in images/videos with ML, LLM, or Hybrid modes
  */
 import React, { useRef, useState } from 'react';
+import {
+  ScanIcon,
+  UploadIcon,
+  ImageIcon,
+  SpinnerIcon,
+  SearchIcon,
+  ChartIcon,
+  FileTextIcon,
+  PawPrintIcon,
+  UserIcon,
+  TreeIcon,
+  BoxIcon,
+  TypeIcon,
+  DropletIcon,
+  SunIcon,
+  MountainIcon,
+  MapPinIcon,
+  LeafIcon,
+  BotIcon,
+  CpuIcon,
+  ZapIcon,
+  TargetIcon,
+} from './icons/Icons';
 
 interface Detection {
   id: string;
@@ -15,23 +37,34 @@ interface Detection {
       types: Array<{tree_type: string; count: number}>;
       density: string;
     };
+    objects?: Array<{name: string; category: string; count: number}>;
+    people?: Array<{count: number; activity: string}>;
+    text_detected?: Array<{text: string; type: string}>;
   };
   environment: {
+    scene_type?: string;
+    location_type?: string;
     water_bodies?: Array<{type: string; size: string; condition: string}>;
     terrain_type?: string;
     vegetation_coverage?: string;
     weather_visible?: string;
+    lighting?: string;
   };
   notable_features: string[];
   ecological_assessment: string;
   confidence: number;
   timestamp: string;
   bounding_boxes?: any[];
+  detected_categories?: string[];
+  objects_count?: number;
 }
+
+type AnalysisMode = 'llm' | 'ml' | 'hybrid';
 
 const ObjectDetector: React.FC = () => {
   const [mode, setMode] = useState<'IMAGE' | 'VIDEO'>('IMAGE');
-  const [analysisMode, setAnalysisMode] = useState<'llm' | 'ml'>('llm');
+  const [analysisMode, setAnalysisMode] = useState<AnalysisMode>('llm');
+  const [sensitivity, setSensitivity] = useState<'low' | 'medium' | 'high'>('medium');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -64,8 +97,8 @@ const ObjectDetector: React.FC = () => {
       const formData = new FormData();
       formData.append('file', selectedFile);
       formData.append('mission_id', 'mission-' + Date.now());
-      formData.append('min_confidence', '0.3');
-      formData.append('sensitivity', 'medium');
+      formData.append('min_confidence', sensitivity === 'low' ? '0.7' : sensitivity === 'medium' ? '0.5' : '0.3');
+      formData.append('sensitivity', sensitivity);
       formData.append('analysis_mode', analysisMode);
 
       const endpoint = mode === 'IMAGE' 
@@ -89,45 +122,10 @@ const ObjectDetector: React.FC = () => {
       if (mode === 'VIDEO' && result.detections) {
         const firstDetection = result.detections[0];
         if (firstDetection) {
-          setDetection({
-            id: firstDetection.id || Date.now().toString(),
-            scene_summary: firstDetection.description || firstDetection.scene_summary || 'No summary available',
-            primary_objects: firstDetection.primary_objects || {
-              animals: firstDetection.species && firstDetection.species !== 'None' ? [{
-                species: firstDetection.species,
-                count: firstDetection.count || 0,
-                behavior: firstDetection.behavior || ''
-              }] : [],
-              trees: { total_count: 0, types: [], density: 'unknown' }
-            },
-            environment: firstDetection.environment || {},
-            notable_features: firstDetection.notable_features || [],
-            ecological_assessment: firstDetection.ecological_assessment || '',
-            confidence: firstDetection.confidence || 0,
-            timestamp: firstDetection.timestamp || new Date().toISOString(),
-            bounding_boxes: firstDetection.bounding_boxes || []
-          });
+          setDetection(parseDetection(firstDetection));
         }
       } else if (result.detection) {
-        const det = result.detection;
-        setDetection({
-          id: det.id || Date.now().toString(),
-          scene_summary: det.description || det.scene_summary || 'No summary available',
-          primary_objects: det.primary_objects || {
-            animals: det.species && det.species !== 'None' ? [{
-              species: det.species,
-              count: det.count || 0,
-              behavior: det.behavior || ''
-            }] : [],
-            trees: { total_count: 0, types: [], density: 'unknown' }
-          },
-          environment: det.environment || {},
-          notable_features: det.notable_features || [],
-          ecological_assessment: det.ecological_assessment || '',
-          confidence: det.confidence || 0,
-          timestamp: det.timestamp || new Date().toISOString(),
-          bounding_boxes: det.bounding_boxes || []
-        });
+        setDetection(parseDetection(result.detection));
       }
 
     } catch (err: any) {
@@ -137,6 +135,30 @@ const ObjectDetector: React.FC = () => {
       setIsAnalyzing(false);
     }
   };
+
+  const parseDetection = (det: any): Detection => ({
+    id: det.id || Date.now().toString(),
+    scene_summary: det.description || det.scene_summary || 'No summary available',
+    primary_objects: det.primary_objects || {
+      animals: det.species && det.species !== 'None' ? [{
+        species: det.species,
+        count: det.count || 0,
+        behavior: det.behavior || ''
+      }] : [],
+      trees: { total_count: 0, types: [], density: 'unknown' },
+      objects: [],
+      people: [],
+      text_detected: []
+    },
+    environment: det.environment || {},
+    notable_features: det.notable_features || [],
+    ecological_assessment: det.ecological_assessment || '',
+    confidence: det.confidence || 0,
+    timestamp: det.timestamp || new Date().toISOString(),
+    bounding_boxes: det.bounding_boxes || [],
+    detected_categories: det.detected_categories || [],
+    objects_count: det.objects_count || 0
+  });
 
   const clearSelection = () => {
     setSelectedFile(null);
@@ -148,15 +170,28 @@ const ObjectDetector: React.FC = () => {
     }
   };
 
+  const getModeDescription = () => {
+    switch (analysisMode) {
+      case 'llm':
+        return 'Google Gemini AI: Comprehensive scene understanding with detailed descriptions';
+      case 'ml':
+        return 'YOLO11 ML: Fast real-time object detection with accurate bounding boxes';
+      case 'hybrid':
+        return 'Hybrid: ML speed + LLM intelligence for best results';
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto">
       {/* Header */}
       <div className="glass-panel rounded-xl p-6 mb-6">
         <h2 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">
-          <span className="text-4xl">🔍</span>
-          Trees, Animals and Other Objects Detection
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center text-white shadow-lg">
+            <ScanIcon size={26} />
+          </div>
+          Universal Object Detection
         </h2>
-        <p className="text-gray-400">Detect animals, trees, and other objects in your images and videos</p>
+        <p className="text-gray-400">Detect ANY object - animals, vehicles, people, buildings, text, and more</p>
       </div>
 
       {/* Main Content - Fixed Grid Layout */}
@@ -171,7 +206,7 @@ const ObjectDetector: React.FC = () => {
               <div className="flex bg-gray-800 rounded-lg p-1 gap-1">
                 <button
                   onClick={() => setMode('IMAGE')}
-                  className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${
+                  className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all cursor-pointer ${
                     mode === 'IMAGE' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'
                   }`}
                 >
@@ -179,7 +214,7 @@ const ObjectDetector: React.FC = () => {
                 </button>
                 <button
                   onClick={() => setMode('VIDEO')}
-                  className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${
+                  className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all cursor-pointer ${
                     mode === 'VIDEO' ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'
                   }`}
                 >
@@ -193,35 +228,64 @@ const ObjectDetector: React.FC = () => {
               <label className="block text-sm font-semibold text-gray-300 mb-2">
                 Analysis Engine
               </label>
-              <div className="flex bg-gray-800 rounded-lg p-1 gap-1">
+              <div className="grid grid-cols-3 bg-gray-800 rounded-lg p-1 gap-1">
                 <button
                   onClick={() => setAnalysisMode('llm')}
-                  className={`flex-1 px-3 py-2 rounded-md text-sm font-bold transition-all ${
+                  className={`px-3 py-2 rounded-md text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                     analysisMode === 'llm' 
                       ? 'bg-blue-600 text-white' 
                       : 'text-gray-400 hover:text-white'
                   }`}
                   title="Uses Google Gemini LLM for detailed scene analysis"
                 >
-                  🤖 LLM Service
+                  <BotIcon size={16} /> LLM
                 </button>
                 <button
                   onClick={() => setAnalysisMode('ml')}
-                  className={`flex-1 px-3 py-2 rounded-md text-sm font-bold transition-all ${
+                  className={`px-3 py-2 rounded-md text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                     analysisMode === 'ml' 
                       ? 'bg-purple-600 text-white' 
                       : 'text-gray-400 hover:text-white'
                   }`}
                   title="Uses YOLO11 ML models for fast object detection"
                 >
-                  🧠 ML Models
+                  <CpuIcon size={16} /> ML
+                </button>
+                <button
+                  onClick={() => setAnalysisMode('hybrid')}
+                  className={`px-3 py-2 rounded-md text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    analysisMode === 'hybrid' 
+                      ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white' 
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                  title="Combines ML detection with LLM descriptions"
+                >
+                  <ZapIcon size={16} /> Hybrid
                 </button>
               </div>
-              <p className="text-xs text-gray-500 mt-2">
-                {analysisMode === 'llm' 
-                  ? 'Google Gemini: Comprehensive scene understanding' 
-                  : 'YOLO11: Fast real-time object detection'}
-              </p>
+              <p className="text-xs text-gray-500 mt-2">{getModeDescription()}</p>
+            </div>
+
+            {/* Sensitivity Selector */}
+            <div className="mb-4">
+              <label className="block text-sm font-semibold text-gray-300 mb-2">
+                Detection Sensitivity
+              </label>
+              <div className="flex bg-gray-800 rounded-lg p-1 gap-1">
+                {(['low', 'medium', 'high'] as const).map((level) => (
+                  <button
+                    key={level}
+                    onClick={() => setSensitivity(level)}
+                    className={`flex-1 px-3 py-2 rounded-md text-sm font-medium transition-all cursor-pointer capitalize ${
+                      sensitivity === level 
+                        ? 'bg-emerald-600 text-white' 
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    {level}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* File Upload Button */}
@@ -234,13 +298,9 @@ const ObjectDetector: React.FC = () => {
             />
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="w-full bg-gradient-to-r from-emerald-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-bold py-3 px-6 rounded-lg transition-all flex items-center justify-center gap-3"
+              className="w-full bg-gradient-to-r from-emerald-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-bold py-3 px-6 rounded-lg transition-all flex items-center justify-center gap-3 cursor-pointer"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="17 8 12 3 7 8"></polyline>
-                <line x1="12" y1="3" x2="12" y2="15"></line>
-              </svg>
+              <UploadIcon size={20} />
               Upload {mode === 'IMAGE' ? 'Image' : 'Video'}
             </button>
 
@@ -248,7 +308,7 @@ const ObjectDetector: React.FC = () => {
             {selectedFile && (
               <button
                 onClick={clearSelection}
-                className="w-full mt-2 bg-gray-700 hover:bg-gray-600 text-gray-300 font-medium py-2 px-4 rounded-lg transition-all text-sm"
+                className="w-full mt-2 bg-gray-700 hover:bg-gray-600 text-gray-300 font-medium py-2 px-4 rounded-lg transition-all text-sm cursor-pointer"
               >
                 Clear Selection
               </button>
@@ -286,11 +346,9 @@ const ObjectDetector: React.FC = () => {
               )}
               {!previewUrl && (
                 <div className="text-center text-gray-500 p-8">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" className="mx-auto mb-4 opacity-50">
-                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                    <polyline points="21 15 16 10 5 21"></polyline>
-                  </svg>
+                  <div className="mx-auto mb-4 opacity-50 w-16 h-16 flex items-center justify-center">
+                    <ImageIcon size={64} className="text-gray-600" />
+                  </div>
                   <p className="text-sm">Upload {mode === 'IMAGE' ? 'an image' : 'a video'}</p>
                   <p className="text-xs text-gray-600 mt-1">Supported: {mode === 'IMAGE' ? 'JPG, PNG, WebP' : 'MP4, MOV, WebM'}</p>
                 </div>
@@ -301,7 +359,7 @@ const ObjectDetector: React.FC = () => {
             <button
               onClick={handleAnalyze}
               disabled={!selectedFile || isAnalyzing}
-              className={`w-full mt-4 py-3 rounded-lg font-bold text-lg flex items-center justify-center gap-3 transition-all ${
+              className={`w-full mt-4 py-3 rounded-lg font-bold text-lg flex items-center justify-center gap-3 transition-all cursor-pointer ${
                 isAnalyzing
                   ? 'bg-emerald-800 text-emerald-200 cursor-wait'
                   : !selectedFile
@@ -311,18 +369,12 @@ const ObjectDetector: React.FC = () => {
             >
               {isAnalyzing ? (
                 <>
-                  <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
+                  <SpinnerIcon size={20} />
                   Analyzing...
                 </>
               ) : (
                 <>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                  </svg>
+                  <SearchIcon size={20} />
                   Detect Objects
                 </>
               )}
@@ -343,11 +395,11 @@ const ObjectDetector: React.FC = () => {
           {/* Results Header */}
           <div className="glass-panel rounded-xl p-5">
             <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <span className="text-2xl">📊</span>
+              <ChartIcon size={24} className="text-emerald-400" />
               Detection Results
             </h3>
             <p className="text-sm text-gray-400 mt-1">
-              {detection ? 'Analysis complete' : 'Upload and analyze media to see results'}
+              {detection ? `Analysis complete - ${detection.objects_count || 0} objects detected` : 'Upload and analyze media to see results'}
             </p>
           </div>
 
@@ -358,28 +410,34 @@ const ObjectDetector: React.FC = () => {
           >
             {!detection ? (
               <div className="flex flex-col items-center justify-center h-full text-gray-500 py-12">
-                <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" className="mb-4 opacity-40">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                  <polyline points="14 2 14 8 20 8"></polyline>
-                  <line x1="16" y1="13" x2="8" y2="13"></line>
-                  <line x1="16" y1="17" x2="8" y2="17"></line>
-                  <polyline points="10 9 9 9 8 9"></polyline>
-                </svg>
+                <FileTextIcon size={64} className="mb-4 opacity-40" />
                 <p className="text-sm">No results yet</p>
                 <p className="text-xs text-gray-600 mt-1">Results will appear here after analysis</p>
               </div>
             ) : (
               <div className="space-y-4">
+                {/* Detection Categories */}
+                {detection.detected_categories && detection.detected_categories.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    {detection.detected_categories.map((cat, idx) => (
+                      <span key={idx} className="px-3 py-1 bg-emerald-900/40 border border-emerald-500/40 rounded-full text-xs text-emerald-300 capitalize">
+                        {cat}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {/* Scene Summary */}
                 <div className="bg-gradient-to-r from-emerald-900/30 to-cyan-900/30 border border-emerald-500/50 rounded-lg p-4">
                   <h4 className="text-lg font-bold text-emerald-400 mb-2">Scene Analysis</h4>
                   <p className="text-gray-200 text-sm leading-relaxed">{detection.scene_summary}</p>
-                  <div className="mt-2 text-xs text-gray-400">
-                    Confidence: <span className="text-white font-bold">{(detection.confidence * 100).toFixed(0)}%</span>
+                  <div className="mt-3 flex items-center gap-4 text-xs text-gray-400">
+                    <span>Confidence: <span className="text-white font-bold">{(detection.confidence * 100).toFixed(0)}%</span></span>
+                    <span>Objects: <span className="text-white font-bold">{detection.objects_count || 0}</span></span>
                   </div>
                 </div>
 
-                {/* Primary Objects */}
+                {/* Detected Objects */}
                 <div className="bg-gray-800/50 rounded-lg p-4">
                   <h4 className="text-md font-bold text-white mb-3">Detected Objects</h4>
                   
@@ -388,7 +446,7 @@ const ObjectDetector: React.FC = () => {
                     {detection.primary_objects?.animals && detection.primary_objects.animals.length > 0 && (
                       <div className="bg-gray-900/50 rounded-lg p-3">
                         <div className="text-sm font-bold text-emerald-400 mb-2 flex items-center gap-2">
-                          <span>🦁</span> Animals
+                          <PawPrintIcon size={16} /> Animals
                         </div>
                         {detection.primary_objects.animals.map((animal, idx) => (
                           <div key={idx} className="mb-2 last:mb-0 pl-4 border-l-2 border-emerald-500/30">
@@ -401,11 +459,25 @@ const ObjectDetector: React.FC = () => {
                       </div>
                     )}
 
+                    {/* People */}
+                    {detection.primary_objects?.people && detection.primary_objects.people.length > 0 && (
+                      <div className="bg-gray-900/50 rounded-lg p-3">
+                        <div className="text-sm font-bold text-blue-400 mb-2 flex items-center gap-2">
+                          <UserIcon size={16} /> People
+                        </div>
+                        {detection.primary_objects.people.map((person, idx) => (
+                          <div key={idx} className="text-sm text-gray-300">
+                            {person.count} person(s) {person.activity && `- ${person.activity}`}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     {/* Trees */}
                     {detection.primary_objects?.trees && detection.primary_objects.trees.total_count > 0 && (
                       <div className="bg-gray-900/50 rounded-lg p-3">
                         <div className="text-sm font-bold text-emerald-400 mb-2 flex items-center gap-2">
-                          <span>🌳</span> Trees
+                          <TreeIcon size={16} /> Trees
                         </div>
                         <div className="text-xl font-bold text-white mb-1">
                           {detection.primary_objects.trees.total_count} Total
@@ -420,49 +492,97 @@ const ObjectDetector: React.FC = () => {
                         ))}
                       </div>
                     )}
+
+                    {/* Other Objects */}
+                    {detection.primary_objects?.objects && detection.primary_objects.objects.length > 0 && (
+                      <div className="bg-gray-900/50 rounded-lg p-3">
+                        <div className="text-sm font-bold text-yellow-400 mb-2 flex items-center gap-2">
+                          <BoxIcon size={16} /> Objects
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          {detection.primary_objects.objects.map((obj, idx) => (
+                            <div key={idx} className="text-xs text-gray-300 bg-gray-800/50 rounded px-2 py-1">
+                              {obj.name} {obj.count > 1 && `(${obj.count})`}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Detected Text */}
+                    {detection.primary_objects?.text_detected && detection.primary_objects.text_detected.length > 0 && (
+                      <div className="bg-gray-900/50 rounded-lg p-3">
+                        <div className="text-sm font-bold text-cyan-400 mb-2 flex items-center gap-2">
+                          <TypeIcon size={16} /> Detected Text
+                        </div>
+                        {detection.primary_objects.text_detected.map((text, idx) => (
+                          <div key={idx} className="text-sm text-gray-300 bg-gray-800/50 rounded px-2 py-1 mb-1">
+                            "{text.text}" <span className="text-xs text-gray-500">({text.type})</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 {/* Environment */}
-                {(detection.environment?.water_bodies?.length || detection.environment?.terrain_type || detection.environment?.vegetation_coverage) && (
+                {(detection.environment?.scene_type || detection.environment?.terrain_type || detection.environment?.weather_visible) && (
                   <div className="bg-gray-800/50 rounded-lg p-4">
                     <h4 className="text-md font-bold text-white mb-3">Environment</h4>
                     
                     <div className="grid grid-cols-2 gap-2">
-                      {/* Water Bodies */}
-                      {detection.environment?.water_bodies && detection.environment.water_bodies.length > 0 && (
-                        <div className="col-span-2 bg-blue-900/20 border border-blue-500/30 rounded-lg p-3">
-                          <div className="text-sm font-bold text-blue-400 mb-2 flex items-center gap-2">
-                            <span>💧</span> Water Bodies
-                          </div>
-                          {detection.environment.water_bodies.map((water, idx) => (
-                            <div key={idx} className="text-xs text-gray-300 mb-1">
-                              • {water.type} ({water.size})
-                              {water.condition && ` - ${water.condition}`}
-                            </div>
-                          ))}
+                      {detection.environment?.scene_type && (
+                        <div className="bg-gray-900/50 rounded-lg p-2">
+                          <div className="text-xs text-gray-400 flex items-center gap-1"><MapPinIcon size={12} /> Scene Type</div>
+                          <div className="text-sm text-white font-medium capitalize">{detection.environment.scene_type}</div>
                         </div>
                       )}
-
+                      {detection.environment?.location_type && (
+                        <div className="bg-gray-900/50 rounded-lg p-2">
+                          <div className="text-xs text-gray-400">Location</div>
+                          <div className="text-sm text-white font-medium capitalize">{detection.environment.location_type}</div>
+                        </div>
+                      )}
                       {detection.environment?.terrain_type && (
                         <div className="bg-gray-900/50 rounded-lg p-2">
-                          <div className="text-xs text-gray-400">Terrain</div>
+                          <div className="text-xs text-gray-400 flex items-center gap-1"><MountainIcon size={12} /> Terrain</div>
                           <div className="text-sm text-white font-medium">{detection.environment.terrain_type}</div>
-                        </div>
-                      )}
-                      {detection.environment?.vegetation_coverage && (
-                        <div className="bg-gray-900/50 rounded-lg p-2">
-                          <div className="text-xs text-gray-400">Vegetation</div>
-                          <div className="text-sm text-white font-medium">{detection.environment.vegetation_coverage}</div>
                         </div>
                       )}
                       {detection.environment?.weather_visible && (
                         <div className="bg-gray-900/50 rounded-lg p-2">
-                          <div className="text-xs text-gray-400">Weather</div>
+                          <div className="text-xs text-gray-400 flex items-center gap-1"><SunIcon size={12} /> Weather</div>
                           <div className="text-sm text-white font-medium">{detection.environment.weather_visible}</div>
                         </div>
                       )}
+                      {detection.environment?.lighting && (
+                        <div className="bg-gray-900/50 rounded-lg p-2">
+                          <div className="text-xs text-gray-400">Lighting</div>
+                          <div className="text-sm text-white font-medium capitalize">{detection.environment.lighting}</div>
+                        </div>
+                      )}
+                      {detection.environment?.vegetation_coverage && (
+                        <div className="bg-gray-900/50 rounded-lg p-2">
+                          <div className="text-xs text-gray-400 flex items-center gap-1"><LeafIcon size={12} /> Vegetation</div>
+                          <div className="text-sm text-white font-medium">{detection.environment.vegetation_coverage}</div>
+                        </div>
+                      )}
                     </div>
+
+                    {/* Water Bodies */}
+                    {detection.environment?.water_bodies && detection.environment.water_bodies.length > 0 && (
+                      <div className="mt-3 bg-blue-900/20 border border-blue-500/30 rounded-lg p-3">
+                        <div className="text-sm font-bold text-blue-400 mb-2 flex items-center gap-2">
+                          <DropletIcon size={16} /> Water Bodies
+                        </div>
+                        {detection.environment.water_bodies.map((water, idx) => (
+                          <div key={idx} className="text-xs text-gray-300 mb-1">
+                            • {water.type} ({water.size})
+                            {water.condition && ` - ${water.condition}`}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -470,12 +590,11 @@ const ObjectDetector: React.FC = () => {
                 {detection.notable_features && detection.notable_features.filter(Boolean).length > 0 && (
                   <div className="bg-gray-800/50 rounded-lg p-4">
                     <h4 className="text-md font-bold text-white mb-3">Notable Features</h4>
-                    <div className="space-y-1">
+                    <div className="flex flex-wrap gap-2">
                       {detection.notable_features.filter(Boolean).map((feature, idx) => (
-                        <div key={idx} className="flex items-center gap-2 text-sm text-gray-300">
-                          <span className="text-emerald-400">•</span>
+                        <span key={idx} className="px-2 py-1 bg-gray-700/50 rounded text-xs text-gray-300">
                           {feature}
-                        </div>
+                        </span>
                       ))}
                     </div>
                   </div>
@@ -484,26 +603,15 @@ const ObjectDetector: React.FC = () => {
                 {/* Ecological Assessment */}
                 {detection.ecological_assessment && (
                   <div className="bg-gradient-to-r from-green-900/20 to-emerald-900/20 border border-green-500/30 rounded-lg p-4">
-                    <h4 className="text-md font-bold text-white mb-2">Ecological Assessment</h4>
+                    <h4 className="text-md font-bold text-white mb-2">Assessment</h4>
                     <p className="text-sm text-gray-200 leading-relaxed">{detection.ecological_assessment}</p>
-                  </div>
-                )}
-                
-                {/* Minimal Data Warning */}
-                {(!detection.primary_objects?.animals || detection.primary_objects.animals.length === 0) && 
-                 (!detection.primary_objects?.trees || detection.primary_objects.trees.total_count === 0) && 
-                 (!detection.environment?.water_bodies || detection.environment.water_bodies.length === 0) && (
-                  <div className="bg-yellow-900/20 border border-yellow-500/30 rounded-lg p-4">
-                    <h4 className="text-sm font-bold text-yellow-400 mb-1">Limited Detection</h4>
-                    <p className="text-xs text-gray-300">
-                      The AI detected the scene but couldn't identify specific objects with high confidence.
-                    </p>
                   </div>
                 )}
 
                 {/* Bounding Boxes Summary */}
                 {detection.bounding_boxes && detection.bounding_boxes.length > 0 && (
-                  <div className="bg-gray-800/50 rounded-lg p-3 text-center">
+                  <div className="bg-gray-800/50 rounded-lg p-3 text-center flex items-center justify-center gap-2">
+                    <TargetIcon size={16} className="text-emerald-400" />
                     <span className="text-sm text-gray-400">
                       <span className="font-medium text-white">{detection.bounding_boxes.length}</span> objects located with bounding boxes
                     </span>

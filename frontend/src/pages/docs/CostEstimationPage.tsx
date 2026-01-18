@@ -2,329 +2,275 @@ import React from 'react';
 
 const CostEstimationPage: React.FC = () => {
   return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-bold text-white mb-4">💰 Cost Estimation</h1>
+    <div className="prose prose-invert max-w-none">
+      <h1 className="text-3xl font-bold text-white mb-6">Cost Estimation</h1>
       
-      <div className="bg-blue-900/20 border border-blue-500/30 rounded-lg p-4 mb-6">
-        <p className="text-blue-300 text-sm">
-          This document provides cost estimates for running EcoScan in production. Costs vary based on usage, scale, and hosting choices.
+      <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-lg p-4 mb-6">
+        <p className="text-emerald-300 m-0">
+          Comprehensive cost analysis for deploying and operating EcoScan at various scales.
         </p>
       </div>
 
-      <div className="space-y-6">
-        <CostSection
-          title="API Costs"
-          description="Costs for AI analysis services"
-        >
-          <CostItem
-            name="Google Gemini API"
-            description="Per image analysis"
-            pricing={[
-              { tier: "Per Image", cost: "$0.002 - $0.003" },
-              { tier: "1,000 images/month", cost: "$2 - $3" },
-              { tier: "10,000 images/month", cost: "$20 - $30" },
-              { tier: "100,000 images/month", cost: "$200 - $300" },
-            ]}
-            notes={[
-              "Cost varies by image size and complexity",
-              "Video analysis costs more (per frame)",
-              "Free tier available for development/testing",
-            ]}
-          />
-        </CostSection>
+      <h2 className="text-2xl font-bold text-white mt-8 mb-4">Quick Cost Overview (Monthly)</h2>
+      
+      <div className="overflow-x-auto mb-6">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-gray-700">
+              <th className="text-left py-3 px-4 text-emerald-400">Scale</th>
+              <th className="text-left py-3 px-4 text-emerald-400">Users</th>
+              <th className="text-left py-3 px-4 text-emerald-400">Images/Month</th>
+              <th className="text-left py-3 px-4 text-emerald-400">Est. Monthly Cost</th>
+            </tr>
+          </thead>
+          <tbody className="text-gray-300">
+            <tr className="border-b border-gray-800">
+              <td className="py-3 px-4 font-medium">Starter</td>
+              <td className="py-3 px-4">1-10</td>
+              <td className="py-3 px-4">1,000</td>
+              <td className="py-3 px-4 text-emerald-400">$50 - $150</td>
+            </tr>
+            <tr className="border-b border-gray-800">
+              <td className="py-3 px-4 font-medium">Small</td>
+              <td className="py-3 px-4">10-50</td>
+              <td className="py-3 px-4">10,000</td>
+              <td className="py-3 px-4 text-emerald-400">$200 - $500</td>
+            </tr>
+            <tr className="border-b border-gray-800">
+              <td className="py-3 px-4 font-medium">Medium</td>
+              <td className="py-3 px-4">50-200</td>
+              <td className="py-3 px-4">50,000</td>
+              <td className="py-3 px-4 text-emerald-400">$800 - $2,000</td>
+            </tr>
+            <tr className="border-b border-gray-800">
+              <td className="py-3 px-4 font-medium">Enterprise</td>
+              <td className="py-3 px-4">200+</td>
+              <td className="py-3 px-4">200,000+</td>
+              <td className="py-3 px-4 text-emerald-400">$3,000 - $10,000+</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-        <CostSection
-          title="Infrastructure Costs"
-          description="Server and hosting expenses"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <InfrastructureOption
-              name="Small Scale"
-              description="< 1,000 images/month"
-              items={[
-                { item: "Backend Server", cost: "$10-20/month" },
-                { item: "Frontend Hosting", cost: "$0-5/month" },
-                { item: "Database", cost: "$5-15/month" },
-                { item: "Storage (S3)", cost: "$1-5/month" },
-              ]}
-              total="$16-45/month"
-            />
-            <InfrastructureOption
-              name="Medium Scale"
-              description="1,000 - 10,000 images/month"
-              items={[
-                { item: "Backend Server", cost: "$30-50/month" },
-                { item: "Frontend Hosting", cost: "$5-10/month" },
-                { item: "Database", cost: "$20-40/month" },
-                { item: "Storage (S3)", cost: "$10-30/month" },
-              ]}
-              total="$65-130/month"
-            />
-            <InfrastructureOption
-              name="Large Scale"
-              description="10,000+ images/month"
-              items={[
-                { item: "Backend Servers", cost: "$100-200/month" },
-                { item: "Frontend Hosting", cost: "$10-20/month" },
-                { item: "Database", cost: "$50-100/month" },
-                { item: "Storage (S3)", cost: "$50-150/month" },
-              ]}
-              total="$210-470/month"
-            />
-            <InfrastructureOption
-              name="Enterprise"
-              description="100,000+ images/month"
-              items={[
-                { item: "Backend Cluster", cost: "$500-1000/month" },
-                { item: "CDN & Frontend", cost: "$50-100/month" },
-                { item: "Database Cluster", cost: "$200-500/month" },
-                { item: "Storage (S3)", cost: "$200-500/month" },
-              ]}
-              total="$950-2100/month"
-            />
-          </div>
-        </CostSection>
+      <h2 className="text-2xl font-bold text-white mt-8 mb-4">Infrastructure Costs</h2>
 
-        <CostSection
-          title="Storage Costs"
-          description="Cloud storage provider pricing"
-        >
-          <div className="space-y-4">
-            <StorageProvider
-              name="AWS S3"
-              pricing={[
-                { tier: "First 50 GB", cost: "$0.023/GB/month" },
-                { tier: "Next 450 GB", cost: "$0.022/GB/month" },
-                { tier: "Over 500 GB", cost: "$0.021/GB/month" },
-              ]}
-              transfer="First 1 GB free, then $0.09/GB"
-            />
-            <StorageProvider
-              name="Google Drive"
-              pricing={[
-                { tier: "15 GB", cost: "Free" },
-                { tier: "100 GB", cost: "$1.99/month" },
-                { tier: "200 GB", cost: "$2.99/month" },
-                { tier: "2 TB", cost: "$9.99/month" },
-              ]}
-              transfer="Included"
-            />
-            <StorageProvider
-              name="Azure Blob"
-              pricing={[
-                { tier: "Hot Tier", cost: "$0.0184/GB/month" },
-                { tier: "Cool Tier", cost: "$0.01/GB/month" },
-                { tier: "Archive Tier", cost: "$0.002/GB/month" },
-              ]}
-              transfer="First 5 GB free, then $0.05-0.087/GB"
-            />
-          </div>
-        </CostSection>
-
-        <CostSection
-          title="Database Costs"
-          description="MySQL hosting expenses"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <DatabaseOption
-              name="Self-Hosted"
-              cost="$0-20/month"
-              description="Your own server, includes maintenance time"
-            />
-            <DatabaseOption
-              name="Managed (AWS RDS)"
-              cost="$15-50/month"
-              description="Small instance, automated backups"
-            />
-            <DatabaseOption
-              name="Managed (Large)"
-              cost="$100-500/month"
-              description="High availability, read replicas"
-            />
-          </div>
-        </CostSection>
-
-        <CostSection
-          title="Total Monthly Cost Estimates"
-          description="Combined costs for different usage levels"
-        >
-          <div className="bg-gray-800/50 rounded-lg p-4">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-900">
-                  <tr>
-                    <th className="text-left text-gray-400 p-3">Usage Level</th>
-                    <th className="text-left text-gray-400 p-3">API Costs</th>
-                    <th className="text-left text-gray-400 p-3">Infrastructure</th>
-                    <th className="text-left text-gray-400 p-3">Storage</th>
-                    <th className="text-left text-gray-400 p-3">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="text-gray-300">
-                  <tr className="border-b border-gray-700">
-                    <td className="p-3 font-medium">Small (1K images)</td>
-                    <td className="p-3">$2-3</td>
-                    <td className="p-3">$16-45</td>
-                    <td className="p-3">$1-5</td>
-                    <td className="p-3 font-bold text-emerald-400">$19-53</td>
-                  </tr>
-                  <tr className="border-b border-gray-700">
-                    <td className="p-3 font-medium">Medium (10K images)</td>
-                    <td className="p-3">$20-30</td>
-                    <td className="p-3">$65-130</td>
-                    <td className="p-3">$10-30</td>
-                    <td className="p-3 font-bold text-emerald-400">$95-190</td>
-                  </tr>
-                  <tr className="border-b border-gray-700">
-                    <td className="p-3 font-medium">Large (100K images)</td>
-                    <td className="p-3">$200-300</td>
-                    <td className="p-3">$210-470</td>
-                    <td className="p-3">$50-150</td>
-                    <td className="p-3 font-bold text-emerald-400">$460-920</td>
-                  </tr>
-                  <tr>
-                    <td className="p-3 font-medium">Enterprise (1M images)</td>
-                    <td className="p-3">$2,000-3,000</td>
-                    <td className="p-3">$950-2,100</td>
-                    <td className="p-3">$200-500</td>
-                    <td className="p-3 font-bold text-emerald-400">$3,150-5,600</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </CostSection>
-
-        <CostSection
-          title="Cost Optimization Tips"
-          description="Ways to reduce expenses"
-        >
-          <ul className="space-y-2 text-sm text-gray-300">
-            <li className="flex items-start gap-2">
-              <span className="text-emerald-400 mt-1">•</span>
-              <span>Use <strong>ML models (YOLO11)</strong> for simple detections instead of LLM when possible (free vs paid)</span>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="bg-gray-800/50 rounded-lg p-4">
+          <h4 className="text-lg font-bold text-orange-400 mb-3">AWS</h4>
+          <ul className="text-sm text-gray-300 space-y-2">
+            <li className="flex justify-between">
+              <span>EC2 (t3.medium)</span>
+              <span className="text-white">$30-40</span>
             </li>
-            <li className="flex items-start gap-2">
-              <span className="text-emerald-400 mt-1">•</span>
-              <span>Implement <strong>caching</strong> for repeated analyses of same images</span>
+            <li className="flex justify-between">
+              <span>RDS MySQL</span>
+              <span className="text-white">$25-35</span>
             </li>
-            <li className="flex items-start gap-2">
-              <span className="text-emerald-400 mt-1">•</span>
-              <span>Use <strong>batch processing</strong> to reduce API overhead</span>
+            <li className="flex justify-between">
+              <span>S3 (100GB)</span>
+              <span className="text-white">$2.30</span>
             </li>
-            <li className="flex items-start gap-2">
-              <span className="text-emerald-400 mt-1">•</span>
-              <span>Choose <strong>appropriate storage tier</strong> (hot/cool/archive) based on access frequency</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-emerald-400 mt-1">•</span>
-              <span>Use <strong>reserved instances</strong> for predictable workloads (30-50% savings)</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-emerald-400 mt-1">•</span>
-              <span>Implement <strong>auto-scaling</strong> to scale down during low usage</span>
+            <li className="flex justify-between">
+              <span>CloudFront</span>
+              <span className="text-white">$8.50</span>
             </li>
           </ul>
-        </CostSection>
+          <div className="mt-3 pt-3 border-t border-gray-700">
+            <div className="flex justify-between font-bold">
+              <span className="text-orange-400">Total</span>
+              <span className="text-white">~$100-150/mo</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-gray-800/50 rounded-lg p-4">
+          <h4 className="text-lg font-bold text-blue-400 mb-3">Google Cloud</h4>
+          <ul className="text-sm text-gray-300 space-y-2">
+            <li className="flex justify-between">
+              <span>Compute (e2-medium)</span>
+              <span className="text-white">$25-35</span>
+            </li>
+            <li className="flex justify-between">
+              <span>Cloud SQL</span>
+              <span className="text-white">$10-15</span>
+            </li>
+            <li className="flex justify-between">
+              <span>Cloud Storage</span>
+              <span className="text-white">$2.60</span>
+            </li>
+            <li className="flex justify-between">
+              <span>Cloud CDN</span>
+              <span className="text-white">$8</span>
+            </li>
+          </ul>
+          <div className="mt-3 pt-3 border-t border-gray-700">
+            <div className="flex justify-between font-bold">
+              <span className="text-blue-400">Total</span>
+              <span className="text-white">~$95-140/mo</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-gray-800/50 rounded-lg p-4">
+          <h4 className="text-lg font-bold text-purple-400 mb-3">DigitalOcean</h4>
+          <ul className="text-sm text-gray-300 space-y-2">
+            <li className="flex justify-between">
+              <span>Droplet (2vCPU)</span>
+              <span className="text-white">$24</span>
+            </li>
+            <li className="flex justify-between">
+              <span>Managed MySQL</span>
+              <span className="text-white">$15</span>
+            </li>
+            <li className="flex justify-between">
+              <span>Spaces (250GB)</span>
+              <span className="text-white">$5</span>
+            </li>
+            <li className="flex justify-between">
+              <span>CDN</span>
+              <span className="text-white">$0</span>
+            </li>
+          </ul>
+          <div className="mt-3 pt-3 border-t border-gray-700">
+            <div className="flex justify-between font-bold">
+              <span className="text-purple-400">Total</span>
+              <span className="text-white">~$44/mo</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h2 className="text-2xl font-bold text-white mt-8 mb-4">API Costs</h2>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div className="bg-gray-800/50 rounded-lg p-4">
+          <h4 className="text-lg font-bold text-cyan-400 mb-3">Google Gemini API</h4>
+          <p className="text-sm text-gray-400 mb-3">For AI-powered image analysis</p>
+          <ul className="text-sm text-gray-300 space-y-2">
+            <li className="flex justify-between">
+              <span>Free tier</span>
+              <span className="text-emerald-400">60 req/min</span>
+            </li>
+            <li className="flex justify-between">
+              <span>Pay-as-you-go</span>
+              <span className="text-white">$0.50/million tokens</span>
+            </li>
+            <li className="flex justify-between">
+              <span>10K images</span>
+              <span className="text-white">~$15-30/mo</span>
+            </li>
+          </ul>
+        </div>
+
+        <div className="bg-gray-800/50 rounded-lg p-4">
+          <h4 className="text-lg font-bold text-green-400 mb-3">Google Maps API</h4>
+          <p className="text-sm text-gray-400 mb-3">For location features (optional)</p>
+          <ul className="text-sm text-gray-300 space-y-2">
+            <li className="flex justify-between">
+              <span>Maps JavaScript</span>
+              <span className="text-emerald-400">28K/mo free</span>
+            </li>
+            <li className="flex justify-between">
+              <span>Geocoding</span>
+              <span className="text-emerald-400">40K/mo free</span>
+            </li>
+            <li className="flex justify-between">
+              <span>Typical usage</span>
+              <span className="text-white">$0-50/mo</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <h2 className="text-2xl font-bold text-white mt-8 mb-4">Cost Optimization Tips</h2>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div className="bg-blue-900/20 border border-blue-500/30 rounded-lg p-4">
+          <h4 className="text-blue-400 font-bold mb-2">Reserved Instances</h4>
+          <p className="text-sm text-gray-300">Save 30-70% with 1-3 year commitment on cloud compute.</p>
+        </div>
+        <div className="bg-purple-900/20 border border-purple-500/30 rounded-lg p-4">
+          <h4 className="text-purple-400 font-bold mb-2">Spot/Preemptible Instances</h4>
+          <p className="text-sm text-gray-300">Save 60-90% on GPU instances for batch ML processing.</p>
+        </div>
+        <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-lg p-4">
+          <h4 className="text-emerald-400 font-bold mb-2">Use ML Mode First</h4>
+          <p className="text-sm text-gray-300">ML detection is free (local). Use LLM only for detailed analysis.</p>
+        </div>
+        <div className="bg-orange-900/20 border border-orange-500/30 rounded-lg p-4">
+          <h4 className="text-orange-400 font-bold mb-2">Auto-scaling</h4>
+          <p className="text-sm text-gray-300">Scale down during off-hours to save 40-60% on compute.</p>
+        </div>
+      </div>
+
+      <h2 className="text-2xl font-bold text-white mt-8 mb-4">ROI Analysis</h2>
+
+      <div className="bg-gradient-to-r from-emerald-900/30 to-cyan-900/30 border border-emerald-500/50 rounded-lg p-6 mb-6">
+        <h3 className="text-xl font-bold text-emerald-400 mb-4">Time Savings Example</h3>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+          <div>
+            <p className="text-3xl font-bold text-white">98%</p>
+            <p className="text-sm text-gray-400">Less time on image analysis</p>
+          </div>
+          <div>
+            <p className="text-3xl font-bold text-white">93%</p>
+            <p className="text-sm text-gray-400">Faster report generation</p>
+          </div>
+          <div>
+            <p className="text-3xl font-bold text-white">94:1</p>
+            <p className="text-sm text-gray-400">Return on investment</p>
+          </div>
+        </div>
+        <p className="text-sm text-gray-300 mt-4 text-center">
+          Based on medium organization processing 50,000 images/month
+        </p>
+      </div>
+
+      <h2 className="text-2xl font-bold text-white mt-8 mb-4">3-Year TCO Summary</h2>
+
+      <div className="overflow-x-auto mb-6">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-gray-700">
+              <th className="text-left py-3 px-4 text-emerald-400">Scale</th>
+              <th className="text-left py-3 px-4 text-emerald-400">3-Year Total</th>
+              <th className="text-left py-3 px-4 text-emerald-400">Monthly Average</th>
+            </tr>
+          </thead>
+          <tbody className="text-gray-300">
+            <tr className="border-b border-gray-800">
+              <td className="py-3 px-4">Starter</td>
+              <td className="py-3 px-4">$36,944</td>
+              <td className="py-3 px-4 text-emerald-400">$1,026</td>
+            </tr>
+            <tr className="border-b border-gray-800">
+              <td className="py-3 px-4">Small</td>
+              <td className="py-3 px-4">$60,976</td>
+              <td className="py-3 px-4 text-emerald-400">$1,694</td>
+            </tr>
+            <tr className="border-b border-gray-800">
+              <td className="py-3 px-4">Medium</td>
+              <td className="py-3 px-4">$159,812</td>
+              <td className="py-3 px-4 text-emerald-400">$4,439</td>
+            </tr>
+            <tr className="border-b border-gray-800">
+              <td className="py-3 px-4">Enterprise</td>
+              <td className="py-3 px-4">$393,260</td>
+              <td className="py-3 px-4 text-emerald-400">$10,924</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div className="bg-gray-800/50 rounded-lg p-4 mt-6">
+        <p className="text-sm text-gray-400 m-0">
+          <strong className="text-white">Note:</strong> Costs are estimates based on typical usage patterns. 
+          Actual costs may vary based on specific requirements, region, and usage patterns. 
+          Contact us for custom enterprise pricing.
+        </p>
       </div>
     </div>
   );
 };
-
-const CostSection: React.FC<{ title: string; description: string; children: React.ReactNode }> = ({ title, description, children }) => (
-  <div className="space-y-4">
-    <div>
-      <h3 className="text-xl font-bold text-white mb-1">{title}</h3>
-      <p className="text-sm text-gray-400">{description}</p>
-    </div>
-    {children}
-  </div>
-);
-
-const CostItem: React.FC<{
-  name: string;
-  description: string;
-  pricing: Array<{ tier: string; cost: string }>;
-  notes?: string[];
-}> = ({ name, description, pricing, notes }) => (
-  <div className="bg-gray-800/50 rounded-lg p-4">
-    <h4 className="text-lg font-bold text-white mb-2">{name}</h4>
-    <p className="text-sm text-gray-400 mb-3">{description}</p>
-    <div className="space-y-2">
-      {pricing.map((item, idx) => (
-        <div key={idx} className="flex justify-between items-center text-sm">
-          <span className="text-gray-300">{item.tier}</span>
-          <span className="text-emerald-400 font-bold">{item.cost}</span>
-        </div>
-      ))}
-    </div>
-    {notes && (
-      <div className="mt-3 pt-3 border-t border-gray-700">
-        <ul className="space-y-1 text-xs text-gray-400">
-          {notes.map((note, idx) => (
-            <li key={idx}>• {note}</li>
-          ))}
-        </ul>
-      </div>
-    )}
-  </div>
-);
-
-const InfrastructureOption: React.FC<{
-  name: string;
-  description: string;
-  items: Array<{ item: string; cost: string }>;
-  total: string;
-}> = ({ name, description, items, total }) => (
-  <div className="bg-gray-800/50 rounded-lg p-4 border border-gray-700">
-    <h4 className="text-lg font-bold text-white mb-1">{name}</h4>
-    <p className="text-xs text-gray-400 mb-3">{description}</p>
-    <div className="space-y-2 mb-3">
-      {items.map((item, idx) => (
-        <div key={idx} className="flex justify-between text-sm">
-          <span className="text-gray-300">{item.item}</span>
-          <span className="text-emerald-400">{item.cost}</span>
-        </div>
-      ))}
-    </div>
-    <div className="pt-3 border-t border-gray-700 flex justify-between items-center">
-      <span className="text-sm font-bold text-white">Total</span>
-      <span className="text-lg font-bold text-emerald-400">{total}</span>
-    </div>
-  </div>
-);
-
-const StorageProvider: React.FC<{
-  name: string;
-  pricing: Array<{ tier: string; cost: string }>;
-  transfer: string;
-}> = ({ name, pricing, transfer }) => (
-  <div className="bg-gray-800/50 rounded-lg p-4">
-    <h4 className="text-lg font-bold text-white mb-3">{name}</h4>
-    <div className="space-y-2 mb-3">
-      {pricing.map((item, idx) => (
-        <div key={idx} className="flex justify-between text-sm">
-          <span className="text-gray-300">{item.tier}</span>
-          <span className="text-emerald-400 font-bold">{item.cost}</span>
-        </div>
-      ))}
-    </div>
-    <div className="text-xs text-gray-400">
-      <strong>Data Transfer:</strong> {transfer}
-    </div>
-  </div>
-);
-
-const DatabaseOption: React.FC<{
-  name: string;
-  cost: string;
-  description: string;
-}> = ({ name, cost, description }) => (
-  <div className="bg-gray-800/50 rounded-lg p-4 border border-gray-700">
-    <h4 className="text-lg font-bold text-white mb-1">{name}</h4>
-    <p className="text-xl font-bold text-emerald-400 mb-2">{cost}</p>
-    <p className="text-xs text-gray-400">{description}</p>
-  </div>
-);
 
 export default CostEstimationPage;

@@ -14,8 +14,20 @@ from dataclasses import dataclass, asdict
 from enum import Enum
 import threading
 
-import torch
-import numpy as np
+# Optional imports - training features require these
+try:
+    import torch
+    TORCH_AVAILABLE = True
+except ImportError:
+    torch = None
+    TORCH_AVAILABLE = False
+
+try:
+    import numpy as np
+    NUMPY_AVAILABLE = True
+except ImportError:
+    np = None
+    NUMPY_AVAILABLE = False
 
 
 class TrainingStatus(Enum):
@@ -92,6 +104,8 @@ class TrainingService:
     
     def _get_device(self) -> str:
         """Get best available device"""
+        if not TORCH_AVAILABLE:
+            return 'cpu'
         if torch.backends.mps.is_available():
             return 'mps'
         elif torch.cuda.is_available():
@@ -188,8 +202,9 @@ class TrainingService:
                 time.sleep(1)  # Simulate training time
                 
                 # Update metrics (simulated)
-                loss = max(0.1, 1.0 - (epoch * 0.08) + np.random.uniform(-0.02, 0.02))
-                accuracy = min(0.95, 0.5 + (epoch * 0.04) + np.random.uniform(-0.01, 0.01))
+                import random
+                loss = max(0.1, 1.0 - (epoch * 0.08) + random.uniform(-0.02, 0.02))
+                accuracy = min(0.95, 0.5 + (epoch * 0.04) + random.uniform(-0.01, 0.01))
                 
                 job.current_epoch = epoch
                 job.current_loss = float(loss)
@@ -238,7 +253,11 @@ class TrainingService:
             'config': job.config
         }
         
-        torch.save(checkpoint, checkpoint_path)
+        if TORCH_AVAILABLE:
+            torch.save(checkpoint, checkpoint_path)
+        else:
+            with open(checkpoint_path, 'w') as f:
+                json.dump(checkpoint, f, indent=2)
         print(f"Checkpoint saved to {checkpoint_path}")
     
     def _save_job_state(self, job: TrainingJob):
@@ -310,11 +329,12 @@ class TrainingService:
         num_samples = len(test_data)
         
         # Simulated evaluation metrics
+        import random
         metrics = {
-            'accuracy': np.random.uniform(0.75, 0.92),
-            'precision': np.random.uniform(0.78, 0.90),
-            'recall': np.random.uniform(0.72, 0.88),
-            'f1_score': np.random.uniform(0.75, 0.89),
+            'accuracy': random.uniform(0.75, 0.92),
+            'precision': random.uniform(0.78, 0.90),
+            'recall': random.uniform(0.72, 0.88),
+            'f1_score': random.uniform(0.75, 0.89),
             'num_samples': num_samples,
             'confusion_matrix': {
                 'true_positive': int(num_samples * 0.4),

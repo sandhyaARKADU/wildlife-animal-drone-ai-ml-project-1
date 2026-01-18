@@ -4,12 +4,10 @@ Mangrove AI Service - Specialized AI service for mangrove tree health and diseas
 import base64
 import io
 import json
+import os
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass
 from datetime import datetime
-
-from PIL import Image
-import os
 
 from app.services.ai_service import AIService, AnalysisOptions
 

@@ -8,7 +8,6 @@ import boto3
 from botocore.exceptions import ClientError
 
 from app.services.storage.base import BaseStorageService, StorageFile
-from flask import current_app
 
 
 class S3StorageService(BaseStorageService):

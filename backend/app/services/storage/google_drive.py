@@ -11,7 +11,6 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload, MediaFileUpload, MediaIoBaseUpload
 
 from app.services.storage.base import BaseStorageService, StorageFile
-from flask import current_app
 
 
 class GoogleDriveStorageService(BaseStorageService):

@@ -1,14 +1,35 @@
 """
 EcoScan Drone AI - FastAPI Application Main Entry Point
+Enhanced with security middleware and rate limiting
 """
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from config import settings
 from app.database import engine, Base
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Add security headers to all responses"""
+    
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        
+        # Security headers
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        
+        # Don't set strict CSP for API responses
+        if not request.url.path.startswith("/api/docs") and not request.url.path.startswith("/api/redoc"):
+            response.headers["Content-Security-Policy"] = "default-src 'self'"
+        
+        return response
 
 
 @asynccontextmanager
@@ -27,10 +48,17 @@ async def lifespan(app: FastAPI):
     from app import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
     
-    print(f"✅ Database connected: {settings.sync_database_url.split('@')[1]}")
+    # Log startup info
+    try:
+        db_info = settings.sync_database_url.split('@')[1] if '@' in settings.sync_database_url else 'local'
+    except:
+        db_info = 'configured'
+    
+    print(f"✅ Database connected: {db_info}")
     print(f"✅ Upload folders created: {settings.UPLOAD_FOLDER}, {settings.THUMBNAIL_FOLDER}")
     print(f"✅ Environment: {settings.ENVIRONMENT}")
     print(f"✅ Debug mode: {settings.DEBUG}")
+    print(f"✅ Security middleware: Enabled")
     
     yield
     
@@ -48,6 +76,9 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
     lifespan=lifespan,
 )
+
+# Add security headers middleware
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Configure CORS
 app.add_middleware(

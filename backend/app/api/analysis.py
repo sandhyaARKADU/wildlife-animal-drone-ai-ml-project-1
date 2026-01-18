@@ -1,11 +1,12 @@
 """
 AI Analysis API Routes - FastAPI
-General object detection (animals, trees, etc.)
+Enhanced universal object detection with LLM, ML, and Hybrid modes
 """
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Form
 from sqlalchemy.orm import Session
 from typing import Optional
 from datetime import datetime
+import uuid
 
 from app.database import get_db
 from app.auth_utils import get_current_user, get_optional_user
@@ -13,10 +14,129 @@ from app.models.user import User
 from app.models.detection import Detection, BoundingBox
 from app.models.mission import Mission
 from app.models.location import Location
+from app.models.environment_analysis import EnvironmentAnalysis
 from app.services.ai_service import AIService, AnalysisOptions
 from app.services.ml_service import MLService
 
 router = APIRouter(prefix="/api/v1/analyze", tags=["analysis"])
+
+
+def save_detection_result(
+    db: Session,
+    result,
+    mission_id: str,
+    filename: str,
+    analysis_mode: str,
+    frame_number: Optional[int] = None
+) -> Detection:
+    """
+    Save detection result to database.
+    
+    Args:
+        db: Database session
+        result: DetectionResult from AI/ML service
+        mission_id: Mission ID
+        filename: Source filename
+        analysis_mode: Analysis mode used
+        frame_number: Frame number for video
+    
+    Returns:
+        Saved Detection object
+    """
+    # Create detection record with extended fields
+    detection = Detection(
+        id=str(uuid.uuid4()),
+        mission_id=mission_id,
+        species=result.species,
+        count=result.count,
+        confidence=result.confidence,
+        behavior=result.behavior,
+        description=result.description,
+        scene_summary=result.scene_summary,
+        ecological_assessment=result.ecological_assessment,
+        primary_objects=result.primary_objects,
+        environment=result.environment,
+        notable_features=result.notable_features,
+        analysis_mode=analysis_mode,
+        source_file=filename,
+        frame_number=frame_number,
+        timestamp=datetime.utcnow()
+    )
+    
+    db.add(detection)
+    db.flush()  # Get detection ID
+    
+    # Create bounding boxes
+    for box_data in result.bounding_boxes:
+        bbox = BoundingBox(
+            id=str(uuid.uuid4()),
+            detection_id=detection.id,
+            xmin=box_data.get('xmin', 0),
+            ymin=box_data.get('ymin', 0),
+            xmax=box_data.get('xmax', 0),
+            ymax=box_data.get('ymax', 0),
+            label=box_data.get('label', ''),
+            confidence=box_data.get('confidence', 0),
+            category=box_data.get('category', 'other')
+        )
+        db.add(bbox)
+    
+    return detection
+
+
+def save_environment_analysis(
+    db: Session,
+    result,
+    mission_id: str,
+    detection_id: str,
+    filename: str,
+    analysis_mode: str,
+    sensitivity: str
+) -> EnvironmentAnalysis:
+    """
+    Save environment analysis to database.
+    
+    Args:
+        db: Database session
+        result: DetectionResult from AI/ML service
+        mission_id: Mission ID
+        detection_id: Linked detection ID
+        filename: Source filename
+        analysis_mode: Analysis mode used
+        sensitivity: Sensitivity level
+    
+    Returns:
+        Saved EnvironmentAnalysis object
+    """
+    # Extract ecosystem health from environment
+    environment = result.environment or {}
+    ecosystem_health = environment.get('ecosystem_health', {})
+    human_impact = environment.get('human_impact', {})
+    
+    env_analysis = EnvironmentAnalysis(
+        id=str(uuid.uuid4()),
+        mission_id=mission_id,
+        detection_id=detection_id,
+        scene_summary=result.scene_summary,
+        ecological_assessment=result.ecological_assessment,
+        confidence=result.confidence,
+        primary_objects=result.primary_objects,
+        environment=result.environment,
+        notable_features=result.notable_features,
+        ecosystem_health_score=ecosystem_health.get('overall_score'),
+        ecosystem_threats=ecosystem_health.get('threats', []),
+        ecosystem_positive_indicators=ecosystem_health.get('positive_indicators', []),
+        human_impact_presence=human_impact.get('presence', False),
+        human_impact_types=human_impact.get('types', []),
+        human_impact_severity=human_impact.get('severity'),
+        source_file=filename,
+        analysis_mode=analysis_mode,
+        sensitivity=sensitivity,
+        timestamp=datetime.utcnow()
+    )
+    
+    db.add(env_analysis)
+    return env_analysis
 
 
 @router.post("/image")
@@ -25,34 +145,39 @@ async def analyze_image(
     mission_id: str = Form(...),
     min_confidence: float = Form(0.3),
     sensitivity: str = Form('medium'),
-    analysis_mode: str = Form('llm'),  # 'llm' or 'ml'
+    analysis_mode: str = Form('llm'),  # 'llm', 'ml', or 'hybrid'
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
     """
-    Analyze an image for general wildlife/object detection.
+    Analyze an image for universal object detection.
+    
+    Supports three modes:
+    - llm: Google Gemini for detailed scene understanding
+    - ml: YOLO11 for fast object detection
+    - hybrid: Combines ML detection with LLM descriptions
     
     Args:
         file: Image file (JPEG/PNG)
         mission_id: Mission ID to associate with
         min_confidence: Minimum confidence threshold (0-1)
         sensitivity: Detection sensitivity (low, medium, high)
+        analysis_mode: Analysis mode (llm, ml, hybrid)
     
     Returns:
-        Detection results with species, count, confidence, and bounding boxes
+        Detection results with comprehensive object detection
     """
     try:
         # Get or create mission
-        mission = db.query(Mission).filter(
-            Mission.id == mission_id,
-            Mission.user_id == current_user.id
-        ).first()
+        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        
+        mission = db.query(Mission).filter(Mission.id == mission_id).first()
         
         if not mission:
-            # Auto-create mission if it doesn't exist
+            # Auto-create mission
             mission = Mission(
                 id=mission_id,
-                user_id=current_user.id,
+                user_id=user_id,
                 name=f"Analysis {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
                 source_type='upload',
                 status='processing'
@@ -63,70 +188,58 @@ async def analyze_image(
         # Read image data
         image_data = await file.read()
         
+        # Create analysis options
+        options = AnalysisOptions(
+            min_confidence=min_confidence,
+            sensitivity=sensitivity,
+            extract_gps=True,
+            detect_all_objects=True
+        )
+        
         # Choose service based on analysis_mode
         if analysis_mode.lower() == 'ml':
-            # Use ML models
+            # Use ML models only
             ml_service = MLService()
-            options = AnalysisOptions(
-                min_confidence=min_confidence,
-                sensitivity=sensitivity,
-                extract_gps=True
-            )
             result = ml_service.analyze_image(image_data, options)
+        elif analysis_mode.lower() == 'hybrid':
+            # Use hybrid ML + LLM
+            ml_service = MLService()
+            result = ml_service.analyze_hybrid(image_data, options)
         else:
             # Use LLM (default)
             ai_service = AIService()
-            options = AnalysisOptions(
-                min_confidence=min_confidence,
-                sensitivity=sensitivity,
-                extract_gps=True
-            )
             result = ai_service.analyze_image(image_data, options)
         
-        # Create detection record
-        detection = Detection(
-            mission_id=mission_id,
-            species=result.species,
-            count=result.count,
-            confidence=result.confidence,
-            behavior=result.behavior,
-            description=result.description,
-            source_file=file.filename,
-            timestamp=datetime.utcnow()
+        # Save detection to database
+        detection = save_detection_result(
+            db, result, mission_id, file.filename, analysis_mode
         )
         
-        db.add(detection)
-        db.flush()  # Get detection ID
+        # Save environment analysis
+        env_analysis = save_environment_analysis(
+            db, result, mission_id, detection.id, file.filename, analysis_mode, sensitivity
+        )
         
-        # Create bounding boxes
-        for box_data in result.bounding_boxes:
-            bbox = BoundingBox(
-                detection_id=detection.id,
-                xmin=box_data['xmin'],
-                ymin=box_data['ymin'],
-                xmax=box_data['xmax'],
-                ymax=box_data['ymax'],
-                label=box_data['label'],
-                confidence=box_data['confidence']
-            )
-            db.add(bbox)
+        # Extract GPS if available
+        try:
+            ai_service = AIService()
+            gps_data = ai_service.extract_gps_from_image(image_data)
+            if gps_data:
+                location = Location(
+                    id=str(uuid.uuid4()),
+                    detection_id=detection.id,
+                    latitude=gps_data['latitude'],
+                    longitude=gps_data['longitude'],
+                    altitude=gps_data.get('altitude')
+                )
+                db.add(location)
+        except Exception as e:
+            print(f"GPS extraction failed: {e}")
         
-        # Extract GPS if available (works for both ML and LLM modes)
-        gps_extractor = AIService()
-        gps_data = gps_extractor.extract_gps_from_image(image_data)
-        if gps_data:
-            location = Location(
-                detection_id=detection.id,
-                latitude=gps_data['latitude'],
-                longitude=gps_data['longitude'],
-                altitude=gps_data.get('altitude')
-            )
-            db.add(location)
-        
-        # Create thumbnail (works for both ML and LLM modes)
-        thumbnail_service = AIService()
-        thumbnail_data = thumbnail_service.create_thumbnail(image_data)
-        # TODO: Save thumbnail to storage
+        # Update mission status
+        mission.status = 'completed'
+        mission.processed_frames = (mission.processed_frames or 0) + 1
+        mission.completed_at = datetime.utcnow()
         
         db.commit()
         db.refresh(detection)
@@ -134,7 +247,8 @@ async def analyze_image(
         return {
             "success": True,
             "detection": detection.to_dict(include_boxes=True, include_location=True),
-            "message": "Image analysis completed successfully"
+            "environment_analysis_id": env_analysis.id,
+            "message": f"Image analysis completed using {analysis_mode.upper()} mode"
         }
         
     except Exception as e:
@@ -148,52 +262,64 @@ async def analyze_video(
     mission_id: str = Form(...),
     frame_interval: float = Form(2.0),
     min_confidence: float = Form(0.3),
-    analysis_mode: str = Form('llm'),  # 'llm' or 'ml'
+    sensitivity: str = Form('medium'),
+    analysis_mode: str = Form('llm'),  # 'llm', 'ml', or 'hybrid'
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
     """
-    Analyze a video for wildlife detection (extracts frames and analyzes each).
+    Analyze a video for object detection (extracts frames and analyzes each).
     
     Args:
         file: Video file
         mission_id: Mission ID
         frame_interval: Seconds between frame extractions
         min_confidence: Minimum confidence threshold
+        sensitivity: Detection sensitivity
+        analysis_mode: Analysis mode (llm, ml, hybrid)
     
     Returns:
         List of detections from analyzed frames
     """
     try:
-        # Verify mission
-        mission = db.query(Mission).filter(
-            Mission.id == mission_id,
-            Mission.user_id == current_user.id
-        ).first()
+        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        
+        # Get or create mission
+        mission = db.query(Mission).filter(Mission.id == mission_id).first()
         
         if not mission:
-            raise HTTPException(status_code=404, detail="Mission not found")
+            mission = Mission(
+                id=mission_id,
+                user_id=user_id,
+                name=f"Video Analysis {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
+                source_type='upload',
+                status='processing'
+            )
+            db.add(mission)
+            db.flush()
         
         # Read video data
         video_data = await file.read()
         
-        # Choose service based on analysis_mode
-        if analysis_mode.lower() == 'ml':
-            ml_service = MLService()
-            options = AnalysisOptions(
-                min_confidence=min_confidence,
-                frame_interval=frame_interval
-            )
-        else:
-            ai_service = AIService()
-            options = AnalysisOptions(
-                min_confidence=min_confidence,
-                frame_interval=frame_interval
-            )
+        # Create options
+        options = AnalysisOptions(
+            min_confidence=min_confidence,
+            sensitivity=sensitivity,
+            frame_interval=frame_interval,
+            detect_all_objects=True
+        )
         
         # Extract and analyze frames
         from app.services.processing import ProcessingService
         processing_service = ProcessingService()
+        
+        # Choose service based on analysis_mode
+        if analysis_mode.lower() == 'ml':
+            ml_service = MLService()
+        elif analysis_mode.lower() == 'hybrid':
+            ml_service = MLService()
+        else:
+            ai_service = AIService()
         
         detections = []
         for frame_info in processing_service.extract_frames_from_video(video_data, frame_interval):
@@ -204,45 +330,26 @@ async def analyze_video(
                 # Analyze frame
                 if analysis_mode.lower() == 'ml':
                     result = ml_service.analyze_image(frame_data, options)
+                elif analysis_mode.lower() == 'hybrid':
+                    result = ml_service.analyze_hybrid(frame_data, options)
                 else:
                     result = ai_service.analyze_image(frame_data, options)
                 
-                # Only save if detection found
-                if result.species != 'None' and result.count > 0:
-                    # Create detection
-                    detection = Detection(
-                        mission_id=mission_id,
-                        species=result.species,
-                        count=result.count,
-                        confidence=result.confidence,
-                        behavior=result.behavior,
-                        description=result.description,
-                        frame_number=frame_number,
-                        source_file=file.filename,
-                        timestamp=datetime.utcnow()
+                # Save if detection found
+                if result.count > 0 or (result.objects_count and result.objects_count > 0):
+                    detection = save_detection_result(
+                        db, result, mission_id, file.filename, analysis_mode, frame_number
                     )
-                    
-                    db.add(detection)
-                    db.flush()
-                    
-                    # Add bounding boxes
-                    for box_data in result.bounding_boxes:
-                        bbox = BoundingBox(
-                            detection_id=detection.id,
-                            xmin=box_data['xmin'],
-                            ymin=box_data['ymin'],
-                            xmax=box_data['xmax'],
-                            ymax=box_data['ymax'],
-                            label=box_data['label'],
-                            confidence=box_data['confidence']
-                        )
-                        db.add(bbox)
-                    
                     detections.append(detection.to_dict(include_boxes=True))
                 
             except Exception as e:
                 print(f"Error analyzing frame {frame_number}: {e}")
                 continue
+        
+        # Update mission
+        mission.status = 'completed'
+        mission.processed_frames = len(detections)
+        mission.completed_at = datetime.utcnow()
         
         db.commit()
         
@@ -250,7 +357,7 @@ async def analyze_video(
             "success": True,
             "detections": detections,
             "total_frames_analyzed": len(detections),
-            "message": f"Analyzed {len(detections)} frames with detections"
+            "message": f"Analyzed {len(detections)} frames with detections using {analysis_mode.upper()} mode"
         }
         
     except Exception as e:
@@ -263,6 +370,8 @@ async def batch_analyze(
     files: list[UploadFile] = File(...),
     mission_id: str = Form(...),
     min_confidence: float = Form(0.3),
+    sensitivity: str = Form('medium'),
+    analysis_mode: str = Form('llm'),
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
@@ -273,62 +382,67 @@ async def batch_analyze(
         files: List of image files
         mission_id: Mission ID
         min_confidence: Minimum confidence threshold
+        sensitivity: Detection sensitivity
+        analysis_mode: Analysis mode (llm, ml, hybrid)
     
     Returns:
         List of all detections
     """
     try:
-        # Verify mission
-        mission = db.query(Mission).filter(
-            Mission.id == mission_id,
-            Mission.user_id == current_user.id
-        ).first()
+        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        
+        # Get or create mission
+        mission = db.query(Mission).filter(Mission.id == mission_id).first()
         
         if not mission:
-            raise HTTPException(status_code=404, detail="Mission not found")
+            mission = Mission(
+                id=mission_id,
+                user_id=user_id,
+                name=f"Batch Analysis {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
+                source_type='upload',
+                status='processing'
+            )
+            db.add(mission)
+            db.flush()
         
-        # Process each image
-        ai_service = AIService()
-        options = AnalysisOptions(min_confidence=min_confidence)
+        # Create options
+        options = AnalysisOptions(
+            min_confidence=min_confidence,
+            sensitivity=sensitivity,
+            detect_all_objects=True
+        )
+        
+        # Choose service
+        if analysis_mode.lower() == 'ml':
+            service = MLService()
+            analyze_func = service.analyze_image
+        elif analysis_mode.lower() == 'hybrid':
+            service = MLService()
+            analyze_func = service.analyze_hybrid
+        else:
+            service = AIService()
+            analyze_func = service.analyze_image
         
         all_detections = []
         for file in files:
             try:
                 image_data = await file.read()
-                result = ai_service.analyze_image(image_data, options)
+                result = analyze_func(image_data, options)
                 
-                if result.species != 'None' and result.count > 0:
-                    detection = Detection(
-                        mission_id=mission_id,
-                        species=result.species,
-                        count=result.count,
-                        confidence=result.confidence,
-                        behavior=result.behavior,
-                        description=result.description,
-                        source_file=file.filename,
-                        timestamp=datetime.utcnow()
+                if result.count > 0 or (result.objects_count and result.objects_count > 0):
+                    detection = save_detection_result(
+                        db, result, mission_id, file.filename, analysis_mode
                     )
-                    
-                    db.add(detection)
-                    db.flush()
-                    
-                    for box_data in result.bounding_boxes:
-                        bbox = BoundingBox(
-                            detection_id=detection.id,
-                            xmin=box_data['xmin'],
-                            ymin=box_data['ymin'],
-                            xmax=box_data['xmax'],
-                            ymax=box_data['ymax'],
-                            label=box_data['label'],
-                            confidence=box_data['confidence']
-                        )
-                        db.add(bbox)
-                    
-                    all_detections.append(detection.to_dict())
+                    all_detections.append(detection.to_dict(include_boxes=True))
                     
             except Exception as e:
                 print(f"Error analyzing {file.filename}: {e}")
                 continue
+        
+        # Update mission
+        mission.status = 'completed'
+        mission.processed_frames = len(all_detections)
+        mission.completed_at = datetime.utcnow()
         
         db.commit()
         
@@ -337,9 +451,50 @@ async def batch_analyze(
             "detections": all_detections,
             "total_processed": len(files),
             "total_with_detections": len(all_detections),
-            "message": f"Batch analysis complete: {len(all_detections)} detections from {len(files)} images"
+            "message": f"Batch analysis complete: {len(all_detections)} detections from {len(files)} images using {analysis_mode.upper()} mode"
         }
         
     except Exception as e:
         db.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/history")
+async def get_analysis_history(
+    limit: int = 50,
+    offset: int = 0,
+    mission_id: Optional[str] = None,
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get analysis history.
+    
+    Args:
+        limit: Maximum number of results
+        offset: Offset for pagination
+        mission_id: Optional mission ID filter
+    
+    Returns:
+        List of past analyses
+    """
+    try:
+        query = db.query(Detection)
+        
+        if mission_id:
+            query = query.filter(Detection.mission_id == mission_id)
+        
+        detections = query.order_by(
+            Detection.timestamp.desc()
+        ).limit(limit).offset(offset).all()
+        
+        return {
+            "success": True,
+            "detections": [d.to_dict(include_boxes=True) for d in detections],
+            "total": len(detections),
+            "limit": limit,
+            "offset": offset
+        }
+        
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

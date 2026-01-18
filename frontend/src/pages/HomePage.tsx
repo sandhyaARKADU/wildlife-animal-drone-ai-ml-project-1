@@ -1,142 +1,162 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import ObjectDetector from '../components/ObjectDetector';
-import MangroveAnalyzer from '../components/mangrove/MangroveAnalyzer';
-import MangroveHealthDashboard from '../components/mangrove/MangroveHealthDashboard';
-import MangroveComparison from '../components/mangrove/MangroveComparison';
 import EnvironmentComparison from '../components/EnvironmentComparison';
 import ReportsModule from '../components/ReportsModule';
 import ModelTrainingPage from '../components/ModelTrainingPage';
-import type { MangroveDetection, Area } from '../types/mangrove';
+import {
+  SearchIcon,
+  CompareIcon,
+  ChartIcon,
+  BrainIcon,
+  TreeIcon,
+  CloudIcon,
+  BookIcon,
+  MoreHorizontalIcon,
+  LeafIcon,
+} from '../components/icons/Icons';
 
-type ViewType = 'detection' | 'mangrove' | 'comparison' | 'environment-comparison' | 'reports' | 'train-model';
+type ViewType = 'detection' | 'compare' | 'reports' | 'training';
 
 const HomePage: React.FC = () => {
   const [currentView, setCurrentView] = useState<ViewType>('detection');
-  
-  // Mangrove state
-  const [mangroveDetections, setMangroveDetections] = useState<MangroveDetection[]>([]);
-  const [areas, setAreas] = useState<Area[]>([]);
-  const [selectedArea, setSelectedArea] = useState<Area | undefined>(undefined);
-  
-  // Mock mission ID
-  const mockMissionId = 'mission-' + Date.now();
-  
-  const handleMangroveDetection = (detection: MangroveDetection) => {
-    setMangroveDetections(prev => [...prev, detection]);
-  };
+  const [showMenu, setShowMenu] = useState(false);
 
-  const navItems: { id: ViewType; label: string; icon: string; path?: string }[] = [
-    { id: 'detection', label: 'Detection', icon: '🔍' },
-    { id: 'mangrove', label: 'Health', icon: '🌳' },
-    { id: 'comparison', label: 'Mangrove Compare', icon: '🔄' },
-    { id: 'environment-comparison', label: 'Environment Compare', icon: '🌍' },
-    { id: 'reports', label: 'Reports', icon: '📊' },
-    { id: 'train-model', label: 'Training', icon: '🧠' },
+  const navItems: { id: ViewType; label: string; icon: React.ReactNode }[] = [
+    { id: 'detection', label: 'Detection', icon: <SearchIcon size={20} /> },
+    { id: 'compare', label: 'Compare', icon: <CompareIcon size={20} /> },
+    { id: 'reports', label: 'Reports', icon: <ChartIcon size={20} /> },
+    { id: 'training', label: 'Training', icon: <BrainIcon size={20} /> },
+  ];
+
+  const moreLinks = [
+    { path: '/mangrove', label: 'Mangrove Health', icon: <TreeIcon size={20} />, description: 'Forest health analysis' },
+    { path: '/mangrove/compare', label: 'Mangrove Compare', icon: <ChartIcon size={20} />, description: 'Historical comparison' },
+    { path: '/storage', label: 'Cloud Storage', icon: <CloudIcon size={20} />, description: 'Manage storage sources' },
+    { path: '/docs', label: 'Documentation', icon: <BookIcon size={20} />, description: 'API & guides' },
   ];
 
   return (
-    <div className="min-h-screen bg-[url('https://images.unsplash.com/photo-1473448912268-2022ce9509d8?q=80&w=2641&auto=format&fit=crop')] bg-cover bg-center bg-fixed">
-      {/* Dark Overlay */}
-      <div className="absolute inset-0 bg-gray-950/90 pointer-events-none"></div>
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
+      {/* Background Pattern */}
+      <div className="fixed inset-0 opacity-30 pointer-events-none">
+        <div className="absolute inset-0" style={{
+          backgroundImage: `radial-gradient(circle at 25% 25%, rgba(16, 185, 129, 0.1) 0%, transparent 50%),
+                           radial-gradient(circle at 75% 75%, rgba(59, 130, 246, 0.08) 0%, transparent 50%)`
+        }}></div>
+      </div>
 
-      <div className="relative z-10 flex flex-col min-h-screen p-6">
+      <div className="relative z-10 flex flex-col min-h-screen">
         {/* Header */}
-        <header className="flex flex-wrap justify-between items-center mb-6 pb-4 border-b border-gray-800 gap-4">
-          <div className="flex items-center gap-4">
-            <h1 className="text-3xl font-bold text-white flex items-center gap-3">
-              <span className="text-4xl">🌳</span>
-              Image and Video Analysis
-            </h1>
-            <div className="px-3 py-1 bg-emerald-600/20 border border-emerald-500 rounded-full">
-              <span className="text-xs text-emerald-400 font-medium">AI-Powered</span>
+        <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800/50">
+          <div className="max-w-[1800px] mx-auto px-6 py-4">
+            <div className="flex flex-wrap justify-between items-center gap-4">
+              {/* Logo */}
+              <Link to="/" className="flex items-center gap-3 group">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:shadow-emerald-500/40 transition-shadow">
+                  <LeafIcon size={22} />
+                </div>
+                <div>
+                  <h1 className="text-xl font-bold text-white tracking-tight">EcoScan AI</h1>
+                  <p className="text-[10px] text-emerald-400 font-medium tracking-wider uppercase">Environmental Intelligence</p>
+                </div>
+              </Link>
+
+              {/* Main Navigation */}
+              <nav className="tab-nav">
+                {navItems.map((item) => (
+                  <button 
+                    key={item.id}
+                    onClick={() => setCurrentView(item.id)}
+                    className={`tab-item flex items-center gap-2 ${currentView === item.id ? 'active' : ''}`}
+                  >
+                    {item.icon}
+                    <span className="hidden sm:inline">{item.label}</span>
+                  </button>
+                ))}
+                
+                {/* More Menu */}
+                <div className="relative">
+                  <button 
+                    onClick={() => setShowMenu(!showMenu)}
+                    className="tab-item flex items-center gap-2"
+                  >
+                    <MoreHorizontalIcon size={20} />
+                    <span className="hidden sm:inline">More</span>
+                  </button>
+                  
+                  {showMenu && (
+                    <>
+                      <div 
+                        className="fixed inset-0 z-40" 
+                        onClick={() => setShowMenu(false)}
+                      ></div>
+                      <div className="absolute right-0 top-full mt-3 w-72 bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 rounded-2xl shadow-2xl z-50 overflow-hidden animate-fade-in">
+                        <div className="p-2">
+                          <p className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold px-4 py-3">More Features</p>
+                          {moreLinks.map((link) => (
+                            <Link
+                              key={link.path}
+                              to={link.path}
+                              onClick={() => setShowMenu(false)}
+                              className="flex items-center gap-4 px-4 py-3 rounded-xl hover:bg-slate-800/80 transition-all group"
+                            >
+                              <div className="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 group-hover:text-emerald-400 group-hover:scale-110 transition-all">
+                                {link.icon}
+                              </div>
+                              <div>
+                                <p className="text-white font-medium text-sm">{link.label}</p>
+                                <p className="text-slate-500 text-xs">{link.description}</p>
+                              </div>
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </nav>
+
+              {/* Status Indicator */}
+              <div className="flex items-center gap-3 px-4 py-2 bg-slate-800/50 rounded-full border border-slate-700/50">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                </span>
+                <span className="text-xs text-emerald-400 font-semibold tracking-wide">SYSTEM ONLINE</span>
+              </div>
             </div>
-          </div>
-
-          {/* Navigation */}
-          <div className="bg-gray-900/80 p-1 rounded-lg border border-gray-700 flex flex-wrap gap-1">
-            {navItems.map((item) => (
-              <button 
-                key={item.id}
-                onClick={() => setCurrentView(item.id)}
-                className={`px-4 py-2 rounded-md text-sm font-medium transition-all flex items-center gap-1.5 ${
-                  currentView === item.id 
-                    ? 'bg-emerald-700 text-white shadow-sm' 
-                    : 'text-gray-400 hover:text-white hover:bg-gray-800'
-                }`}
-              >
-                <span className="text-base">{item.icon}</span>
-                <span className="hidden sm:inline">{item.label}</span>
-              </button>
-            ))}
-            <Link
-              to="/docs"
-              className="px-4 py-2 rounded-md text-sm font-medium transition-all flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-gray-800"
-            >
-              <span className="text-base">📚</span>
-              <span className="hidden sm:inline">Docs</span>
-            </Link>
-          </div>
-
-          {/* Status */}
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
-            <span className="text-sm text-emerald-400 font-medium">ONLINE</span>
           </div>
         </header>
 
         {/* Main Content */}
-        <main className="flex-1">
-          {currentView === 'detection' && (
-            <ObjectDetector />
-          )}
-          
-          {currentView === 'mangrove' && (
-            <div className="max-w-7xl mx-auto">
-              {/* Header */}
-              <div className="glass-panel rounded-xl p-6 mb-6">
-                <h2 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">
-                  <span className="text-4xl">🌳</span>
-                  Mangrove Health Analysis
-                </h2>
-                <p className="text-gray-400">Monitor forest health, detect diseases, and track changes over time</p>
-              </div>
-
-              {/* Two-Column Layout */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Left Column - Upload & Analysis */}
-                <MangroveAnalyzer 
-                  missionId={mockMissionId}
-                  areas={areas}
-                  onDetection={handleMangroveDetection}
-                />
-                
-                {/* Right Column - Dashboard */}
-                <MangroveHealthDashboard selectedArea={selectedArea} />
-              </div>
-            </div>
-          )}
-          
-          {currentView === 'comparison' && (
-            <MangroveComparison />
-          )}
-          
-          {currentView === 'environment-comparison' && (
-            <EnvironmentComparison />
-          )}
-          
-          {currentView === 'reports' && (
-            <ReportsModule />
-          )}
-
-          {currentView === 'train-model' && (
-            <ModelTrainingPage />
-          )}
+        <main className="flex-1 p-6">
+          <div className="max-w-[1800px] mx-auto animate-fade-in">
+            {currentView === 'detection' && <ObjectDetector />}
+            {currentView === 'compare' && <EnvironmentComparison />}
+            {currentView === 'reports' && <ReportsModule />}
+            {currentView === 'training' && <ModelTrainingPage />}
+          </div>
         </main>
 
         {/* Footer */}
-        <footer className="mt-6 pt-4 border-t border-gray-800 text-center text-gray-500 text-sm">
-          <p>EcoScan - AI-Powered Mangrove Monitoring & Wildlife Detection</p>
+        <footer className="border-t border-slate-800/50 bg-slate-900/50 backdrop-blur-sm">
+          <div className="max-w-[1800px] mx-auto px-6 py-4">
+            <div className="flex flex-wrap justify-between items-center gap-4">
+              <p className="text-slate-500 text-sm">
+                EcoScan AI - Environmental Monitoring & Wildlife Detection Platform
+              </p>
+              <div className="flex items-center gap-6">
+                <Link to="/docs" className="text-slate-500 hover:text-emerald-400 text-sm transition-colors">
+                  Documentation
+                </Link>
+                <Link to="/docs/api" className="text-slate-500 hover:text-emerald-400 text-sm transition-colors">
+                  API Reference
+                </Link>
+                <span className="text-slate-600 text-sm">v2.0.0</span>
+              </div>
+            </div>
+          </div>
         </footer>
       </div>
     </div>

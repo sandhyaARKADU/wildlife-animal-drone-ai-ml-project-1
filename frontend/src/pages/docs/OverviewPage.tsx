@@ -1,10 +1,19 @@
 import React from 'react';
+import {
+  SearchIcon,
+  TreeIcon,
+  ChartIcon,
+  CheckCircleIcon,
+} from '../../components/icons/Icons';
 
 const OverviewPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-white mb-4">🌳 EcoScan - System Overview</h1>
+        <h1 className="text-3xl font-bold text-white mb-4 flex items-center gap-3">
+          <TreeIcon size={32} className="text-emerald-400" />
+          EcoScan - System Overview
+        </h1>
         <p className="text-gray-300 leading-relaxed">
           EcoScan is an AI-powered analysis system for <span className="text-emerald-400 font-semibold">environmental monitoring</span>, 
           <span className="text-emerald-400 font-semibold"> wildlife detection</span>, and 
@@ -14,17 +23,17 @@ const OverviewPage: React.FC = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <FeatureCard
-          icon="🔍"
+          icon={<SearchIcon size={28} />}
           title="Object Detection"
           description="Detect animals, trees, and environmental features using AI-powered vision analysis."
         />
         <FeatureCard
-          icon="🌳"
+          icon={<TreeIcon size={28} />}
           title="Environment Analysis"
           description="Comprehensive environmental assessment including health, biodiversity, and ecosystem analysis."
         />
         <FeatureCard
-          icon="📊"
+          icon={<ChartIcon size={28} />}
           title="Change Detection"
           description="Track changes over time with image-to-image comparison and trend analysis."
         />
@@ -48,23 +57,23 @@ const OverviewPage: React.FC = () => {
         <h4 className="text-lg font-bold text-blue-400 mb-2">Key Features</h4>
         <ul className="space-y-2 text-sm text-gray-300">
           <li className="flex items-start gap-2">
-            <span className="text-emerald-400 mt-1">✓</span>
+            <CheckCircleIcon size={16} className="text-emerald-400 mt-0.5 flex-shrink-0" />
             <span><strong>Multi-source uploads:</strong> Local files, AWS S3, Google Drive, Azure Blob Storage</span>
           </li>
           <li className="flex items-start gap-2">
-            <span className="text-emerald-400 mt-1">✓</span>
+            <CheckCircleIcon size={16} className="text-emerald-400 mt-0.5 flex-shrink-0" />
             <span><strong>Comprehensive analysis:</strong> Environment, wildlife, vegetation, water bodies, and more</span>
           </li>
           <li className="flex items-start gap-2">
-            <span className="text-emerald-400 mt-1">✓</span>
+            <CheckCircleIcon size={16} className="text-emerald-400 mt-0.5 flex-shrink-0" />
             <span><strong>Change detection:</strong> Compare two images to identify changes over time</span>
           </li>
           <li className="flex items-start gap-2">
-            <span className="text-emerald-400 mt-1">✓</span>
+            <CheckCircleIcon size={16} className="text-emerald-400 mt-0.5 flex-shrink-0" />
             <span><strong>Data persistence:</strong> All analysis results stored in database for historical tracking</span>
           </li>
           <li className="flex items-start gap-2">
-            <span className="text-emerald-400 mt-1">✓</span>
+            <CheckCircleIcon size={16} className="text-emerald-400 mt-0.5 flex-shrink-0" />
             <span><strong>ML & LLM support:</strong> Choose between YOLO11 ML models or Gemini LLM for analysis</span>
           </li>
         </ul>
@@ -73,9 +82,9 @@ const OverviewPage: React.FC = () => {
   );
 };
 
-const FeatureCard: React.FC<{ icon: string; title: string; description: string }> = ({ icon, title, description }) => (
+const FeatureCard: React.FC<{ icon: React.ReactNode; title: string; description: string }> = ({ icon, title, description }) => (
   <div className="bg-gray-800/50 rounded-lg p-4 border border-gray-700 hover:border-emerald-500/50 transition-colors">
-    <div className="text-3xl mb-2">{icon}</div>
+    <div className="text-emerald-400 mb-2">{icon}</div>
     <h4 className="text-lg font-bold text-white mb-1">{title}</h4>
     <p className="text-sm text-gray-400">{description}</p>
   </div>

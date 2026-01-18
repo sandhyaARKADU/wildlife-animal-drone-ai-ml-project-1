@@ -13,8 +13,7 @@ from datetime import datetime
 from app.database import get_db
 from app.auth_utils import get_current_user, get_optional_user
 from app.models.user import User
-from app.services.storage.factory import StorageFactory
-from app.services.storage.base import StorageFile
+from app.services.storage import StorageFactory, StorageFile
 
 router = APIRouter(prefix="/api/v1/storage", tags=["Storage"])
 

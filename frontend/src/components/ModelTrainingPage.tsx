@@ -3,6 +3,16 @@
  * Interface for loading, training, and managing ML models
  */
 import React, { useState, useEffect, useRef } from 'react';
+import {
+  BrainIcon,
+  BoxIcon,
+  TargetIcon,
+  ChartIcon,
+  UploadIcon,
+  SpinnerIcon,
+  PlusIcon,
+  CpuIcon,
+} from './icons/Icons';
 
 type ModelType = 'object_detector' | 'mangrove_health' | 'custom';
 type TrainingStatus = 'idle' | 'loading' | 'training' | 'completed' | 'error';
@@ -214,7 +224,9 @@ const ModelTrainingPage: React.FC = () => {
       {/* Header */}
       <div className="glass-panel rounded-xl p-6 mb-6">
         <h2 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">
-          <span className="text-4xl">🧠</span>
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-pink-600 flex items-center justify-center text-white shadow-lg">
+            <BrainIcon size={26} />
+          </div>
           Model Training
         </h2>
         <p className="text-gray-400">Load, train, and manage ML models for detection and analysis</p>
@@ -231,7 +243,7 @@ const ModelTrainingPage: React.FC = () => {
                 : 'text-gray-400 hover:text-white hover:bg-gray-800'
             }`}
           >
-            <span>📦</span>
+            <BoxIcon size={16} />
             Available Models
           </button>
           <button
@@ -242,7 +254,7 @@ const ModelTrainingPage: React.FC = () => {
                 : 'text-gray-400 hover:text-white hover:bg-gray-800'
             }`}
           >
-            <span>🎯</span>
+            <TargetIcon size={16} />
             Train Model
           </button>
           <button
@@ -253,7 +265,7 @@ const ModelTrainingPage: React.FC = () => {
                 : 'text-gray-400 hover:text-white hover:bg-gray-800'
             }`}
           >
-            <span>📊</span>
+            <ChartIcon size={16} />
             Evaluate
           </button>
         </div>
@@ -326,7 +338,7 @@ const ModelsTab: React.FC<{
 
     {loading ? (
       <div className="text-center py-12">
-        <div className="inline-block animate-spin h-8 w-8 border-4 border-emerald-500 border-t-transparent rounded-full"></div>
+        <SpinnerIcon size={32} className="text-emerald-500 mx-auto" />
         <p className="text-gray-400 mt-4">Loading models...</p>
       </div>
     ) : (
@@ -409,7 +421,9 @@ const ModelsTab: React.FC<{
 
         {/* Add New Model Card */}
         <div className="bg-gray-800/30 rounded-xl p-4 border border-dashed border-gray-600 flex flex-col items-center justify-center min-h-[200px] hover:border-emerald-500/50 transition-colors cursor-pointer">
-          <span className="text-4xl mb-2">➕</span>
+          <div className="w-12 h-12 rounded-full bg-gray-700/50 flex items-center justify-center mb-2">
+            <PlusIcon size={24} className="text-gray-400" />
+          </div>
           <p className="text-gray-400 font-medium">Add Custom Model</p>
           <p className="text-xs text-gray-500 mt-1">Upload .pt or .onnx file</p>
         </div>
@@ -545,11 +559,7 @@ const TrainTab: React.FC<{
             onClick={() => fileInputRef.current?.click()}
             className="w-full py-3 px-4 border-2 border-dashed border-gray-600 rounded-lg text-gray-400 hover:border-emerald-500 hover:text-emerald-400 transition-all flex items-center justify-center gap-2"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="3" x2="12" y2="15"></line>
-            </svg>
+            <UploadIcon size={20} />
             Upload Training Data
           </button>
 
@@ -562,9 +572,11 @@ const TrainTab: React.FC<{
                     <span className="text-xs text-gray-500">{(file.size / 1024).toFixed(1)} KB</span>
                     <button
                       onClick={() => onRemoveFile(idx)}
-                      className="text-red-400 hover:text-red-300"
+                      className="text-red-400 hover:text-red-300 w-5 h-5 flex items-center justify-center"
                     >
-                      ✕
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M18 6 6 18M6 6l12 12"/>
+                      </svg>
                     </button>
                   </div>
                 </div>
@@ -675,7 +687,10 @@ const TrainTab: React.FC<{
 
         {/* Hardware Info */}
         <div className="bg-gray-800/50 rounded-lg p-4">
-          <h4 className="text-md font-bold text-white mb-3">Hardware</h4>
+          <h4 className="text-md font-bold text-white mb-3 flex items-center gap-2">
+            <CpuIcon size={18} className="text-gray-400" />
+            Hardware
+          </h4>
           <div className="space-y-2 text-sm">
             <div className="flex justify-between">
               <span className="text-gray-400">Device</span>
@@ -746,4 +761,3 @@ const EvaluateTab: React.FC<{ models: ModelInfo[] }> = ({ models }) => (
 );
 
 export default ModelTrainingPage;
-

@@ -64,6 +64,12 @@ class PersistenceService:
                 self.db.add(mission)
                 self.db.flush()
             
+            # Helper to truncate strings safely
+            def truncate(s: str, max_len: int) -> str:
+                if s and len(s) > max_len:
+                    return s[:max_len-3] + '...'
+                return s or ''
+            
             # Create or update detection if detection_id provided
             if detection_id:
                 detection = self.db.query(Detection).filter(Detection.id == detection_id).first()
@@ -71,14 +77,20 @@ class PersistenceService:
                 detection = Detection(
                     id=str(uuid.uuid4()),
                     mission_id=mission_id,
-                    species=detection_result.species,
+                    species=truncate(detection_result.species, 100),
                     count=detection_result.count,
                     confidence=detection_result.confidence,
-                    behavior=detection_result.behavior,
+                    behavior=truncate(detection_result.behavior, 100),
                     description=detection_result.description,
-                    source_file=source_file,
+                    source_file=truncate(source_file, 255) if source_file else None,
                     frame_number=frame_number,
-                    timestamp=detection_result.timestamp or datetime.utcnow()
+                    timestamp=detection_result.timestamp or datetime.utcnow(),
+                    scene_summary=detection_result.scene_summary,
+                    ecological_assessment=detection_result.ecological_assessment,
+                    primary_objects=detection_result.primary_objects,
+                    environment=detection_result.environment,
+                    notable_features=detection_result.notable_features,
+                    analysis_mode=analysis_mode
                 )
                 self.db.add(detection)
                 self.db.flush()
@@ -125,8 +137,9 @@ class PersistenceService:
                     ymin=box_data.get('ymin', 0),
                     xmax=box_data.get('xmax', 0),
                     ymax=box_data.get('ymax', 0),
-                    label=box_data.get('label', ''),
-                    confidence=box_data.get('confidence', 0)
+                    label=truncate(box_data.get('label', ''), 100),
+                    confidence=box_data.get('confidence', 0),
+                    category=truncate(box_data.get('category', ''), 50)
                 )
                 self.db.add(bbox)
             
@@ -170,17 +183,21 @@ class PersistenceService:
         try:
             from app.models.environment_analysis import EnvironmentAnalysis, EnvironmentComparison
             
+            # Generate mission ID if not provided
+            if not mission_id:
+                mission_id = str(uuid.uuid4())
+            
             # Save both analyses first
             analysis1_data = self.save_analysis(
                 comparison_result.image1_analysis,
-                mission_id or f"comparison-{uuid.uuid4()}",
+                mission_id,
                 source_file=source_file1
             )
             analysis1_id = analysis1_data['environment_analysis']['id']
             
             analysis2_data = self.save_analysis(
                 comparison_result.image2_analysis,
-                mission_id or f"comparison-{uuid.uuid4()}",
+                mission_id,
                 source_file=source_file2
             )
             analysis2_id = analysis2_data['environment_analysis']['id']

@@ -1,65 +1,268 @@
-# 🚀 Setup & Run Guide
+# EcoScan Drone AI - Setup Guide
 
-## ⚡ Quick Commands
+Complete first-time setup instructions for the EcoScan platform.
 
-### Database (One Time)
+---
+
+## Prerequisites
+
+| Software | Version | Download |
+|----------|---------|----------|
+| Python | 3.10+ | https://python.org |
+| Node.js | 18+ | https://nodejs.org |
+| MySQL | 8.0+ | https://dev.mysql.com/downloads |
+| Git | Latest | https://git-scm.com |
+
+### Required API Keys
+
+1. **Google Gemini API Key** (Required)
+   - Get from: https://aistudio.google.com/app/apikey
+   
+2. **Google Maps API Key** (Optional)
+   - Get from: https://console.cloud.google.com
+
+---
+
+## Step 1: Clone Repository
+
 ```bash
-cd backend
-mysql -u root -p ecoscan_db < database/init.sql
-mysql -u root -p ecoscan_db < database/migrations/001_create_mangrove_tables_SIMPLE.sql
-mysql -u root -p ecoscan_db < database/migrations/002_create_plantation_tables_SIMPLE.sql
+git clone <repository-url>
+cd wildlife-animal-drone-ai-ml-project/oyp
 ```
 
-### Backend (.env Required!)
+---
+
+## Step 2: Database Setup
+
+### Install MySQL
+
+**macOS:**
 ```bash
-cd backend
-
-# Create .env:
-GEMINI_API_KEY=your-key-here
-DATABASE_URL=mysql+pymysql://root:password@localhost:3306/ecoscan_db
-SECRET_KEY=your-secret
-JWT_SECRET_KEY=your-jwt-secret
-
-# Run:
-source .venv/bin/activate
-uvicorn app.main:app --reload --host 0.0.0.0 --port 5001
+brew install mysql
+brew services start mysql
 ```
 
-### Frontend
+**Ubuntu/Debian:**
+```bash
+sudo apt update
+sudo apt install mysql-server
+sudo systemctl start mysql
+```
+
+**Windows:**
+Download installer from https://dev.mysql.com/downloads/installer/
+
+### Create Database
+
+```bash
+mysql -u root -p
+```
+
+```sql
+CREATE DATABASE ecoscan_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'ecoscan'@'localhost' IDENTIFIED BY 'your_secure_password';
+GRANT ALL PRIVILEGES ON ecoscan_db.* TO 'ecoscan'@'localhost';
+FLUSH PRIVILEGES;
+EXIT;
+```
+
+### Run Migrations
+
+```bash
+cd backend
+mysql -u ecoscan -p ecoscan_db < database/init.sql
+mysql -u ecoscan -p ecoscan_db < database/migrations/004_complete_schema.sql
+```
+
+---
+
+## Step 3: Backend Setup
+
+### Create Virtual Environment
+
+```bash
+cd backend
+python -m venv venv
+
+# Activate (macOS/Linux)
+source venv/bin/activate
+
+# Activate (Windows)
+.\venv\Scripts\activate
+```
+
+### Install Dependencies
+
+```bash
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+### Configure Environment
+
+Create `backend/.env` file:
+
+```env
+# Application
+APP_NAME=EcoScan Drone AI
+VERSION=2.0.0
+DEBUG=true
+ENVIRONMENT=development
+
+# Security (generate secure keys)
+SECRET_KEY=your-secret-key-at-least-32-characters
+JWT_SECRET_KEY=your-jwt-secret-at-least-32-characters
+JWT_ALGORITHM=HS256
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=60
+
+# Database
+DATABASE_URL=mysql+pymysql://ecoscan:your_password@localhost:3306/ecoscan_db
+
+# AI Services (Required)
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_MODEL=gemini-2.0-flash-exp
+
+# Google Maps (Optional)
+GOOGLE_MAPS_API_KEY=your-google-maps-api-key
+
+# CORS
+CORS_ORIGINS=http://localhost:5173,http://localhost:3000
+
+# Server
+HOST=0.0.0.0
+PORT=5001
+```
+
+**Generate secure keys:**
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+---
+
+## Step 4: Frontend Setup
+
+### Install Dependencies
+
 ```bash
 cd frontend
-
-# Create .env:
-echo "VITE_API_URL=http://localhost:5001/api/v1" > .env
-
-# Run:
 npm install
+```
+
+### Configure Environment (Optional)
+
+Create `frontend/.env` if needed:
+
+```env
+VITE_API_URL=http://localhost:5001/api/v1
+```
+
+---
+
+## Step 5: Verify Setup
+
+### Start Backend
+
+```bash
+cd backend
+source venv/bin/activate
+python -m uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload
+```
+
+Expected output:
+```
+INFO:     Uvicorn running on http://0.0.0.0:5001
+INFO:     Application startup complete.
+```
+
+### Start Frontend (New Terminal)
+
+```bash
+cd frontend
 npm run dev
 ```
 
-### Open Browser
+Expected output:
 ```
-http://localhost:5173
+VITE v5.x.x ready in xxx ms
+Local: http://localhost:5173/
+```
+
+### Test Access
+
+| URL | Purpose |
+|-----|---------|
+| http://localhost:5173 | Frontend Application |
+| http://localhost:5001/api/docs | API Documentation (Swagger) |
+| http://localhost:5001/health | Health Check |
+
+---
+
+## Troubleshooting
+
+### Database Connection Error
+
+```
+Error: Can't connect to MySQL server
+```
+
+**Solution:**
+1. Check MySQL is running: `sudo systemctl status mysql`
+2. Verify credentials in `.env` match database user
+3. Test connection: `mysql -u ecoscan -p ecoscan_db`
+
+### Gemini API Error
+
+```
+API key not valid
+```
+
+**Solution:**
+1. Verify `GEMINI_API_KEY` in `.env` is correct
+2. Check API key has proper permissions at https://aistudio.google.com
+
+### Module Not Found Errors
+
+```
+ModuleNotFoundError: No module named 'xyz'
+```
+
+**Solution:**
+1. Ensure virtual environment is activated
+2. Run: `pip install -r requirements.txt`
+
+### CORS Errors
+
+```
+Access-Control-Allow-Origin error
+```
+
+**Solution:**
+Add frontend URL to `CORS_ORIGINS` in `.env`:
+```env
+CORS_ORIGINS=http://localhost:5173
+```
+
+### ML Models Not Loading
+
+```
+ModuleNotFoundError: ultralytics
+```
+
+**Solution:**
+```bash
+pip install ultralytics
 ```
 
 ---
 
-## 🎯 Test It Works
+## Next Steps
 
-1. Click "🌳 Mangrove" tab
-2. Upload mangrove/tree image
-3. Click "Analyze Mangrove Health"
-4. See results!
-
----
-
-## 🔑 Get Gemini API Key
-
-1. Go to: https://aistudio.google.com/app/apikey
-2. Click "Create API Key"
-3. Copy key (starts with AIza...)
-4. Add to `backend/.env`
+Once setup is complete, see [DEPLOYMENT.md](DEPLOYMENT.md) for:
+- Running the application
+- Production deployment
+- AWS cloud deployment
 
 ---
 
-That's it! See `README.md` for features and usage.
+**Setup Complete!**

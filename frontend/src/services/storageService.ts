@@ -21,6 +21,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Type definitions
 export interface StorageProvider {
   id: string;
   name: string;
@@ -56,7 +57,8 @@ export interface StorageFileList {
   total: number;
 }
 
-export const storageService = {
+// Service implementation
+const storageService = {
   /**
    * Get list of supported storage providers
    */
@@ -112,7 +114,7 @@ export const storageService = {
     path: string = '',
     extensions?: string[]
   ): Promise<StorageFileList> {
-    const params: any = { path };
+    const params: Record<string, string> = { path };
     if (extensions && extensions.length > 0) {
       params.extensions = extensions.join(',');
     }

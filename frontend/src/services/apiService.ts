@@ -21,7 +21,7 @@ export interface ApiResponse<T> {
 export interface AnalysisOptions {
   minConfidence: number;
   sensitivity: 'low' | 'medium' | 'high';
-  analysisMode: 'llm' | 'ml';
+  analysisMode: 'llm' | 'ml' | 'hybrid';
 }
 
 export interface Detection {

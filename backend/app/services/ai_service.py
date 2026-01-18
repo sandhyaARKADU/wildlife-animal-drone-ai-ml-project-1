@@ -1,5 +1,6 @@
 """
-AI Service - Gemini Vision Integration for Wildlife Detection
+AI Service - Enhanced Gemini Vision Integration for Universal Detection
+Improved to detect ANY object in images with comprehensive analysis
 """
 import base64
 import io
@@ -10,10 +11,28 @@ from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass
 from datetime import datetime
 
-from PIL import Image
-import cv2
-import numpy as np
-import os
+# Optional imports - these are only needed when actually processing images
+_PIL_AVAILABLE = False
+_CV2_AVAILABLE = False
+_NUMPY_AVAILABLE = False
+
+try:
+    from PIL import Image
+    _PIL_AVAILABLE = True
+except ImportError:
+    Image = None
+
+try:
+    import cv2
+    _CV2_AVAILABLE = True
+except ImportError:
+    cv2 = None
+
+try:
+    import numpy as np
+    _NUMPY_AVAILABLE = True
+except ImportError:
+    np = None
 
 
 @dataclass
@@ -29,19 +48,36 @@ class DetectionResult:
     frame_number: Optional[int] = None
     timestamp: Optional[datetime] = None
     
+    # Extended fields for universal detection
+    detected_categories: Optional[List[str]] = None
+    objects_count: Optional[int] = None
+    analysis_metadata: Optional[Dict] = None
+    
     # Legacy fields for backward compatibility
     @property
     def species(self) -> str:
-        """Get primary species for backward compatibility"""
+        """Get primary species for backward compatibility (max 100 chars)"""
+        result = 'None'
+        
         animals = self.primary_objects.get('animals', [])
         if animals and len(animals) > 0:
-            return animals[0].get('species', 'Various')
-        trees = self.primary_objects.get('trees', {})
-        if trees.get('total_count', 0) > 0:
-            tree_types = trees.get('types', [])
+            result = animals[0].get('species', 'Various')
+        elif self.primary_objects.get('trees', {}).get('total_count', 0) > 0:
+            tree_types = self.primary_objects.get('trees', {}).get('types', [])
             if tree_types:
-                return tree_types[0].get('tree_type', 'Trees')
-        return 'None'
+                result = tree_types[0].get('tree_type', 'Trees')
+            else:
+                result = 'Trees'
+        else:
+            # Check other objects
+            other_objects = self.primary_objects.get('objects', [])
+            if other_objects and len(other_objects) > 0:
+                result = other_objects[0].get('name', 'Objects')
+        
+        # Truncate to fit database column (100 chars max)
+        if len(result) > 100:
+            result = result[:97] + '...'
+        return result
     
     @property
     def count(self) -> int:
@@ -50,7 +86,13 @@ class DetectionResult:
         if animals and len(animals) > 0:
             return animals[0].get('count', 0)
         trees = self.primary_objects.get('trees', {})
-        return trees.get('total_count', 0)
+        if trees.get('total_count', 0) > 0:
+            return trees.get('total_count', 0)
+        # Count other objects
+        other_objects = self.primary_objects.get('objects', [])
+        if other_objects:
+            return sum(obj.get('count', 1) for obj in other_objects)
+        return self.objects_count or 0
     
     @property
     def behavior(self) -> str:
@@ -73,10 +115,13 @@ class AnalysisOptions:
     sensitivity: str = 'medium'  # low, medium, high
     extract_gps: bool = True
     frame_interval: float = 2.0  # seconds between frames for video
+    detect_all_objects: bool = True  # Universal detection mode
+    include_text: bool = True  # OCR for text in images
+    detailed_analysis: bool = True  # More detailed descriptions
 
 
 class AIService:
-    """AI service for wildlife detection using Google Gemini"""
+    """AI service for universal object detection using Google Gemini"""
     
     def __init__(self, api_key: str = None, model: str = None):
         from google import genai
@@ -88,25 +133,28 @@ class AIService:
         self.client = genai.Client(api_key=self.api_key)
         self.types = types
         
-        # Enhanced detection schema for comprehensive scene analysis
+        # Enhanced detection schema for UNIVERSAL object detection
         self.detection_schema = {
             "type": "object",
             "properties": {
                 "scene_summary": {
                     "type": "string",
-                    "description": "Comprehensive summary of the entire scene - what you see overall"
+                    "description": "Comprehensive summary of EVERYTHING visible in the image - all objects, scene type, context, and key observations"
                 },
                 "primary_objects": {
                     "type": "object",
                     "properties": {
                         "animals": {
                             "type": "array",
+                            "description": "ALL animals detected - wildlife, pets, birds, insects, marine life, etc.",
                             "items": {
                                 "type": "object",
                                 "properties": {
-                                    "species": {"type": "string"},
+                                    "species": {"type": "string", "description": "Specific species or type (e.g., 'African Elephant', 'Monarch Butterfly', 'Golden Retriever')"},
                                     "count": {"type": "integer"},
-                                    "behavior": {"type": "string"}
+                                    "behavior": {"type": "string", "description": "What the animal is doing"},
+                                    "age_group": {"type": "string", "enum": ["juvenile", "adult", "unknown"]},
+                                    "health_status": {"type": "string", "description": "Visible health indicators"}
                                 }
                             }
                         },
@@ -119,12 +167,67 @@ class AIService:
                                     "items": {
                                         "type": "object",
                                         "properties": {
-                                            "tree_type": {"type": "string", "description": "e.g., mangrove, palm, oak, pine"},
-                                            "count": {"type": "integer"}
+                                            "tree_type": {"type": "string", "description": "e.g., mangrove, palm, oak, pine, eucalyptus"},
+                                            "count": {"type": "integer"},
+                                            "health": {"type": "string", "enum": ["healthy", "stressed", "dying", "dead"]}
                                         }
                                     }
                                 },
                                 "density": {"type": "string", "enum": ["sparse", "moderate", "dense"]}
+                            }
+                        },
+                        "plants": {
+                            "type": "array",
+                            "description": "Non-tree vegetation - shrubs, flowers, grass, crops, etc.",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "type": {"type": "string"},
+                                    "species": {"type": "string"},
+                                    "coverage_area": {"type": "string"},
+                                    "health": {"type": "string"}
+                                }
+                            }
+                        },
+                        "objects": {
+                            "type": "array",
+                            "description": "ALL other objects - vehicles, buildings, equipment, furniture, products, etc.",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {"type": "string", "description": "Object name/type"},
+                                    "category": {"type": "string", "description": "Category: vehicle, building, equipment, furniture, electronics, clothing, food, sports, tools, etc."},
+                                    "count": {"type": "integer"},
+                                    "color": {"type": "string"},
+                                    "condition": {"type": "string"},
+                                    "brand": {"type": "string", "description": "Brand/make if identifiable"},
+                                    "details": {"type": "string", "description": "Additional details"}
+                                }
+                            }
+                        },
+                        "people": {
+                            "type": "array",
+                            "description": "People detected in the image",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "count": {"type": "integer"},
+                                    "activity": {"type": "string"},
+                                    "attire": {"type": "string"},
+                                    "age_group": {"type": "string"}
+                                }
+                            }
+                        },
+                        "text_detected": {
+                            "type": "array",
+                            "description": "Any text/signs/labels visible in the image",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "text": {"type": "string"},
+                                    "type": {"type": "string", "description": "sign, label, logo, handwritten, printed, etc."},
+                                    "language": {"type": "string"}
+                                }
                             }
                         }
                     }
@@ -132,12 +235,20 @@ class AIService:
                 "environment": {
                     "type": "object",
                     "properties": {
+                        "scene_type": {
+                            "type": "string",
+                            "description": "Type of scene: indoor, outdoor, aerial, underwater, urban, rural, forest, beach, etc."
+                        },
+                        "location_type": {
+                            "type": "string",
+                            "description": "Specific location type: office, home, street, park, store, restaurant, etc."
+                        },
                         "water_bodies": {
                             "type": "array",
                             "items": {
                                 "type": "object",
                                 "properties": {
-                                    "type": {"type": "string", "description": "river, lake, ocean, pond, wetland, stream"},
+                                    "type": {"type": "string", "description": "river, lake, ocean, pond, wetland, stream, pool, fountain"},
                                     "size": {"type": "string", "enum": ["small", "medium", "large"]},
                                     "condition": {"type": "string", "description": "Water quality/condition assessment"},
                                     "clarity": {"type": "string", "enum": ["clear", "turbid", "polluted", "unknown"]},
@@ -146,16 +257,19 @@ class AIService:
                             }
                         },
                         "terrain_type": {"type": "string", "description": "Primary terrain classification"},
-                        "terrain_condition": {"type": "string", "description": "Soil/ground condition (dry, wet, eroded, etc.)"},
+                        "terrain_condition": {"type": "string", "description": "Soil/ground condition (dry, wet, eroded, paved, etc.)"},
                         "vegetation_coverage": {"type": "string", "description": "Overall vegetation coverage percentage or description"},
-                        "vegetation_health": {"type": "string", "enum": ["healthy", "stressed", "declining", "dead", "unknown"]},
-                        "biodiversity_indicator": {"type": "string", "description": "Assessment of biodiversity level"},
+                        "vegetation_health": {"type": "string", "enum": ["healthy", "stressed", "declining", "dead", "unknown", "n/a"]},
                         "weather_visible": {"type": "string", "description": "Visible weather conditions"},
-                        "air_quality_indicators": {
-                            "type": "array",
-                            "items": {"type": "string"},
-                            "description": "Visible air quality indicators (smoke, haze, pollution, etc.)"
+                        "lighting": {
+                            "type": "string",
+                            "description": "Lighting conditions: daylight, sunset, night, artificial, mixed, etc."
                         },
+                        "time_of_day": {
+                            "type": "string",
+                            "enum": ["morning", "afternoon", "evening", "night", "unknown"]
+                        },
+                        "season_indicators": {"type": "string", "description": "Seasonal indicators visible"},
                         "human_impact": {
                             "type": "object",
                             "properties": {
@@ -168,18 +282,10 @@ class AIService:
                                 "severity": {"type": "string", "enum": ["none", "low", "moderate", "high"]}
                             }
                         },
-                        "climate_indicators": {
-                            "type": "object",
-                            "properties": {
-                                "temperature_indicators": {"type": "string", "description": "Visible temperature indicators"},
-                                "precipitation_evidence": {"type": "string", "description": "Evidence of recent precipitation"},
-                                "seasonal_markers": {"type": "string", "description": "Seasonal indicators visible"}
-                            }
-                        },
                         "ecosystem_health": {
                             "type": "object",
                             "properties": {
-                                "overall_score": {"type": "number", "description": "Ecosystem health score 0-100"},
+                                "overall_score": {"type": "number", "description": "Ecosystem health score 0-100 (null if not applicable)"},
                                 "threats": {
                                     "type": "array",
                                     "items": {"type": "string"},
@@ -197,11 +303,20 @@ class AIService:
                 "notable_features": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "List of notable features (buildings, roads, unique formations, etc.)"
+                    "description": "List of all notable features, landmarks, unique elements, or interesting observations"
                 },
                 "ecological_assessment": {
                     "type": "string",
-                    "description": "Brief ecological assessment of the area"
+                    "description": "Brief ecological/environmental assessment if applicable, or general scene quality assessment"
+                },
+                "detected_categories": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "List of all detected object categories (e.g., 'wildlife', 'vehicles', 'buildings', 'people', 'vegetation')"
+                },
+                "objects_count": {
+                    "type": "integer",
+                    "description": "Total count of all distinct objects detected"
                 },
                 "confidence": {
                     "type": "number",
@@ -218,13 +333,13 @@ class AIService:
                             "xmax": {"type": "number"},
                             "label": {"type": "string"},
                             "confidence": {"type": "number"},
-                            "category": {"type": "string", "enum": ["animal", "tree", "water", "structure", "other"]}
+                            "category": {"type": "string", "description": "animal, tree, plant, vehicle, building, person, object, water, text, other"}
                         },
                         "required": ["ymin", "xmin", "ymax", "xmax", "label", "confidence"]
                     }
                 }
             },
-            "required": ["scene_summary", "primary_objects", "environment", "confidence", "bounding_boxes"]
+            "required": ["scene_summary", "primary_objects", "environment", "confidence", "bounding_boxes", "detected_categories", "objects_count"]
         }
     
     def analyze_image(
@@ -233,22 +348,20 @@ class AIService:
         options: AnalysisOptions = None
     ) -> DetectionResult:
         """
-        Analyze a single image for wildlife detection.
+        Analyze a single image for UNIVERSAL object detection.
+        Detects ANY type of object, animal, plant, vehicle, building, person, text, etc.
         
         Args:
             image_data: Raw image bytes
             options: Analysis options
         
         Returns:
-            DetectionResult with species, confidence, bounding boxes, etc.
+            DetectionResult with comprehensive detection results
         """
         options = options or AnalysisOptions()
         
-        # Convert to base64 for API
-        image_base64 = base64.b64encode(image_data).decode('utf-8')
-        
-        # Build prompt based on sensitivity
-        prompt = self._build_prompt(options.sensitivity)
+        # Build prompt based on options
+        prompt = self._build_universal_prompt(options)
         
         try:
             # Call Gemini API
@@ -256,9 +369,9 @@ class AIService:
                 model=self.model_name,
                 contents=[
                     prompt,
-                            self.types.Part.from_bytes(
-                                data=image_data,
-                                mime_type="image/jpeg"
+                    self.types.Part.from_bytes(
+                        data=image_data,
+                        mime_type="image/jpeg"
                     )
                 ],
                 config=self.types.GenerateContentConfig(
@@ -284,6 +397,13 @@ class AIService:
                 ecological_assessment=result_json.get('ecological_assessment', ''),
                 confidence=result_json.get('confidence', 0),
                 bounding_boxes=filtered_boxes,
+                detected_categories=result_json.get('detected_categories', []),
+                objects_count=result_json.get('objects_count', 0),
+                analysis_metadata={
+                    'model': self.model_name,
+                    'sensitivity': options.sensitivity,
+                    'detect_all_objects': options.detect_all_objects
+                },
                 timestamp=datetime.utcnow()
             )
             
@@ -296,7 +416,7 @@ class AIService:
         options: AnalysisOptions = None
     ) -> List[DetectionResult]:
         """
-        Analyze a video for wildlife detection.
+        Analyze a video for object detection.
         
         Args:
             video_data: Raw video bytes
@@ -317,8 +437,8 @@ class AIService:
                 result.frame_number = frame_number
                 result.timestamp = timestamp
                 
-                # Only include frames with detections
-                if result.species != 'None' and result.count > 0:
+                # Include frames with any detections
+                if result.objects_count > 0 or result.count > 0:
                     results.append(result)
                     
             except Exception as e:
@@ -464,78 +584,105 @@ class AIService:
         image.save(buffer, format='JPEG', quality=85)
         return buffer.getvalue()
     
-    def _build_prompt(self, sensitivity: str) -> str:
-        """Build analysis prompt based on sensitivity level"""
-        base_prompt = """Analyze this aerial/drone image comprehensively and provide detailed environmental scene analysis.
-
-PERFORM COMPREHENSIVE ENVIRONMENTAL ASSESSMENT:
-
-1. **Primary Objects & Wildlife:**
-   - Animals: Identify species, count individuals, observe behavior patterns, note group dynamics
-   - Trees & Vegetation: Classify tree types (mangrove, palm, deciduous, coniferous, etc.), count trees, assess density
-   - Flora: Identify plant species, assess vegetation diversity
-   
-2. **Environmental Features - Detailed Analysis:**
-   - Water Bodies: Identify all water features (river, lake, ocean, pond, wetland, stream)
-     * Assess water condition (clear, turbid, polluted)
-     * Estimate size/area if possible
-     * Note water level indicators
-   - Terrain: Classify terrain type (forest, grassland, mountainous, coastal, delta, desert, etc.)
-     * Assess soil/ground condition (dry, wet, eroded, compacted, etc.)
-   - Vegetation: Assess coverage percentage, health status, diversity
-     * Note vegetation patterns and distribution
-   
-3. **Ecosystem Health Assessment:**
-   - Biodiversity: Assess species diversity and ecosystem richness
-   - Ecosystem Health Score: Rate overall ecosystem health (0-100)
-   - Threats: Identify visible threats (pollution, erosion, deforestation, etc.)
-   - Positive Indicators: Note healthy ecosystem signs (diverse wildlife, healthy vegetation, etc.)
-   
-4. **Climate & Weather Indicators:**
-   - Visible weather conditions (sunny, cloudy, rainy, foggy, etc.)
-   - Temperature indicators (snow, ice, heat haze, etc.)
-   - Precipitation evidence (wet ground, puddles, flooding, etc.)
-   - Seasonal markers (leaf colors, flowering, migration patterns, etc.)
-   
-5. **Human Impact Assessment:**
-   - Infrastructure: Buildings, roads, bridges, dams, etc.
-   - Agricultural Activity: Farmland, crops, irrigation systems
-   - Industrial Activity: Factories, mining, construction
-   - Pollution Indicators: Smoke, waste, oil slicks, etc.
-   - Severity: Assess level of human impact (none, low, moderate, high)
-   
-6. **Air Quality Indicators:**
-   - Visible air quality markers (smoke, haze, smog, dust, etc.)
-   - Atmospheric clarity assessment
-   
-7. **Landscape Elements:**
-   - Natural formations (hills, valleys, cliffs, etc.)
-   - Man-made structures
-   - Transportation infrastructure
-   - Unique geological features
-   
-8. **Comprehensive Scene Description:**
-   - Overall scene summary with key observations
-   - Notable features and anomalies
-   - Ecological assessment and health evaluation
-   - Environmental concerns or positive developments
-   - Recommendations for monitoring or action
-
-9. **Bounding Boxes:**
-   - For each significant object, animal, tree group, or feature
-   - Provide normalized coordinates (0-1) with xmin, ymin, xmax, ymax
-   - Include descriptive labels and confidence scores
-   - Categorize: animal, tree, water, structure, or other
-
-Return detailed results as structured JSON. Be thorough, specific, and accurate. Focus on environmental health, biodiversity, and any changes or concerns visible in the scene."""
+    def _build_universal_prompt(self, options: AnalysisOptions) -> str:
+        """Build comprehensive prompt for universal object detection"""
         
+        base_prompt = """You are an advanced AI vision system capable of detecting and analyzing ANYTHING in an image.
+
+## YOUR TASK: COMPREHENSIVE IMAGE ANALYSIS
+
+Analyze this image thoroughly and detect ALL visible elements:
+
+### 1. OBJECT DETECTION (Detect EVERYTHING)
+- **Animals**: Wildlife, pets, birds, fish, insects, marine life - identify species when possible
+- **Plants & Vegetation**: Trees (type & count), flowers, crops, grass, shrubs
+- **People**: Count, activities, clothing, age groups
+- **Vehicles**: Cars, trucks, bikes, planes, boats, drones - include make/model if visible
+- **Buildings & Structures**: Houses, offices, bridges, landmarks, monuments
+- **Equipment & Tools**: Machinery, electronics, furniture, appliances
+- **Products & Objects**: Food, clothing, sports equipment, art, toys
+- **Text & Signs**: Read ALL visible text, signs, logos, labels, license plates
+
+### 2. ENVIRONMENT ANALYSIS
+- **Scene Type**: Indoor/outdoor, urban/rural, aerial/ground level
+- **Location Type**: Specific environment (office, park, street, beach, forest, etc.)
+- **Weather & Lighting**: Time of day, weather conditions, lighting quality
+- **Terrain & Ground**: Surface type, condition, materials
+- **Water Features**: Any water bodies, condition, type
+- **Air Quality**: Visible indicators (smoke, haze, etc.)
+
+### 3. COMPREHENSIVE ASSESSMENT
+- **Scene Summary**: What is happening in this image? What's the main subject?
+- **Notable Features**: Unique, interesting, or important elements
+- **Quality Assessment**: Image quality, visibility, any issues
+- **Context Clues**: What can you infer about the location, time, purpose?
+
+### 4. BOUNDING BOXES
+For EACH significant object detected:
+- Provide normalized coordinates (0-1 range): xmin, ymin, xmax, ymax
+- Include descriptive label and confidence score
+- Categorize: animal, tree, plant, vehicle, building, person, object, water, text, other
+
+### IMPORTANT GUIDELINES:
+1. Be THOROUGH - detect and describe EVERYTHING visible
+2. Be SPECIFIC - use precise names, species, brands, types when identifiable
+3. Be ACCURATE - only report what you can see, indicate uncertainty when appropriate
+4. Count ACCURATELY - provide exact counts or estimates with ranges
+5. For text/OCR - read ALL visible text, even partial
+6. Include CONTEXT - what's the story this image tells?"""
+
         sensitivity_modifiers = {
-            'low': "\n\n**Analysis Mode**: Conservative - Only report clearly visible, high-confidence findings. Focus on obvious features.",
-            'medium': "\n\n**Analysis Mode**: Balanced - Report all reasonably visible features with moderate confidence. Include subtle indicators.",
-            'high': "\n\n**Analysis Mode**: Comprehensive - Report all potential features, even subtle ones. Include low-confidence observations with appropriate confidence scores."
+            'low': """
+
+**Analysis Mode: CONSERVATIVE**
+- Only report clearly visible, high-confidence findings
+- Focus on major, obvious elements
+- Minimum confidence threshold: 0.7
+- Prioritize accuracy over completeness""",
+            
+            'medium': """
+
+**Analysis Mode: BALANCED**
+- Report all reasonably visible features
+- Include moderately confident observations
+- Minimum confidence threshold: 0.5
+- Balance between accuracy and completeness""",
+            
+            'high': """
+
+**Analysis Mode: COMPREHENSIVE**
+- Report ALL potential features, even subtle ones
+- Include low-confidence observations with appropriate scores
+- Minimum confidence threshold: 0.3
+- Maximize detection - better to include uncertain findings
+- Look for hidden or partially visible objects
+- Detect fine details and small objects"""
         }
         
-        return base_prompt + sensitivity_modifiers.get(sensitivity, '')
+        prompt = base_prompt + sensitivity_modifiers.get(options.sensitivity, sensitivity_modifiers['medium'])
+        
+        if options.include_text:
+            prompt += """
+
+**TEXT DETECTION ENABLED**
+- Use OCR to read ALL visible text
+- Include signs, labels, logos, license plates, handwritten notes
+- Report text in original language and provide translation if not English"""
+        
+        if options.detailed_analysis:
+            prompt += """
+
+**DETAILED ANALYSIS MODE**
+- Provide rich descriptions for each detected element
+- Include relationships between objects
+- Describe spatial arrangement and composition
+- Note colors, textures, patterns, and materials"""
+        
+        prompt += """
+
+Return your analysis as structured JSON following the exact schema provided. Be as comprehensive and accurate as possible."""
+        
+        return prompt
     
     @staticmethod
     def _parse_gps_coordinate(coord, ref) -> Optional[float]:

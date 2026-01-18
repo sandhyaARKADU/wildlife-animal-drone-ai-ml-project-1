@@ -543,9 +543,9 @@ async def export_model(
         return {
             "success": True,
             "model_id": model_id,
-            "format": export_format,
+            "format": request.export_format,
             "path": export_path,
-            "message": f"Model exported to {export_format} format"
+            "message": f"Model exported to {request.export_format} format"
         }
         
     except Exception as e:

@@ -3,7 +3,37 @@
  * Supports uploads from Local, S3, Google Drive, Azure, and other storage providers
  */
 import React, { useState, useRef, useEffect } from 'react';
-import storageService, { StorageProvider, StorageConfig, StorageFile } from '../services/storageService';
+import storageService from '../services/storageService';
+
+// Type definitions
+interface StorageProvider {
+  id: string;
+  name: string;
+  description: string;
+  requires_auth: boolean;
+  config_fields: string[];
+}
+
+interface StorageConfig {
+  id: string;
+  user_id: string;
+  provider: string;
+  name: string;
+  is_active: boolean;
+  last_synced?: string;
+  created_at: string;
+  updated_at: string;
+  config?: Record<string, any>;
+}
+
+interface StorageFile {
+  name: string;
+  path: string;
+  size: number;
+  mime_type?: string;
+  modified_at?: string;
+  metadata?: Record<string, any>;
+}
 
 type UploadSource = 'local' | 's3' | 'gdrive' | 'azure' | 'storage';
 

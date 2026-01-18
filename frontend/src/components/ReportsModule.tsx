@@ -5,6 +5,22 @@
 import React, { useState, useEffect } from 'react';
 import { mangroveService } from '../services/mangroveService';
 import type { MangroveDetection } from '../types/mangrove';
+import {
+  ChartIcon,
+  SpinnerIcon,
+  FileTextIcon,
+  CheckCircleIcon,
+  AlertCircleIcon,
+} from './icons/Icons';
+
+// Download icon component
+const DownloadIcon: React.FC<{ size?: number; className?: string }> = ({ size = 24, className = '' }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+    <polyline points="7 10 12 15 17 10"/>
+    <line x1="12" y1="15" x2="12" y2="3"/>
+  </svg>
+);
 
 const ReportsModule: React.FC = () => {
   const [detections, setDetections] = useState<MangroveDetection[]>([]);
@@ -72,7 +88,9 @@ const ReportsModule: React.FC = () => {
       {/* Header */}
       <div className="glass-panel rounded-xl p-6">
         <h2 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">
-          <span className="text-4xl">📊</span>
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white shadow-lg">
+            <ChartIcon size={26} />
+          </div>
           Reports & History
         </h2>
         <p className="text-gray-400">View detection history and export reports</p>
@@ -135,11 +153,7 @@ const ReportsModule: React.FC = () => {
             disabled={detections.length === 0}
             className="px-6 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-medium rounded-lg transition-all flex items-center gap-2"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-15"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
+            <DownloadIcon size={16} />
             Export CSV
           </button>
           <button
@@ -147,10 +161,7 @@ const ReportsModule: React.FC = () => {
             disabled={detections.length === 0}
             className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-medium rounded-lg transition-all flex items-center gap-2"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-            </svg>
+            <FileTextIcon size={16} />
             Export JSON
           </button>
         </div>
@@ -164,7 +175,7 @@ const ReportsModule: React.FC = () => {
 
         {loading && (
           <div className="text-center py-12">
-            <div className="inline-block animate-spin h-8 w-8 border-4 border-emerald-500 border-t-transparent rounded-full"></div>
+            <SpinnerIcon size={32} className="text-emerald-500 mx-auto" />
             <p className="text-gray-400 mt-4">Loading...</p>
           </div>
         )}
@@ -222,11 +233,15 @@ const ReportsModule: React.FC = () => {
                     <td className="px-4 py-3 text-gray-300">{detection.canopy_density.toFixed(1)}%</td>
                     <td className="px-4 py-3">
                       {detection.diseases_detected.length > 0 ? (
-                        <span className="text-red-400 font-medium">
+                        <span className="text-red-400 font-medium flex items-center gap-1">
+                          <AlertCircleIcon size={14} />
                           {detection.diseases_detected.length} detected
                         </span>
                       ) : (
-                        <span className="text-green-400">None</span>
+                        <span className="text-green-400 flex items-center gap-1">
+                          <CheckCircleIcon size={14} />
+                          None
+                        </span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-gray-400 text-xs max-w-md truncate">
@@ -244,4 +259,3 @@ const ReportsModule: React.FC = () => {
 };
 
 export default ReportsModule;
-

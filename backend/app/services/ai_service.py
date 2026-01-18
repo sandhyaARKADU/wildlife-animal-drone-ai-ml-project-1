@@ -139,13 +139,59 @@ class AIService:
                                 "properties": {
                                     "type": {"type": "string", "description": "river, lake, ocean, pond, wetland, stream"},
                                     "size": {"type": "string", "enum": ["small", "medium", "large"]},
-                                    "condition": {"type": "string"}
+                                    "condition": {"type": "string", "description": "Water quality/condition assessment"},
+                                    "clarity": {"type": "string", "enum": ["clear", "turbid", "polluted", "unknown"]},
+                                    "estimated_area": {"type": "number", "description": "Estimated area in square meters if determinable"}
                                 }
                             }
                         },
-                        "terrain_type": {"type": "string"},
-                        "vegetation_coverage": {"type": "string"},
-                        "weather_visible": {"type": "string"}
+                        "terrain_type": {"type": "string", "description": "Primary terrain classification"},
+                        "terrain_condition": {"type": "string", "description": "Soil/ground condition (dry, wet, eroded, etc.)"},
+                        "vegetation_coverage": {"type": "string", "description": "Overall vegetation coverage percentage or description"},
+                        "vegetation_health": {"type": "string", "enum": ["healthy", "stressed", "declining", "dead", "unknown"]},
+                        "biodiversity_indicator": {"type": "string", "description": "Assessment of biodiversity level"},
+                        "weather_visible": {"type": "string", "description": "Visible weather conditions"},
+                        "air_quality_indicators": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Visible air quality indicators (smoke, haze, pollution, etc.)"
+                        },
+                        "human_impact": {
+                            "type": "object",
+                            "properties": {
+                                "presence": {"type": "boolean", "description": "Whether human activity is visible"},
+                                "types": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    "description": "Types of human impact (buildings, roads, agriculture, pollution, etc.)"
+                                },
+                                "severity": {"type": "string", "enum": ["none", "low", "moderate", "high"]}
+                            }
+                        },
+                        "climate_indicators": {
+                            "type": "object",
+                            "properties": {
+                                "temperature_indicators": {"type": "string", "description": "Visible temperature indicators"},
+                                "precipitation_evidence": {"type": "string", "description": "Evidence of recent precipitation"},
+                                "seasonal_markers": {"type": "string", "description": "Seasonal indicators visible"}
+                            }
+                        },
+                        "ecosystem_health": {
+                            "type": "object",
+                            "properties": {
+                                "overall_score": {"type": "number", "description": "Ecosystem health score 0-100"},
+                                "threats": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    "description": "Identified threats or concerns"
+                                },
+                                "positive_indicators": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    "description": "Positive ecosystem indicators"
+                                }
+                            }
+                        }
                     }
                 },
                 "notable_features": {
@@ -420,48 +466,73 @@ class AIService:
     
     def _build_prompt(self, sensitivity: str) -> str:
         """Build analysis prompt based on sensitivity level"""
-        base_prompt = """Analyze this aerial/drone image comprehensively and provide detailed scene analysis.
+        base_prompt = """Analyze this aerial/drone image comprehensively and provide detailed environmental scene analysis.
 
-IDENTIFY AND DESCRIBE:
+PERFORM COMPREHENSIVE ENVIRONMENTAL ASSESSMENT:
 
 1. **Primary Objects & Wildlife:**
-   - Animals (species, count, behavior)
-   - Trees (types: mangrove, palm, deciduous, coniferous, etc.)
-   - Count and classify all visible trees
+   - Animals: Identify species, count individuals, observe behavior patterns, note group dynamics
+   - Trees & Vegetation: Classify tree types (mangrove, palm, deciduous, coniferous, etc.), count trees, assess density
+   - Flora: Identify plant species, assess vegetation diversity
    
-2. **Environmental Features:**
-   - Water bodies (river, lake, ocean, pond, wetland)
-   - Terrain (forest, grassland, mountainous, coastal, delta)
-   - Vegetation coverage (dense, sparse, mixed)
+2. **Environmental Features - Detailed Analysis:**
+   - Water Bodies: Identify all water features (river, lake, ocean, pond, wetland, stream)
+     * Assess water condition (clear, turbid, polluted)
+     * Estimate size/area if possible
+     * Note water level indicators
+   - Terrain: Classify terrain type (forest, grassland, mountainous, coastal, delta, desert, etc.)
+     * Assess soil/ground condition (dry, wet, eroded, compacted, etc.)
+   - Vegetation: Assess coverage percentage, health status, diversity
+     * Note vegetation patterns and distribution
    
-3. **Landscape Elements:**
-   - Buildings/structures (if any)
-   - Roads or paths
-   - Agricultural areas
-   - Human activity indicators
+3. **Ecosystem Health Assessment:**
+   - Biodiversity: Assess species diversity and ecosystem richness
+   - Ecosystem Health Score: Rate overall ecosystem health (0-100)
+   - Threats: Identify visible threats (pollution, erosion, deforestation, etc.)
+   - Positive Indicators: Note healthy ecosystem signs (diverse wildlife, healthy vegetation, etc.)
    
-4. **Natural Features:**
-   - Soil/ground condition
-   - Weather conditions visible
-   - Time of day indicators (shadows, lighting)
+4. **Climate & Weather Indicators:**
+   - Visible weather conditions (sunny, cloudy, rainy, foggy, etc.)
+   - Temperature indicators (snow, ice, heat haze, etc.)
+   - Precipitation evidence (wet ground, puddles, flooding, etc.)
+   - Seasonal markers (leaf colors, flowering, migration patterns, etc.)
+   
+5. **Human Impact Assessment:**
+   - Infrastructure: Buildings, roads, bridges, dams, etc.
+   - Agricultural Activity: Farmland, crops, irrigation systems
+   - Industrial Activity: Factories, mining, construction
+   - Pollution Indicators: Smoke, waste, oil slicks, etc.
+   - Severity: Assess level of human impact (none, low, moderate, high)
+   
+6. **Air Quality Indicators:**
+   - Visible air quality markers (smoke, haze, smog, dust, etc.)
+   - Atmospheric clarity assessment
+   
+7. **Landscape Elements:**
+   - Natural formations (hills, valleys, cliffs, etc.)
+   - Man-made structures
+   - Transportation infrastructure
+   - Unique geological features
+   
+8. **Comprehensive Scene Description:**
+   - Overall scene summary with key observations
+   - Notable features and anomalies
+   - Ecological assessment and health evaluation
+   - Environmental concerns or positive developments
+   - Recommendations for monitoring or action
 
-5. **Comprehensive Scene Description:**
-   - Overall scene summary
-   - Notable features
-   - Ecological assessment
-   - Any concerns or points of interest
+9. **Bounding Boxes:**
+   - For each significant object, animal, tree group, or feature
+   - Provide normalized coordinates (0-1) with xmin, ymin, xmax, ymax
+   - Include descriptive labels and confidence scores
+   - Categorize: animal, tree, water, structure, or other
 
-6. **Bounding Boxes:**
-   - For each significant object/animal/tree group
-   - Provide normalized coordinates (0-1)
-   - Include descriptive labels
-
-Return detailed results as JSON. Be specific about tree types, water features, and overall ecosystem."""
+Return detailed results as structured JSON. Be thorough, specific, and accurate. Focus on environmental health, biodiversity, and any changes or concerns visible in the scene."""
         
         sensitivity_modifiers = {
-            'low': "\n\n**Analysis Mode**: Conservative - Only report clearly visible, high-confidence findings.",
-            'medium': "\n\n**Analysis Mode**: Balanced - Report all reasonably visible features.",
-            'high': "\n\n**Analysis Mode**: Comprehensive - Report all potential features, even subtle ones."
+            'low': "\n\n**Analysis Mode**: Conservative - Only report clearly visible, high-confidence findings. Focus on obvious features.",
+            'medium': "\n\n**Analysis Mode**: Balanced - Report all reasonably visible features with moderate confidence. Include subtle indicators.",
+            'high': "\n\n**Analysis Mode**: Comprehensive - Report all potential features, even subtle ones. Include low-confidence observations with appropriate confidence scores."
         }
         
         return base_prompt + sensitivity_modifiers.get(sensitivity, '')

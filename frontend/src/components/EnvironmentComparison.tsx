@@ -87,17 +87,10 @@ const EnvironmentComparison: React.FC = () => {
       formData.append('min_confidence', '0.3');
       formData.append('sensitivity', 'medium');
 
-      const response = await fetch('http://localhost:5001/api/v1/environment/compare/images', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || 'Comparison failed');
-      }
-
-      const result = await response.json();
+      const result = await apiService.postForm<{ comparison: ComparisonResult }>(
+        '/environment/compare/images',
+        formData
+      );
       setComparisonResult(result.comparison);
     } catch (err: any) {
       setError(err.message || 'Failed to compare images');

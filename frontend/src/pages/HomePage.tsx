@@ -21,17 +21,33 @@ const HomePage: React.FC = () => {
   const [currentView, setCurrentView] = useState<ViewType>('detection');
   const [showMenu, setShowMenu] = useState(false);
 
+  // Main navigation items (views within this page)
   const navItems: { id: ViewType; label: string; icon: React.ReactNode }[] = [
     { id: 'detection', label: 'Detection', icon: <SearchIcon size={20} /> },
     { id: 'compare', label: 'Compare', icon: <CompareIcon size={20} /> },
     { id: 'reports', label: 'Reports', icon: <ChartIcon size={20} /> },
-    { id: 'training', label: 'Training', icon: <BrainIcon size={20} /> },
   ];
 
-  const moreLinks = [
-    { path: '/storage', label: 'Cloud Storage', icon: <CloudIcon size={20} />, description: 'Manage cloud storage sources' },
-    { path: '/docs', label: 'Documentation', icon: <BookIcon size={20} />, description: 'API reference & guides' },
+  // "More" dropdown menu items
+  const moreLinks: { 
+    type: 'link' | 'view'; 
+    path?: string; 
+    viewId?: ViewType;
+    label: string; 
+    icon: React.ReactNode; 
+    description: string;
+  }[] = [
+    { type: 'view', viewId: 'training', label: 'Model Training', icon: <BrainIcon size={20} />, description: 'Train and manage ML models' },
+    { type: 'link', path: '/docs', label: 'Documentation', icon: <BookIcon size={20} />, description: 'API reference & guides' },
   ];
+
+  // Handle menu item click (for views)
+  const handleMenuItemClick = (item: typeof moreLinks[0]) => {
+    if (item.type === 'view' && item.viewId) {
+      setCurrentView(item.viewId);
+    }
+    setShowMenu(false);
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
@@ -72,6 +88,15 @@ const HomePage: React.FC = () => {
                   </button>
                 ))}
                 
+                {/* Cloud Storage - Main Nav Link */}
+                <Link 
+                  to="/storage"
+                  className="tab-item flex items-center gap-2"
+                >
+                  <CloudIcon size={20} />
+                  <span className="hidden sm:inline">Cloud Storage</span>
+                </Link>
+                
                 {/* More Menu */}
                 <div className="relative">
                   <button 
@@ -91,21 +116,44 @@ const HomePage: React.FC = () => {
                       <div className="absolute right-0 top-full mt-3 w-72 bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 rounded-2xl shadow-2xl z-50 overflow-hidden animate-fade-in">
                         <div className="p-2">
                           <p className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold px-4 py-3">More Features</p>
-                          {moreLinks.map((link) => (
-                            <Link
-                              key={link.path}
-                              to={link.path}
-                              onClick={() => setShowMenu(false)}
-                              className="flex items-center gap-4 px-4 py-3 rounded-xl hover:bg-slate-800/80 transition-all group"
-                            >
-                              <div className="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 group-hover:text-emerald-400 group-hover:scale-110 transition-all">
-                                {link.icon}
-                              </div>
-                              <div>
-                                <p className="text-white font-medium text-sm">{link.label}</p>
-                                <p className="text-slate-500 text-xs">{link.description}</p>
-                              </div>
-                            </Link>
+                          {moreLinks.map((item, idx) => (
+                            item.type === 'link' ? (
+                              <Link
+                                key={item.path || idx}
+                                to={item.path!}
+                                onClick={() => setShowMenu(false)}
+                                className="flex items-center gap-4 px-4 py-3 rounded-xl hover:bg-slate-800/80 transition-all group"
+                              >
+                                <div className="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 group-hover:text-emerald-400 group-hover:scale-110 transition-all">
+                                  {item.icon}
+                                </div>
+                                <div>
+                                  <p className="text-white font-medium text-sm">{item.label}</p>
+                                  <p className="text-slate-500 text-xs">{item.description}</p>
+                                </div>
+                              </Link>
+                            ) : (
+                              <button
+                                key={item.viewId || idx}
+                                onClick={() => handleMenuItemClick(item)}
+                                className="w-full flex items-center gap-4 px-4 py-3 rounded-xl hover:bg-slate-800/80 transition-all group cursor-pointer"
+                              >
+                                <div className={`w-10 h-10 rounded-lg flex items-center justify-center group-hover:scale-110 transition-all ${
+                                  currentView === item.viewId 
+                                    ? 'bg-emerald-600 text-white' 
+                                    : 'bg-slate-800 text-slate-400 group-hover:text-emerald-400'
+                                }`}>
+                                  {item.icon}
+                                </div>
+                                <div className="text-left">
+                                  <p className="text-white font-medium text-sm">{item.label}</p>
+                                  <p className="text-slate-500 text-xs">{item.description}</p>
+                                </div>
+                                {currentView === item.viewId && (
+                                  <span className="ml-auto text-emerald-400 text-xs font-medium">Active</span>
+                                )}
+                              </button>
+                            )
                           ))}
                         </div>
                       </div>

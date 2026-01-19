@@ -25,6 +25,7 @@ import {
   CpuIcon,
   ZapIcon,
   TargetIcon,
+  VideoIcon,
 } from './icons/Icons';
 
 interface Detection {
@@ -74,6 +75,64 @@ interface AnalysisResponse {
     estimated_objects?: number;
   };
   message?: string;
+  // Image annotations
+  images?: {
+    original?: string;
+    annotated?: string;
+  };
+  // Video-specific fields
+  video_metadata?: {
+    filename: string;
+    duration_seconds: number;
+    fps: number;
+    resolution: string;
+    total_frames: number;
+  };
+  analysis_summary?: {
+    frames_analyzed: number;
+    key_frames_analyzed: number;
+    frame_interval_seconds: number;
+    total_objects_detected: number;
+    unique_categories: string[];
+    primary_analysis_method: string;
+    analysis_quality: string;
+  };
+  video_summary?: {
+    overall_description: string;
+    key_observations: string[];
+    scene_type: string;
+    confidence: number;
+    frames_with_detections: number;
+    duration_seconds: number;
+  };
+  aggregated_objects?: {
+    animals?: Array<{species: string; count: number; behaviors: string[]}>;
+    people?: Array<{count: number; activities: string[]}>;
+    objects?: Array<{name: string; category: string; count: number}>;
+    trees?: {total_count: number; types: any[]; density: string};
+  };
+}
+
+interface FrameImages {
+  original?: string;
+  annotated?: string;
+  thumbnail?: string;
+}
+
+interface FrameDetection extends Detection {
+  frame_timestamp?: number;
+  frame_timestamp_formatted?: string;
+  extraction_index?: number;
+  is_key_frame?: boolean;
+  images?: FrameImages;
+}
+
+interface VideoAnalysisResult {
+  videoMetadata: AnalysisResponse['video_metadata'];
+  analysisSummary: AnalysisResponse['analysis_summary'];
+  videoSummary: AnalysisResponse['video_summary'];
+  aggregatedObjects: AnalysisResponse['aggregated_objects'];
+  frameDetections: FrameDetection[];
 }
 
 const ObjectDetector: React.FC = () => {
@@ -84,6 +143,15 @@ const ObjectDetector: React.FC = () => {
   const [detection, setDetection] = useState<Detection | null>(null);
   const [analysisInfo, setAnalysisInfo] = useState<{ method?: string; factors?: any } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  
+  // Video-specific state
+  const [videoResult, setVideoResult] = useState<VideoAnalysisResult | null>(null);
+  const [selectedFrameIndex, setSelectedFrameIndex] = useState<number>(0);
+  
+  // Annotated image state
+  const [annotatedImage, setAnnotatedImage] = useState<string | null>(null);
+  const [originalImage, setOriginalImage] = useState<string | null>(null);
+  const [showAnnotated, setShowAnnotated] = useState<boolean>(true);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -107,13 +175,23 @@ const ObjectDetector: React.FC = () => {
 
     setIsAnalyzing(true);
     setError(null);
+    setVideoResult(null);
+    setSelectedFrameIndex(0);
+    setAnnotatedImage(null);
+    setOriginalImage(null);
 
     try {
       const formData = new FormData();
       formData.append('file', selectedFile);
       formData.append('mission_id', 'mission-' + Date.now());
       formData.append('sensitivity', 'medium');
-      // No analysis_mode - backend auto-selects the best method
+      
+      // Video-specific parameters - 2 frames per second with balanced quality
+      if (mode === 'VIDEO') {
+        formData.append('frame_interval', '0.5');  // 2 frames per second
+        formData.append('max_frames', '30');
+        formData.append('analysis_quality', 'balanced');  // Use smart hybrid analysis
+      }
 
       const endpoint = mode === 'IMAGE' 
         ? 'http://localhost:5001/api/v1/analyze/image'
@@ -133,19 +211,52 @@ const ObjectDetector: React.FC = () => {
       
       console.log('API Response:', result);
       
-      // Store analysis method info
-      setAnalysisInfo({
-        method: result.analysis_method,
-        factors: result.decision_factors
-      });
-      
-      if (mode === 'VIDEO' && result.detections) {
-        const firstDetection = result.detections[0];
-        if (firstDetection) {
-          setDetection(parseDetection(firstDetection, result.analysis_method));
+      if (mode === 'VIDEO') {
+        // Handle video analysis response
+        const frameDetections = (result.detections || []).map((det: any) => 
+          parseDetection(det, result.analysis_summary?.primary_analysis_method)
+        );
+        
+        setVideoResult({
+          videoMetadata: result.video_metadata,
+          analysisSummary: result.analysis_summary,
+          videoSummary: result.video_summary,
+          aggregatedObjects: result.aggregated_objects,
+          frameDetections,
+        });
+        
+        // Set first frame detection for display
+        if (frameDetections.length > 0) {
+          setDetection(frameDetections[0]);
         }
-      } else if (result.detection) {
-        setDetection(parseDetection(result.detection, result.analysis_method));
+        
+        setAnalysisInfo({
+          method: result.analysis_summary?.primary_analysis_method,
+          factors: {
+            frames_analyzed: result.analysis_summary?.frames_analyzed,
+            total_objects: result.analysis_summary?.total_objects_detected,
+          }
+        });
+      } else {
+        // Handle image analysis response
+        setAnalysisInfo({
+          method: result.analysis_method,
+          factors: result.decision_factors
+        });
+        
+        if (result.detection) {
+          setDetection(parseDetection(result.detection, result.analysis_method));
+        }
+        
+        // Store annotated images
+        if (result.images) {
+          if (result.images.annotated) {
+            setAnnotatedImage(`data:image/jpeg;base64,${result.images.annotated}`);
+          }
+          if (result.images.original) {
+            setOriginalImage(`data:image/jpeg;base64,${result.images.original}`);
+          }
+        }
       }
 
     } catch (err: any) {
@@ -156,7 +267,7 @@ const ObjectDetector: React.FC = () => {
     }
   };
 
-  const parseDetection = (det: any, method?: string): Detection => ({
+  const parseDetection = (det: any, method?: string): FrameDetection => ({
     id: det.id || Date.now().toString(),
     scene_summary: det.description || det.scene_summary || 'No summary available',
     primary_objects: det.primary_objects || {
@@ -180,7 +291,17 @@ const ObjectDetector: React.FC = () => {
     objects_count: det.objects_count || 0,
     analysis_method: det.analysis_mode || det.decision_method || method,
     decision_method: det.decision_method,
-    image_complexity: det.image_complexity
+    image_complexity: det.image_complexity,
+    // Frame-specific fields
+    frame_timestamp: det.frame_timestamp,
+    frame_timestamp_formatted: det.frame_timestamp_formatted,
+    extraction_index: det.extraction_index,
+    is_key_frame: det.is_key_frame,
+    images: det.images ? {
+      original: det.images.original ? `data:image/jpeg;base64,${det.images.original}` : undefined,
+      annotated: det.images.annotated ? `data:image/jpeg;base64,${det.images.annotated}` : undefined,
+      thumbnail: det.images.thumbnail ? `data:image/jpeg;base64,${det.images.thumbnail}` : undefined,
+    } : undefined,
   });
 
   const clearSelection = () => {
@@ -189,8 +310,20 @@ const ObjectDetector: React.FC = () => {
     setDetection(null);
     setAnalysisInfo(null);
     setError(null);
+    setVideoResult(null);
+    setSelectedFrameIndex(0);
+    setAnnotatedImage(null);
+    setOriginalImage(null);
+    setShowAnnotated(true);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+  };
+  
+  const handleFrameSelect = (index: number) => {
+    if (videoResult?.frameDetections && videoResult.frameDetections[index]) {
+      setSelectedFrameIndex(index);
+      setDetection(videoResult.frameDetections[index]);
     }
   };
 
@@ -340,10 +473,35 @@ const ObjectDetector: React.FC = () => {
           {/* Fixed Preview Panel */}
           <div className="glass-panel rounded-xl p-4">
             <div className="text-sm font-medium text-gray-400 mb-3 flex items-center justify-between">
-              <span>Preview</span>
-              {selectedFile && (
-                <span className="text-xs text-emerald-400">{selectedFile.name}</span>
-              )}
+              <span>
+                {annotatedImage || (mode === 'VIDEO' && videoResult) ? 'Analysis Result' : 'Preview'}
+              </span>
+              <div className="flex items-center gap-2">
+                {selectedFile && (
+                  <span className="text-xs text-emerald-400">{selectedFile.name}</span>
+                )}
+                {/* Toggle for annotated vs original image */}
+                {(annotatedImage || (mode === 'VIDEO' && videoResult?.frameDetections[selectedFrameIndex]?.images?.annotated)) && (
+                  <div className="flex bg-gray-800 rounded-lg p-0.5 gap-0.5">
+                    <button
+                      onClick={() => setShowAnnotated(true)}
+                      className={`px-2 py-1 rounded text-xs font-medium transition-all cursor-pointer ${
+                        showAnnotated ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      Annotated
+                    </button>
+                    <button
+                      onClick={() => setShowAnnotated(false)}
+                      className={`px-2 py-1 rounded text-xs font-medium transition-all cursor-pointer ${
+                        !showAnnotated ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      Original
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
             
             {/* Fixed Height Preview Container */}
@@ -351,14 +509,36 @@ const ObjectDetector: React.FC = () => {
               className="relative bg-gray-900 rounded-lg overflow-hidden flex items-center justify-center"
               style={{ height: '400px' }}
             >
-              {previewUrl && mode === 'IMAGE' && (
+              {/* Image Analysis - Show annotated or original based on toggle */}
+              {mode === 'IMAGE' && (annotatedImage || originalImage) && (
+                <img 
+                  src={showAnnotated && annotatedImage ? annotatedImage : (originalImage || previewUrl || '')} 
+                  alt="Analysis Result" 
+                  className="max-w-full max-h-full object-contain"
+                />
+              )}
+              {/* Image Analysis - Show preview if no annotated image yet */}
+              {mode === 'IMAGE' && !annotatedImage && !originalImage && previewUrl && (
                 <img 
                   src={previewUrl} 
                   alt="Preview" 
                   className="max-w-full max-h-full object-contain"
                 />
               )}
-              {previewUrl && mode === 'VIDEO' && (
+              {/* Video Analysis - Show frame with annotations */}
+              {mode === 'VIDEO' && videoResult?.frameDetections[selectedFrameIndex]?.images && (
+                <img 
+                  src={
+                    showAnnotated && videoResult.frameDetections[selectedFrameIndex].images?.annotated 
+                      ? videoResult.frameDetections[selectedFrameIndex].images!.annotated 
+                      : videoResult.frameDetections[selectedFrameIndex].images?.original || ''
+                  } 
+                  alt={`Frame ${selectedFrameIndex + 1}`} 
+                  className="max-w-full max-h-full object-contain"
+                />
+              )}
+              {/* Video - Show video player before analysis */}
+              {mode === 'VIDEO' && !videoResult && previewUrl && (
                 <video 
                   ref={videoRef} 
                   src={previewUrl} 
@@ -373,6 +553,14 @@ const ObjectDetector: React.FC = () => {
                   </div>
                   <p className="text-sm">Upload {mode === 'IMAGE' ? 'an image' : 'a video'}</p>
                   <p className="text-xs text-gray-600 mt-1">Supported: {mode === 'IMAGE' ? 'JPG, PNG, WebP' : 'MP4, MOV, WebM'}</p>
+                </div>
+              )}
+              
+              {/* Overlay badge showing if annotated */}
+              {((mode === 'IMAGE' && annotatedImage) || (mode === 'VIDEO' && videoResult?.frameDetections[selectedFrameIndex]?.images?.annotated)) && showAnnotated && (
+                <div className="absolute top-2 left-2 bg-emerald-600/90 text-white text-xs font-bold px-2 py-1 rounded flex items-center gap-1">
+                  <TargetIcon size={12} />
+                  Objects Marked
                 </div>
               )}
             </div>
@@ -420,23 +608,49 @@ const ObjectDetector: React.FC = () => {
               <div>
                 <h3 className="text-lg font-bold text-white flex items-center gap-2">
                   <ChartIcon size={24} className="text-emerald-400" />
-                  Detection Results
+                  {mode === 'VIDEO' && videoResult ? 'Video Analysis Results' : 'Detection Results'}
                 </h3>
                 <p className="text-sm text-gray-400 mt-1">
-                  {detection ? `Analysis complete - ${detection.objects_count || 0} objects detected` : 'Upload and analyze media to see results'}
+                  {mode === 'VIDEO' && videoResult 
+                    ? `${videoResult.analysisSummary?.frames_analyzed || 0} frames analyzed - ${videoResult.analysisSummary?.total_objects_detected || 0} objects detected`
+                    : detection 
+                      ? `Analysis complete - ${detection.objects_count || 0} objects detected` 
+                      : 'Upload and analyze media to see results'}
                 </p>
               </div>
               {/* Analysis Method Badge */}
-              {detection?.analysis_method && (
-                <div className={`${getMethodColor(detection.analysis_method)} px-3 py-1.5 rounded-full flex items-center gap-2`}>
-                  {getMethodIcon(detection.analysis_method)}
-                  <span className="text-xs font-bold text-white">{getMethodLabel(detection.analysis_method)}</span>
+              {(detection?.analysis_method || videoResult?.analysisSummary?.primary_analysis_method) && (
+                <div className={`${getMethodColor(detection?.analysis_method || videoResult?.analysisSummary?.primary_analysis_method)} px-3 py-1.5 rounded-full flex items-center gap-2`}>
+                  {getMethodIcon(detection?.analysis_method || videoResult?.analysisSummary?.primary_analysis_method)}
+                  <span className="text-xs font-bold text-white">{getMethodLabel(detection?.analysis_method || videoResult?.analysisSummary?.primary_analysis_method)}</span>
                 </div>
               )}
             </div>
             
-            {/* Decision Factors */}
-            {analysisInfo?.factors && (
+            {/* Video Metadata */}
+            {mode === 'VIDEO' && videoResult?.videoMetadata && (
+              <div className="mt-3 pt-3 border-t border-gray-700/50 grid grid-cols-4 gap-2 text-xs">
+                <div className="text-center">
+                  <span className="text-gray-500">Duration</span>
+                  <div className="text-white font-medium">{videoResult.videoMetadata.duration_seconds.toFixed(1)}s</div>
+                </div>
+                <div className="text-center">
+                  <span className="text-gray-500">FPS</span>
+                  <div className="text-white font-medium">{videoResult.videoMetadata.fps.toFixed(0)}</div>
+                </div>
+                <div className="text-center">
+                  <span className="text-gray-500">Resolution</span>
+                  <div className="text-white font-medium">{videoResult.videoMetadata.resolution}</div>
+                </div>
+                <div className="text-center">
+                  <span className="text-gray-500">Frames</span>
+                  <div className="text-white font-medium">{videoResult.analysisSummary?.frames_analyzed || 0}</div>
+                </div>
+              </div>
+            )}
+            
+            {/* Image Decision Factors */}
+            {mode === 'IMAGE' && analysisInfo?.factors && (
               <div className="mt-3 pt-3 border-t border-gray-700/50 grid grid-cols-3 gap-2 text-xs">
                 {analysisInfo.factors.complexity !== undefined && (
                   <div className="text-center">
@@ -459,6 +673,142 @@ const ObjectDetector: React.FC = () => {
               </div>
             )}
           </div>
+          
+          {/* Video Summary Card */}
+          {mode === 'VIDEO' && videoResult?.videoSummary && (
+            <div className="glass-panel rounded-xl p-4">
+              <h4 className="text-md font-bold text-white mb-3 flex items-center gap-2">
+                <FileTextIcon size={18} className="text-emerald-400" />
+                Video Summary
+              </h4>
+              <p className="text-sm text-gray-300 leading-relaxed mb-3">
+                {videoResult.videoSummary.overall_description}
+              </p>
+              
+              {/* Key Observations */}
+              {videoResult.videoSummary.key_observations.length > 0 && (
+                <div className="bg-gray-800/50 rounded-lg p-3 mb-3">
+                  <div className="text-xs font-bold text-gray-400 mb-2">Key Observations</div>
+                  <div className="flex flex-wrap gap-2">
+                    {videoResult.videoSummary.key_observations.map((obs, idx) => (
+                      <span key={idx} className="px-2 py-1 bg-emerald-900/40 border border-emerald-500/30 rounded text-xs text-emerald-300">
+                        {obs}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {/* Categories */}
+              {videoResult.analysisSummary?.unique_categories && videoResult.analysisSummary.unique_categories.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {videoResult.analysisSummary.unique_categories.map((cat, idx) => (
+                    <span key={idx} className="px-2 py-0.5 bg-blue-900/30 border border-blue-500/30 rounded-full text-xs text-blue-300 capitalize">
+                      {cat}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          
+          {/* Frame Selector for Video with Thumbnails */}
+          {mode === 'VIDEO' && videoResult?.frameDetections && videoResult.frameDetections.length > 1 && (
+            <div className="glass-panel rounded-xl p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                  <VideoIcon size={16} className="text-emerald-400" />
+                  Frame Results
+                  <span className="text-xs font-normal text-gray-400">
+                    ({videoResult.analysisSummary?.key_frames_analyzed || 0} AI-analyzed)
+                  </span>
+                </h4>
+                <span className="text-xs text-gray-400">
+                  Frame {selectedFrameIndex + 1} of {videoResult.frameDetections.length}
+                  {videoResult.frameDetections[selectedFrameIndex]?.frame_timestamp_formatted && (
+                    <span className="ml-2 text-emerald-400">
+                      @ {videoResult.frameDetections[selectedFrameIndex].frame_timestamp_formatted}
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
+                {videoResult.frameDetections.map((frame, idx) => {
+                  const isKeyFrame = frame.is_key_frame === true;
+                  const isSelected = idx === selectedFrameIndex;
+                  const hasThumbnail = !!frame.images?.thumbnail;
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => handleFrameSelect(idx)}
+                      className={`flex-shrink-0 rounded-lg overflow-hidden transition-all cursor-pointer relative ${
+                        hasThumbnail ? 'w-20 h-16' : 'min-w-[48px] px-2 py-2'
+                      } ${
+                        isSelected
+                          ? 'ring-2 ring-emerald-500 ring-offset-2 ring-offset-gray-900'
+                          : isKeyFrame
+                            ? 'ring-1 ring-blue-500/50'
+                            : ''
+                      }`}
+                    >
+                      {/* Show thumbnail if available */}
+                      {hasThumbnail ? (
+                        <>
+                          <img 
+                            src={frame.images!.thumbnail} 
+                            alt={`Frame ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          {/* Overlay with frame info */}
+                          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent px-1 py-0.5">
+                            <div className="flex items-center justify-between text-[10px]">
+                              <span className="text-white font-bold">{idx + 1}</span>
+                              <span className="text-gray-300">{frame.frame_timestamp?.toFixed(1)}s</span>
+                            </div>
+                          </div>
+                          {/* Key frame indicator */}
+                          {isKeyFrame && (
+                            <div className="absolute top-0.5 right-0.5 w-3 h-3 bg-blue-500 rounded-full flex items-center justify-center">
+                              <span className="text-[8px] text-white font-bold">AI</span>
+                            </div>
+                          )}
+                          {/* Detection count badge */}
+                          {(frame.objects_count || 0) > 0 && (
+                            <div className="absolute top-0.5 left-0.5 bg-emerald-600/90 text-white text-[8px] font-bold px-1 rounded">
+                              {frame.objects_count}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        /* Fallback to text if no thumbnail */
+                        <div className="flex flex-col items-center justify-center bg-gray-800 h-full">
+                          {isKeyFrame && !isSelected && (
+                            <span className="absolute -top-1 -right-1 w-2 h-2 bg-blue-400 rounded-full"></span>
+                          )}
+                          <span className="font-bold text-white">{idx + 1}</span>
+                          {frame.frame_timestamp !== undefined && (
+                            <span className="text-[10px] text-gray-400">
+                              {frame.frame_timestamp.toFixed(1)}s
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-4 mt-2 text-xs text-gray-500">
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 bg-blue-400 rounded-full"></span>
+                  AI-analyzed
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 bg-gray-600 rounded-full"></span>
+                  ML-only
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Results Content - Scrollable */}
           <div 

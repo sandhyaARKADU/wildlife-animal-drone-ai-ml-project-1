@@ -1,15 +1,16 @@
 """
-Media Processing Service - handles video frame extraction and batch processing.
+Media Processing Service - handles video frame extraction, batch processing, and image annotation.
 """
 import os
 import tempfile
-from typing import List, Optional, Dict, Any, Generator
+import base64
+from typing import List, Optional, Dict, Any, Generator, Tuple, Union
 from datetime import datetime
 import uuid
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 import io
 import os
 
@@ -26,7 +27,7 @@ class ProcessingService:
     def extract_frames_from_video(
         self,
         video_data: bytes,
-        interval_seconds: Optional[int] = None,
+        interval_seconds: Optional[float] = None,
         max_frames: Optional[int] = None
     ) -> Generator[Dict[str, Any], None, None]:
         """
@@ -35,12 +36,13 @@ class ProcessingService:
         Args:
             video_data: Video file bytes
             interval_seconds: Seconds between frame extractions (default from config)
+                              Use 0.5 for 2 frames/second, 1.0 for 1 frame/second, etc.
             max_frames: Maximum number of frames to extract
             
         Yields:
             Dict with frame data, timestamp, and frame number
         """
-        interval = interval_seconds or self.frame_interval
+        interval = float(interval_seconds) if interval_seconds is not None else float(self.frame_interval)
         
         # Write video to temp file (cv2 needs file path)
         with tempfile.NamedTemporaryFile(suffix='.mp4', delete=False) as tmp:
@@ -57,10 +59,15 @@ class ProcessingService:
             total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
             duration = total_frames / fps if fps > 0 else 0
             
-            # Calculate frame interval
-            frame_interval = int(fps * interval)
-            if frame_interval < 1:
-                frame_interval = 1
+            # Calculate frame interval (supports sub-second intervals)
+            # For 2 frames/second at 30fps: interval=0.5, frame_interval=15
+            frame_interval = max(1, int(fps * interval))
+            
+            # For very short intervals, ensure we get enough frames
+            if interval < 1.0 and fps > 0:
+                # Calculate frames per second we want to extract
+                target_fps = 1.0 / interval  # e.g., 0.5 interval = 2 fps extraction
+                frame_interval = max(1, int(fps / target_fps))
             
             frame_count = 0
             extracted_count = 0
@@ -75,10 +82,10 @@ class ProcessingService:
                     # Convert BGR to RGB
                     frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                     
-                    # Convert to JPEG bytes
+                    # Convert to high-quality JPEG bytes for better analysis
                     pil_image = Image.fromarray(frame_rgb)
                     buffer = io.BytesIO()
-                    pil_image.save(buffer, format='JPEG', quality=85)
+                    pil_image.save(buffer, format='JPEG', quality=95)  # Higher quality for better analysis
                     frame_bytes = buffer.getvalue()
                     
                     timestamp = frame_count / fps if fps > 0 else 0
@@ -87,8 +94,10 @@ class ProcessingService:
                         'frame_data': frame_bytes,
                         'frame_number': frame_count,
                         'timestamp': timestamp,
+                        'timestamp_formatted': f"{int(timestamp // 60):02d}:{timestamp % 60:05.2f}",
                         'width': frame.shape[1],
-                        'height': frame.shape[0]
+                        'height': frame.shape[0],
+                        'extraction_index': extracted_count
                     }
                     
                     extracted_count += 1
@@ -275,4 +284,146 @@ class ProcessingService:
         except Exception as e:
             print(f"EXIF extraction error: {str(e)}")
             return None
+    
+    def annotate_image_with_detections(
+        self,
+        image_data: bytes,
+        bounding_boxes: List[Dict[str, Any]],
+        return_base64: bool = True
+    ) -> Union[str, bytes]:
+        """
+        Draw bounding boxes with labels and confidence on an image.
+        
+        Args:
+            image_data: Original image bytes
+            bounding_boxes: List of bounding box dicts with keys:
+                - xmin, ymin, xmax, ymax: Box coordinates
+                - label: Object label
+                - confidence: Detection confidence (0-1)
+                - category: Object category (optional)
+            return_base64: If True, return base64 string; else return bytes
+            
+        Returns:
+            Annotated image as base64 string or bytes
+        """
+        # Load image
+        pil_image = Image.open(io.BytesIO(image_data))
+        if pil_image.mode != 'RGB':
+            pil_image = pil_image.convert('RGB')
+        
+        # Convert to numpy for OpenCV drawing
+        img_array = np.array(pil_image)
+        img_cv = cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR)
+        
+        # Get image dimensions for scaling
+        height, width = img_cv.shape[:2]
+        
+        # Define colors for different categories
+        category_colors = {
+            'animal': (0, 255, 100),      # Green
+            'person': (255, 100, 100),    # Blue
+            'vehicle': (100, 100, 255),   # Red
+            'plant': (100, 255, 100),     # Light green
+            'tree': (50, 200, 50),        # Dark green
+            'building': (200, 200, 200),  # Gray
+            'object': (255, 200, 100),    # Light blue
+            'other': (255, 255, 100),     # Cyan
+        }
+        
+        for box in bounding_boxes:
+            # Get coordinates
+            x1 = int(box.get('xmin', 0))
+            y1 = int(box.get('ymin', 0))
+            x2 = int(box.get('xmax', 0))
+            y2 = int(box.get('ymax', 0))
+            
+            # Skip invalid boxes
+            if x1 >= x2 or y1 >= y2:
+                continue
+            
+            # Get label and confidence
+            label = box.get('label', 'object')
+            confidence = box.get('confidence', 0)
+            category = box.get('category', 'other').lower()
+            
+            # Get color for category
+            color = category_colors.get(category, category_colors['other'])
+            
+            # Draw bounding box (thicker for larger images)
+            thickness = max(2, min(4, width // 400))
+            cv2.rectangle(img_cv, (x1, y1), (x2, y2), color, thickness)
+            
+            # Create label text with confidence
+            conf_percent = int(confidence * 100)
+            label_text = f"{label}: {conf_percent}%"
+            
+            # Calculate text size and position
+            font_scale = max(0.5, min(1.0, width / 1000))
+            font_thickness = max(1, int(font_scale * 2))
+            (text_width, text_height), baseline = cv2.getTextSize(
+                label_text, cv2.FONT_HERSHEY_SIMPLEX, font_scale, font_thickness
+            )
+            
+            # Draw label background
+            label_y = max(y1 - 5, text_height + 10)
+            cv2.rectangle(
+                img_cv,
+                (x1, label_y - text_height - 10),
+                (x1 + text_width + 10, label_y + 5),
+                color,
+                -1  # Filled
+            )
+            
+            # Draw label text (white on colored background)
+            cv2.putText(
+                img_cv,
+                label_text,
+                (x1 + 5, label_y - 5),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                font_scale,
+                (255, 255, 255),  # White text
+                font_thickness,
+                cv2.LINE_AA
+            )
+        
+        # Convert back to RGB and encode as JPEG
+        img_rgb = cv2.cvtColor(img_cv, cv2.COLOR_BGR2RGB)
+        pil_result = Image.fromarray(img_rgb)
+        buffer = io.BytesIO()
+        pil_result.save(buffer, format='JPEG', quality=90)
+        image_bytes = buffer.getvalue()
+        
+        if return_base64:
+            return base64.b64encode(image_bytes).decode('utf-8')
+        return image_bytes
+    
+    def image_to_base64(self, image_data: bytes) -> str:
+        """
+        Convert image bytes to base64 string.
+        
+        Args:
+            image_data: Image bytes
+            
+        Returns:
+            Base64 encoded string
+        """
+        return base64.b64encode(image_data).decode('utf-8')
+    
+    def create_thumbnail_base64(
+        self,
+        image_data: bytes,
+        size: Tuple[int, int] = (200, 150)
+    ) -> str:
+        """
+        Create a thumbnail and return as base64.
+        
+        Args:
+            image_data: Original image bytes
+            size: Thumbnail size
+            
+        Returns:
+            Base64 encoded thumbnail
+        """
+        thumbnail_bytes = self.create_thumbnail(image_data, size)
+        return base64.b64encode(thumbnail_bytes).decode('utf-8')
 

@@ -26,6 +26,229 @@ from app.core.decision_engine import AnalysisMethod
 router = APIRouter(prefix="/api/v1/analyze", tags=["analysis"])
 
 
+def _generate_video_summary(
+    frame_results: list,
+    all_objects: dict,
+    all_categories: set,
+    video_metadata: dict
+) -> dict:
+    """Generate a comprehensive summary from video analysis results."""
+    if not frame_results:
+        return {
+            "overall_description": "No frames could be analyzed from the video.",
+            "key_observations": [],
+            "scene_type": "unknown",
+            "confidence": 0
+        }
+    
+    # Collect scene summaries
+    scene_summaries = [r.get('scene_summary') or r.get('description', '') for r in frame_results if r.get('scene_summary') or r.get('description')]
+    
+    # Get most common scene type
+    scene_types = [r.get('environment', {}).get('scene_type', 'unknown') for r in frame_results]
+    scene_types = [s for s in scene_types if s and s != 'unknown']
+    primary_scene = max(set(scene_types), key=scene_types.count) if scene_types else 'mixed'
+    
+    # Calculate average confidence
+    confidences = [r.get('confidence', 0) for r in frame_results]
+    avg_confidence = sum(confidences) / len(confidences) if confidences else 0
+    
+    # Generate key observations
+    key_observations = []
+    
+    # Animals detected
+    if 'animals' in all_objects and all_objects['animals']:
+        species_counts = {}
+        for animal in all_objects['animals']:
+            species = animal.get('species', 'unknown')
+            count = animal.get('count', 1)
+            species_counts[species] = species_counts.get(species, 0) + count
+        for species, count in sorted(species_counts.items(), key=lambda x: x[1], reverse=True)[:5]:
+            key_observations.append(f"{species}: {count} detected")
+    
+    # People detected
+    if 'people' in all_objects and all_objects['people']:
+        total_people = sum(p.get('count', 1) for p in all_objects['people'])
+        key_observations.append(f"People: {total_people} detected")
+    
+    # Other objects
+    if 'objects' in all_objects and all_objects['objects']:
+        obj_counts = {}
+        for obj in all_objects['objects']:
+            name = obj.get('name', 'object')
+            obj_counts[name] = obj_counts.get(name, 0) + obj.get('count', 1)
+        for name, count in sorted(obj_counts.items(), key=lambda x: x[1], reverse=True)[:5]:
+            key_observations.append(f"{name}: {count} detected")
+    
+    # Build overall description
+    duration = video_metadata.get('duration', 0)
+    num_frames = len(frame_results)
+    
+    if scene_summaries:
+        # Use first meaningful summary as base
+        base_summary = scene_summaries[0][:200] if scene_summaries else "Video footage"
+    else:
+        base_summary = "Video footage analyzed"
+    
+    overall_description = f"{base_summary}. Analysis covered {num_frames} frames over {duration:.1f} seconds."
+    
+    if all_categories:
+        overall_description += f" Detected categories: {', '.join(sorted(all_categories)[:10])}."
+    
+    return {
+        "overall_description": overall_description,
+        "key_observations": key_observations[:10],
+        "scene_type": primary_scene,
+        "confidence": round(avg_confidence, 3),
+        "frames_with_detections": sum(1 for r in frame_results if r.get('objects_count', 0) > 0),
+        "duration_seconds": duration
+    }
+
+
+def _get_key_frame_indices(total_frames: int, analysis_quality: str) -> set:
+    """
+    Determine which frame indices should receive detailed (LLM) analysis.
+    
+    Args:
+        total_frames: Total number of frames to analyze
+        analysis_quality: 'fast', 'balanced', or 'detailed'
+    
+    Returns:
+        Set of frame indices that are key frames
+    """
+    if total_frames == 0:
+        return set()
+    
+    if analysis_quality == 'fast':
+        # Only first and last frames get LLM analysis
+        return {0, max(0, total_frames - 1)}
+    
+    elif analysis_quality == 'detailed':
+        # All frames get detailed analysis
+        return set(range(total_frames))
+    
+    else:  # 'balanced' - default
+        # First, last, and every 4th frame (roughly 25% of frames)
+        key_frames = {0, max(0, total_frames - 1)}  # First and last
+        
+        # Add evenly distributed middle frames
+        if total_frames > 4:
+            step = max(2, total_frames // 5)  # About 20% of frames
+            for i in range(step, total_frames - 1, step):
+                key_frames.add(i)
+        
+        return key_frames
+
+
+def _get_frame_analysis_options(
+    sensitivity: str,
+    analysis_quality: str,
+    is_key_frame: bool
+) -> AnalysisOptions:
+    """
+    Get analysis options for a video frame based on quality mode and key frame status.
+    
+    Args:
+        sensitivity: Detection sensitivity (low, medium, high)
+        analysis_quality: 'fast', 'balanced', or 'detailed'
+        is_key_frame: Whether this is a key frame requiring detailed analysis
+    
+    Returns:
+        AnalysisOptions configured for this frame
+    """
+    if analysis_quality == 'fast':
+        # Fast mode: ML-only for non-key frames, hybrid for key frames
+        return AnalysisOptions(
+            sensitivity=sensitivity,
+            prefer_speed=not is_key_frame,  # Key frames don't prefer speed
+            prefer_detail=False,
+            detect_all_objects=True,
+            detailed_analysis=is_key_frame
+        )
+    
+    elif analysis_quality == 'detailed':
+        # Detailed mode: LLM/Hybrid for all frames
+        return AnalysisOptions(
+            sensitivity=sensitivity,
+            prefer_speed=False,
+            prefer_detail=True,  # Always prefer detail
+            detect_all_objects=True,
+            detailed_analysis=True
+        )
+    
+    else:  # 'balanced' - default
+        # Balanced mode: Let Decision Engine decide, but key frames get more detail
+        return AnalysisOptions(
+            sensitivity=sensitivity,
+            prefer_speed=False,  # Don't force speed mode
+            prefer_detail=is_key_frame,  # Key frames prefer detail
+            detect_all_objects=True,
+            detailed_analysis=is_key_frame
+        )
+
+
+def _deduplicate_objects(all_objects: dict) -> dict:
+    """Deduplicate and aggregate objects from multiple frames."""
+    result = {}
+    
+    # Animals - group by species
+    if 'animals' in all_objects and all_objects['animals']:
+        species_map = {}
+        for animal in all_objects['animals']:
+            species = animal.get('species', 'unknown')
+            if species not in species_map:
+                species_map[species] = {
+                    'species': species,
+                    'count': 0,
+                    'behaviors': set()
+                }
+            species_map[species]['count'] = max(species_map[species]['count'], animal.get('count', 1))
+            if animal.get('behavior'):
+                species_map[species]['behaviors'].add(animal['behavior'])
+        
+        result['animals'] = [
+            {
+                'species': v['species'],
+                'count': v['count'],
+                'behaviors': list(v['behaviors'])[:3]
+            }
+            for v in sorted(species_map.values(), key=lambda x: x['count'], reverse=True)
+        ]
+    
+    # People - aggregate
+    if 'people' in all_objects and all_objects['people']:
+        max_count = max(p.get('count', 1) for p in all_objects['people'])
+        activities = set()
+        for p in all_objects['people']:
+            if p.get('activity'):
+                activities.add(p['activity'])
+        result['people'] = [{
+            'count': max_count,
+            'activities': list(activities)[:5]
+        }]
+    
+    # Objects - group by name
+    if 'objects' in all_objects and all_objects['objects']:
+        obj_map = {}
+        for obj in all_objects['objects']:
+            name = obj.get('name', 'object')
+            if name not in obj_map:
+                obj_map[name] = {
+                    'name': name,
+                    'category': obj.get('category', 'other'),
+                    'count': 0
+                }
+            obj_map[name]['count'] = max(obj_map[name]['count'], obj.get('count', 1))
+        
+        result['objects'] = sorted(obj_map.values(), key=lambda x: x['count'], reverse=True)[:20]
+    
+    # Trees - take max
+    if 'trees' in all_objects and isinstance(all_objects['trees'], dict):
+        result['trees'] = all_objects['trees']
+    
+    return result
+
+
 def save_detection_result(
     db: Session,
     result: AnalysisResult,
@@ -201,6 +424,27 @@ async def analyze_image(
             db, result, mission_id, detection.id, file.filename, sensitivity
         )
         
+        # Generate annotated image with bounding boxes
+        from app.services.processing import ProcessingService
+        processing_service = ProcessingService()
+        
+        annotated_image_base64 = None
+        original_image_base64 = None
+        
+        try:
+            # Create annotated image with detection boxes
+            if result.bounding_boxes:
+                annotated_image_base64 = processing_service.annotate_image_with_detections(
+                    image_data,
+                    result.bounding_boxes,
+                    return_base64=True
+                )
+            
+            # Also include original image as base64 for comparison
+            original_image_base64 = processing_service.image_to_base64(image_data)
+        except Exception as e:
+            print(f"Image annotation failed: {e}")
+        
         # Extract GPS if available
         try:
             from app.services.ai_service import AIService
@@ -232,6 +476,10 @@ async def analyze_image(
             "environment_analysis_id": env_analysis.id,
             "analysis_method": result.analysis_method.value,
             "decision_factors": result.analysis_metadata.get('decision_factors', {}),
+            "images": {
+                "original": original_image_base64,
+                "annotated": annotated_image_base64,
+            },
             "message": f"Image analysis completed using {result.analysis_method.value.upper()} mode (auto-selected)"
         }
         
@@ -244,26 +492,29 @@ async def analyze_image(
 async def analyze_video(
     file: UploadFile = File(...),
     mission_id: str = Form(...),
-    frame_interval: float = Form(2.0),
+    frame_interval: float = Form(0.5),
+    max_frames: int = Form(30),
     sensitivity: str = Form('medium'),
-    prefer_speed: bool = Form(False),
+    analysis_quality: str = Form('balanced'),
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
     """
     Analyze a video for object detection (extracts frames and analyzes each).
     
-    The analysis method is automatically selected for each frame.
+    The analysis method is automatically selected for each frame, with key frames
+    receiving more detailed LLM analysis.
     
     Args:
         file: Video file
         mission_id: Mission ID
-        frame_interval: Seconds between frame extractions
+        frame_interval: Seconds between frame extractions (default 0.5 = 2 frames/sec)
+        max_frames: Maximum frames to analyze (default 30)
         sensitivity: Detection sensitivity
-        prefer_speed: If True, prioritize faster analysis
+        analysis_quality: Quality mode - 'fast' (ML only), 'balanced' (smart hybrid), 'detailed' (LLM on key frames)
     
     Returns:
-        List of detections from analyzed frames
+        Video analysis with detections, summary, and metadata
     """
     try:
         user_id = current_user.id if current_user else 'guest-user-uuid-0001'
@@ -285,51 +536,168 @@ async def analyze_video(
         # Read video data
         video_data = await file.read()
         
-        # Create options
-        options = AnalysisOptions(
-            sensitivity=sensitivity,
-            prefer_speed=prefer_speed,
-            detect_all_objects=True
-        )
-        
-        # Extract and analyze frames
+        # Get video metadata and extract frames
         from app.services.processing import ProcessingService
         processing_service = ProcessingService()
         
-        orchestrator = get_orchestrator()
-        detections = []
+        # Get video info
+        video_metadata = processing_service.get_video_metadata(video_data)
         
-        for frame_info in processing_service.extract_frames_from_video(video_data, frame_interval):
+        orchestrator = get_orchestrator()
+        frame_results = []
+        all_objects = {}  # Aggregate objects across frames
+        all_categories = set()
+        total_object_count = 0
+        analysis_methods_used = []
+        
+        frames_to_analyze = list(processing_service.extract_frames_from_video(
+            video_data, 
+            frame_interval,  # float interval for sub-second extraction (0.5 = 2fps)
+            max_frames
+        ))
+        
+        total_frames = len(frames_to_analyze)
+        
+        # Determine key frames for detailed analysis (first, last, and evenly distributed middle frames)
+        key_frame_indices = _get_key_frame_indices(total_frames, analysis_quality)
+        
+        for frame_info in frames_to_analyze:
             frame_data = frame_info['frame_data']
             frame_number = frame_info['frame_number']
+            timestamp = frame_info.get('timestamp', 0)
+            timestamp_formatted = frame_info.get('timestamp_formatted', f"{timestamp:.2f}s")
+            extraction_index = frame_info.get('extraction_index', 0)
+            
+            # Determine analysis options based on quality mode and whether this is a key frame
+            is_key_frame = extraction_index in key_frame_indices
+            options = _get_frame_analysis_options(
+                sensitivity=sensitivity,
+                analysis_quality=analysis_quality,
+                is_key_frame=is_key_frame
+            )
             
             try:
-                # Analyze frame - method auto-selected
+                # Analyze frame - method determined by quality mode and key frame status
                 result = orchestrator.analyze(frame_data, options)
                 
-                # Save if detection found
-                if result.count > 0 or result.objects_count > 0:
-                    detection = save_detection_result(
-                        db, result, mission_id, file.filename, frame_number
+                # Track analysis method
+                analysis_methods_used.append(result.analysis_method.value)
+                
+                # Save detection to database
+                detection = save_detection_result(
+                    db, result, mission_id, file.filename, frame_number
+                )
+                
+                # Generate annotated frame image with bounding boxes
+                annotated_frame_base64 = None
+                original_frame_base64 = None
+                thumbnail_base64 = None
+                
+                try:
+                    # Always include original frame
+                    original_frame_base64 = processing_service.image_to_base64(frame_data)
+                    
+                    # Create annotated frame if there are detections
+                    if result.bounding_boxes:
+                        annotated_frame_base64 = processing_service.annotate_image_with_detections(
+                            frame_data,
+                            result.bounding_boxes,
+                            return_base64=True
+                        )
+                    
+                    # Create thumbnail for frame selector
+                    thumbnail_base64 = processing_service.create_thumbnail_base64(
+                        frame_data,
+                        size=(160, 120)
                     )
-                    detections.append(detection.to_dict(include_boxes=True))
+                except Exception as img_err:
+                    print(f"Frame image processing error: {img_err}")
+                
+                # Build frame result with timestamp info and images
+                frame_result = {
+                    **detection.to_dict(include_boxes=True),
+                    'frame_timestamp': timestamp,
+                    'frame_timestamp_formatted': timestamp_formatted,
+                    'extraction_index': extraction_index,
+                    'analysis_method': result.analysis_method.value,
+                    'is_key_frame': is_key_frame,
+                    'images': {
+                        'original': original_frame_base64,
+                        'annotated': annotated_frame_base64,
+                        'thumbnail': thumbnail_base64,
+                    },
+                }
+                frame_results.append(frame_result)
+                
+                # Aggregate objects across frames
+                if result.primary_objects:
+                    for category, items in result.primary_objects.items():
+                        if isinstance(items, list):
+                            if category not in all_objects:
+                                all_objects[category] = []
+                            all_objects[category].extend(items)
+                        elif isinstance(items, dict) and 'total_count' in items:
+                            if category not in all_objects:
+                                all_objects[category] = items
+                            else:
+                                all_objects[category]['total_count'] = max(
+                                    all_objects[category].get('total_count', 0),
+                                    items.get('total_count', 0)
+                                )
+                
+                # Aggregate categories
+                if result.detected_categories:
+                    all_categories.update(result.detected_categories)
+                
+                total_object_count += result.objects_count or 0
                 
             except Exception as e:
                 print(f"Error analyzing frame {frame_number}: {e}")
                 continue
         
+        # Generate video summary
+        video_summary = _generate_video_summary(
+            frame_results,
+            all_objects,
+            all_categories,
+            video_metadata
+        )
+        
+        # Determine most common analysis method
+        primary_method = max(set(analysis_methods_used), key=analysis_methods_used.count) if analysis_methods_used else 'hybrid'
+        
         # Update mission
         mission.status = 'completed'
-        mission.processed_frames = len(detections)
+        mission.processed_frames = len(frame_results)
         mission.completed_at = datetime.utcnow()
         
         db.commit()
         
+        # Count key frames that received detailed analysis
+        key_frames_analyzed = sum(1 for f in frame_results if f.get('is_key_frame', False))
+        
         return {
             "success": True,
-            "detections": detections,
-            "total_frames_analyzed": len(detections),
-            "message": f"Analyzed {len(detections)} frames with detections (analysis method auto-selected per frame)"
+            "video_metadata": {
+                "filename": file.filename,
+                "duration_seconds": video_metadata.get('duration', 0),
+                "fps": video_metadata.get('fps', 0),
+                "resolution": f"{video_metadata.get('width', 0)}x{video_metadata.get('height', 0)}",
+                "total_frames": video_metadata.get('total_frames', 0),
+            },
+            "analysis_summary": {
+                "frames_analyzed": len(frame_results),
+                "key_frames_analyzed": key_frames_analyzed,
+                "frame_interval_seconds": frame_interval,
+                "total_objects_detected": total_object_count,
+                "unique_categories": list(all_categories),
+                "primary_analysis_method": primary_method,
+                "analysis_quality": analysis_quality,
+            },
+            "video_summary": video_summary,
+            "aggregated_objects": _deduplicate_objects(all_objects),
+            "detections": frame_results,
+            "message": f"Analyzed {len(frame_results)} frames ({key_frames_analyzed} with detailed AI analysis) from {video_metadata.get('duration', 0):.1f}s video"
         }
         
     except Exception as e:

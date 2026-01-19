@@ -90,7 +90,7 @@ app.add_middleware(
 )
 
 # Register routers
-from app.api import auth, missions, detections, storage, locations, analysis, mangrove, plantation, ml, environment
+from app.api import auth, missions, detections, storage, locations, analysis, mangrove, plantation, ml, environment, reports
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(missions.router, prefix="/api/v1/missions", tags=["Missions"])
@@ -102,6 +102,7 @@ app.include_router(mangrove.router)  # No prefix - routes define their own
 app.include_router(plantation.router)  # No prefix - routes define their own
 app.include_router(ml.router)  # ML models API - /api/v1/ml/*
 app.include_router(environment.router)  # Environment analysis & comparison - /api/v1/environment/*
+app.include_router(reports.router)  # Reports API - /api/v1/reports/*
 
 
 # Health check endpoint

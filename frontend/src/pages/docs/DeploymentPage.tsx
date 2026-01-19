@@ -1,9 +1,19 @@
 import React from 'react';
+import {
+  ShipIcon,
+  CheckCircleIcon,
+  ServerIcon,
+  CloudIcon,
+  LockIcon,
+} from '../../components/icons/Icons';
 
 const DeploymentPage: React.FC = () => {
   return (
     <div className="prose prose-invert max-w-none">
-      <h1 className="text-3xl font-bold text-white mb-6">Deployment Guide</h1>
+      <h1 className="text-3xl font-bold text-white mb-6 flex items-center gap-3">
+        <ShipIcon size={32} className="text-emerald-400" />
+        Deployment Guide
+      </h1>
       
       <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-lg p-4 mb-6">
         <p className="text-emerald-300 m-0">
@@ -15,7 +25,10 @@ const DeploymentPage: React.FC = () => {
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className="bg-gray-800/50 rounded-lg p-4">
-          <h4 className="text-lg font-bold text-emerald-400 mb-2">Required Software</h4>
+          <h4 className="text-lg font-bold text-emerald-400 mb-2 flex items-center gap-2">
+            <ServerIcon size={18} />
+            Required Software
+          </h4>
           <ul className="text-gray-300 text-sm space-y-1">
             <li>Python 3.10+</li>
             <li>Node.js 18+</li>
@@ -24,7 +37,10 @@ const DeploymentPage: React.FC = () => {
           </ul>
         </div>
         <div className="bg-gray-800/50 rounded-lg p-4">
-          <h4 className="text-lg font-bold text-emerald-400 mb-2">Required API Keys</h4>
+          <h4 className="text-lg font-bold text-emerald-400 mb-2 flex items-center gap-2">
+            <LockIcon size={18} />
+            Required API Keys
+          </h4>
           <ul className="text-gray-300 text-sm space-y-1">
             <li>Google Gemini API Key</li>
             <li>Google Maps API Key (optional)</li>
@@ -39,7 +55,7 @@ const DeploymentPage: React.FC = () => {
       <pre className="bg-gray-900 rounded-lg p-4 text-sm overflow-x-auto">
         <code className="text-emerald-300">{`# Clone repository
 git clone <repository-url>
-cd wildlife-animal-drone-ai-ml-project/oyp
+cd wildlife-animal-drone-ai-ml-project
 
 # Setup Python environment
 cd backend
@@ -50,13 +66,13 @@ pip install -r requirements.txt`}</code>
 
       <h3 className="text-xl font-bold text-white mt-6 mb-3">Step 2: Configure Environment</h3>
       <pre className="bg-gray-900 rounded-lg p-4 text-sm overflow-x-auto">
-        <code className="text-emerald-300">{`# Create .env file
-cp env.example .env
-
-# Edit .env with your settings:
-# DATABASE_URL=mysql+pymysql://user:pass@localhost:3306/ecoscan_db
-# GEMINI_API_KEY=your-api-key
-# SECRET_KEY=your-secret-key`}</code>
+        <code className="text-emerald-300">{`# Create .env file in backend directory with:
+DATABASE_URL=mysql+pymysql://user:pass@localhost:3306/ecoscan_db
+GEMINI_API_KEY=your-gemini-api-key
+SECRET_KEY=your-secret-key-min-32-characters
+JWT_SECRET_KEY=your-jwt-secret-key
+ENVIRONMENT=production
+DEBUG=false`}</code>
       </pre>
 
       <h3 className="text-xl font-bold text-white mt-6 mb-3">Step 3: Setup Database</h3>
@@ -66,15 +82,13 @@ mysql -u root -p
 CREATE DATABASE ecoscan_db CHARACTER SET utf8mb4;
 EXIT;
 
-# Run migrations
-mysql -u root -p ecoscan_db < database/init.sql
-mysql -u root -p ecoscan_db < database/migrations/004_complete_schema.sql`}</code>
+# Tables are created automatically on first run`}</code>
       </pre>
 
       <h3 className="text-xl font-bold text-white mt-6 mb-3">Step 4: Start Backend</h3>
       <pre className="bg-gray-900 rounded-lg p-4 text-sm overflow-x-auto">
         <code className="text-emerald-300">{`# Development
-python -m uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload
+uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload
 
 # Production
 gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:5001`}</code>
@@ -88,16 +102,19 @@ npm run build  # For production
 npm run dev    # For development`}</code>
       </pre>
 
-      <h2 className="text-2xl font-bold text-white mt-8 mb-4">Production Deployment Options</h2>
+      <h2 className="text-2xl font-bold text-white mt-8 mb-4 flex items-center gap-2">
+        <CloudIcon size={24} />
+        Production Deployment Options
+      </h2>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div className="bg-gray-800/50 rounded-lg p-4">
-          <h4 className="text-lg font-bold text-blue-400 mb-2">AWS</h4>
+          <h4 className="text-lg font-bold text-orange-400 mb-2">AWS</h4>
           <p className="text-sm text-gray-300">EC2 + RDS + S3 + CloudFront</p>
           <p className="text-xs text-gray-500 mt-2">Best for: Enterprise scale</p>
         </div>
         <div className="bg-gray-800/50 rounded-lg p-4">
-          <h4 className="text-lg font-bold text-green-400 mb-2">GCP</h4>
+          <h4 className="text-lg font-bold text-blue-400 mb-2">Google Cloud</h4>
           <p className="text-sm text-gray-300">Cloud Run + Cloud SQL + GCS</p>
           <p className="text-xs text-gray-500 mt-2">Best for: Gemini integration</p>
         </div>
@@ -108,34 +125,21 @@ npm run dev    # For development`}</code>
         </div>
       </div>
 
-      <h2 className="text-2xl font-bold text-white mt-8 mb-4">Security Checklist</h2>
+      <h2 className="text-2xl font-bold text-white mt-8 mb-4 flex items-center gap-2">
+        <LockIcon size={24} />
+        Security Checklist
+      </h2>
       
       <div className="bg-gray-800/50 rounded-lg p-4 mb-6">
         <ul className="space-y-2 text-sm text-gray-300">
-          <li className="flex items-center gap-2">
-            <span className="text-emerald-400">✓</span> Change all default passwords
-          </li>
-          <li className="flex items-center gap-2">
-            <span className="text-emerald-400">✓</span> Use HTTPS with valid SSL certificates
-          </li>
-          <li className="flex items-center gap-2">
-            <span className="text-emerald-400">✓</span> Configure CORS for your domains only
-          </li>
-          <li className="flex items-center gap-2">
-            <span className="text-emerald-400">✓</span> Set DEBUG=false in production
-          </li>
-          <li className="flex items-center gap-2">
-            <span className="text-emerald-400">✓</span> Use environment variables for secrets
-          </li>
-          <li className="flex items-center gap-2">
-            <span className="text-emerald-400">✓</span> Enable rate limiting
-          </li>
-          <li className="flex items-center gap-2">
-            <span className="text-emerald-400">✓</span> Setup database backups
-          </li>
-          <li className="flex items-center gap-2">
-            <span className="text-emerald-400">✓</span> Configure firewall rules
-          </li>
+          <SecurityItem>Change all default passwords</SecurityItem>
+          <SecurityItem>Use HTTPS with valid SSL certificates</SecurityItem>
+          <SecurityItem>Configure CORS for your domains only</SecurityItem>
+          <SecurityItem>Set DEBUG=false in production</SecurityItem>
+          <SecurityItem>Use environment variables for secrets</SecurityItem>
+          <SecurityItem>Enable rate limiting</SecurityItem>
+          <SecurityItem>Setup database backups</SecurityItem>
+          <SecurityItem>Configure firewall rules</SecurityItem>
         </ul>
       </div>
 
@@ -162,5 +166,12 @@ curl http://localhost:5001/health
     </div>
   );
 };
+
+const SecurityItem: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <li className="flex items-center gap-2">
+    <CheckCircleIcon size={16} className="text-emerald-400 flex-shrink-0" />
+    <span>{children}</span>
+  </li>
+);
 
 export default DeploymentPage;

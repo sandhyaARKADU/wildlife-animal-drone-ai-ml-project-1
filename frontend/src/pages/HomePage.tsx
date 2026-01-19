@@ -9,7 +9,6 @@ import {
   CompareIcon,
   ChartIcon,
   BrainIcon,
-  TreeIcon,
   CloudIcon,
   BookIcon,
   MoreHorizontalIcon,
@@ -30,10 +29,8 @@ const HomePage: React.FC = () => {
   ];
 
   const moreLinks = [
-    { path: '/mangrove', label: 'Mangrove Health', icon: <TreeIcon size={20} />, description: 'Forest health analysis' },
-    { path: '/mangrove/compare', label: 'Mangrove Compare', icon: <ChartIcon size={20} />, description: 'Historical comparison' },
-    { path: '/storage', label: 'Cloud Storage', icon: <CloudIcon size={20} />, description: 'Manage storage sources' },
-    { path: '/docs', label: 'Documentation', icon: <BookIcon size={20} />, description: 'API & guides' },
+    { path: '/storage', label: 'Cloud Storage', icon: <CloudIcon size={20} />, description: 'Manage cloud storage sources' },
+    { path: '/docs', label: 'Documentation', icon: <BookIcon size={20} />, description: 'API reference & guides' },
   ];
 
   return (

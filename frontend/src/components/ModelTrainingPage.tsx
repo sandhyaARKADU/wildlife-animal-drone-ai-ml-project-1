@@ -14,7 +14,7 @@ import {
   CpuIcon,
 } from './icons/Icons';
 
-type ModelType = 'object_detector' | 'mangrove_health' | 'custom';
+type ModelType = 'object_detector' | 'custom';
 type TrainingStatus = 'idle' | 'loading' | 'training' | 'completed' | 'error';
 
 interface ModelInfo {
@@ -22,10 +22,11 @@ interface ModelInfo {
   name: string;
   type: ModelType;
   version: string;
-  status: 'loaded' | 'unloaded' | 'training';
+  status: 'loaded' | 'unloaded' | 'available' | 'training';
   accuracy?: number;
   lastTrained?: string;
   size?: string;
+  speed?: string;
 }
 
 interface TrainingConfig {
@@ -78,31 +79,36 @@ const ModelTrainingPage: React.FC = () => {
         setModels([
           {
             id: 'yolo11n',
-            name: 'YOLO11 Object Detector',
+            name: 'YOLO11 Nano',
+            type: 'object_detector',
+            version: 'v1.0',
+            status: 'available',
+            accuracy: 0.82,
+            lastTrained: '2024-12-15',
+            size: '6.2 MB',
+            speed: 'fast',
+          },
+          {
+            id: 'yolo11m',
+            name: 'YOLO11 Medium (Default)',
             type: 'object_detector',
             version: 'v1.0',
             status: 'loaded',
-            accuracy: 0.85,
+            accuracy: 0.89,
             lastTrained: '2024-12-15',
-            size: '6.2 MB',
+            size: '38 MB',
+            speed: 'balanced',
           },
           {
-            id: 'mangrove_health',
-            name: 'Mangrove Health Classifier',
-            type: 'mangrove_health',
+            id: 'yolo11l',
+            name: 'YOLO11 Large',
+            type: 'object_detector',
             version: 'v1.0',
-            status: 'loaded',
-            accuracy: 0.78,
-            lastTrained: '2024-12-10',
-            size: '94 MB',
-          },
-          {
-            id: 'custom_wildlife',
-            name: 'Custom Wildlife Detector',
-            type: 'custom',
-            version: 'v0.1',
-            status: 'unloaded',
-            size: '25 MB',
+            status: 'available',
+            accuracy: 0.92,
+            lastTrained: '2024-12-15',
+            size: '86 MB',
+            speed: 'accurate',
           },
         ]);
       }
@@ -112,23 +118,36 @@ const ModelTrainingPage: React.FC = () => {
       setModels([
         {
           id: 'yolo11n',
-          name: 'YOLO11 Object Detector',
+          name: 'YOLO11 Nano',
+          type: 'object_detector',
+          version: 'v1.0',
+          status: 'available',
+          accuracy: 0.82,
+          lastTrained: '2024-12-15',
+          size: '6.2 MB',
+          speed: 'fast',
+        },
+        {
+          id: 'yolo11m',
+          name: 'YOLO11 Medium (Default)',
           type: 'object_detector',
           version: 'v1.0',
           status: 'loaded',
-          accuracy: 0.85,
+          accuracy: 0.89,
           lastTrained: '2024-12-15',
-          size: '6.2 MB',
+          size: '38 MB',
+          speed: 'balanced',
         },
         {
-          id: 'mangrove_health',
-          name: 'Mangrove Health Classifier',
-          type: 'mangrove_health',
+          id: 'yolo11l',
+          name: 'YOLO11 Large',
+          type: 'object_detector',
           version: 'v1.0',
-          status: 'loaded',
-          accuracy: 0.78,
-          lastTrained: '2024-12-10',
-          size: '94 MB',
+          status: 'available',
+          accuracy: 0.92,
+          lastTrained: '2024-12-15',
+          size: '86 MB',
+          speed: 'accurate',
         },
       ]);
     } finally {
@@ -357,13 +376,25 @@ const ModelsTab: React.FC<{
                 <h4 className="font-bold text-white">{model.name}</h4>
                 <p className="text-xs text-gray-400">{model.version}</p>
               </div>
-              <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                model.status === 'loaded' ? 'bg-emerald-600 text-white' :
-                model.status === 'training' ? 'bg-purple-600 text-white' :
-                'bg-gray-600 text-gray-300'
-              }`}>
-                {model.status.toUpperCase()}
-              </span>
+              <div className="flex flex-col items-end gap-1">
+                <span className={`px-2 py-0.5 rounded text-xs font-bold ${
+                  model.status === 'loaded' ? 'bg-emerald-600 text-white' :
+                  model.status === 'training' ? 'bg-purple-600 text-white' :
+                  model.status === 'available' ? 'bg-blue-600 text-white' :
+                  'bg-gray-600 text-gray-300'
+                }`}>
+                  {model.status.toUpperCase()}
+                </span>
+                {model.speed && (
+                  <span className={`px-2 py-0.5 rounded text-xs ${
+                    model.speed === 'fast' ? 'bg-yellow-600/20 text-yellow-400' :
+                    model.speed === 'balanced' ? 'bg-emerald-600/20 text-emerald-400' :
+                    'bg-purple-600/20 text-purple-400'
+                  }`}>
+                    {model.speed}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="space-y-2 mb-4">
@@ -412,7 +443,7 @@ const ModelsTab: React.FC<{
                   onClick={() => onLoadModel(model)}
                   className="w-full px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition-all"
                 >
-                  Load Model
+                  {model.status === 'available' ? 'Load Model' : 'Load Model'}
                 </button>
               )}
             </div>

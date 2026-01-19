@@ -1,6 +1,6 @@
 /**
  * Object Detector Component - Enhanced Universal Detection
- * Detect ANY object in images/videos with ML, LLM, or Hybrid modes
+ * Detect ANY object in images/videos with automatic analysis method selection
  */
 import React, { useRef, useState } from 'react';
 import {
@@ -57,18 +57,32 @@ interface Detection {
   bounding_boxes?: any[];
   detected_categories?: string[];
   objects_count?: number;
+  analysis_method?: string;
+  decision_method?: string;
+  image_complexity?: number;
 }
 
-type AnalysisMode = 'llm' | 'ml' | 'hybrid';
+interface AnalysisResponse {
+  success: boolean;
+  detection?: any;
+  detections?: any[];
+  analysis_method?: string;
+  decision_factors?: {
+    image_size?: number;
+    complexity?: number;
+    scene_type?: string;
+    estimated_objects?: number;
+  };
+  message?: string;
+}
 
 const ObjectDetector: React.FC = () => {
   const [mode, setMode] = useState<'IMAGE' | 'VIDEO'>('IMAGE');
-  const [analysisMode, setAnalysisMode] = useState<AnalysisMode>('llm');
-  const [sensitivity, setSensitivity] = useState<'low' | 'medium' | 'high'>('medium');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [detection, setDetection] = useState<Detection | null>(null);
+  const [analysisInfo, setAnalysisInfo] = useState<{ method?: string; factors?: any } | null>(null);
   const [error, setError] = useState<string | null>(null);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -81,6 +95,7 @@ const ObjectDetector: React.FC = () => {
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
     setDetection(null);
+    setAnalysisInfo(null);
     setError(null);
   };
 
@@ -97,17 +112,8 @@ const ObjectDetector: React.FC = () => {
       const formData = new FormData();
       formData.append('file', selectedFile);
       formData.append('mission_id', 'mission-' + Date.now());
-      // For ML mode, use lower confidence thresholds for better detection
-      // High sensitivity = detect more (lower threshold), Low = detect fewer (higher threshold)
-      let minConfidence: string;
-      if (analysisMode === 'ml' || analysisMode === 'hybrid') {
-        minConfidence = sensitivity === 'low' ? '0.4' : sensitivity === 'medium' ? '0.2' : '0.1';
-      } else {
-        minConfidence = sensitivity === 'low' ? '0.6' : sensitivity === 'medium' ? '0.4' : '0.2';
-      }
-      formData.append('min_confidence', minConfidence);
-      formData.append('sensitivity', sensitivity);
-      formData.append('analysis_mode', analysisMode);
+      formData.append('sensitivity', 'medium');
+      // No analysis_mode - backend auto-selects the best method
 
       const endpoint = mode === 'IMAGE' 
         ? 'http://localhost:5001/api/v1/analyze/image'
@@ -123,17 +129,23 @@ const ObjectDetector: React.FC = () => {
         throw new Error(errorData.detail || 'Analysis failed');
       }
 
-      const result = await response.json();
+      const result: AnalysisResponse = await response.json();
       
       console.log('API Response:', result);
+      
+      // Store analysis method info
+      setAnalysisInfo({
+        method: result.analysis_method,
+        factors: result.decision_factors
+      });
       
       if (mode === 'VIDEO' && result.detections) {
         const firstDetection = result.detections[0];
         if (firstDetection) {
-          setDetection(parseDetection(firstDetection));
+          setDetection(parseDetection(firstDetection, result.analysis_method));
         }
       } else if (result.detection) {
-        setDetection(parseDetection(result.detection));
+        setDetection(parseDetection(result.detection, result.analysis_method));
       }
 
     } catch (err: any) {
@@ -144,7 +156,7 @@ const ObjectDetector: React.FC = () => {
     }
   };
 
-  const parseDetection = (det: any): Detection => ({
+  const parseDetection = (det: any, method?: string): Detection => ({
     id: det.id || Date.now().toString(),
     scene_summary: det.description || det.scene_summary || 'No summary available',
     primary_objects: det.primary_objects || {
@@ -165,27 +177,59 @@ const ObjectDetector: React.FC = () => {
     timestamp: det.timestamp || new Date().toISOString(),
     bounding_boxes: det.bounding_boxes || [],
     detected_categories: det.detected_categories || [],
-    objects_count: det.objects_count || 0
+    objects_count: det.objects_count || 0,
+    analysis_method: det.analysis_mode || det.decision_method || method,
+    decision_method: det.decision_method,
+    image_complexity: det.image_complexity
   });
 
   const clearSelection = () => {
     setSelectedFile(null);
     setPreviewUrl(null);
     setDetection(null);
+    setAnalysisInfo(null);
     setError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
   };
 
-  const getModeDescription = () => {
-    switch (analysisMode) {
+  const getMethodIcon = (method?: string) => {
+    switch (method) {
       case 'llm':
-        return 'Google Gemini AI: Comprehensive scene understanding with detailed descriptions';
+        return <BotIcon size={14} />;
       case 'ml':
-        return 'YOLO11 ML: Fast real-time object detection with accurate bounding boxes';
+        return <CpuIcon size={14} />;
       case 'hybrid':
-        return 'Hybrid: ML speed + LLM intelligence for best results';
+        return <ZapIcon size={14} />;
+      default:
+        return <ZapIcon size={14} />;
+    }
+  };
+
+  const getMethodLabel = (method?: string) => {
+    switch (method) {
+      case 'llm':
+        return 'Vision AI';
+      case 'ml':
+        return 'ML Detection';
+      case 'hybrid':
+        return 'Hybrid (ML+AI)';
+      default:
+        return 'Auto';
+    }
+  };
+
+  const getMethodColor = (method?: string) => {
+    switch (method) {
+      case 'llm':
+        return 'bg-blue-600';
+      case 'ml':
+        return 'bg-purple-600';
+      case 'hybrid':
+        return 'bg-gradient-to-r from-blue-600 to-purple-600';
+      default:
+        return 'bg-emerald-600';
     }
   };
 
@@ -193,13 +237,21 @@ const ObjectDetector: React.FC = () => {
     <div className="max-w-7xl mx-auto">
       {/* Header */}
       <div className="glass-panel rounded-xl p-6 mb-6">
-        <h2 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center text-white shadow-lg">
-            <ScanIcon size={26} />
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center text-white shadow-lg">
+                <ScanIcon size={26} />
+              </div>
+              Universal Object Detection
+            </h2>
+            <p className="text-gray-400">Detect ANY object - animals, vehicles, people, buildings, text, and more</p>
           </div>
-          Universal Object Detection
-        </h2>
-        <p className="text-gray-400">Detect ANY object - animals, vehicles, people, buildings, text, and more</p>
+          <div className="hidden md:flex items-center gap-2 bg-gray-800/50 rounded-lg px-4 py-2">
+            <ZapIcon size={16} className="text-emerald-400" />
+            <span className="text-sm text-gray-300">Smart Analysis: Method auto-selected based on image</span>
+          </div>
+        </div>
       </div>
 
       {/* Main Content - Fixed Grid Layout */}
@@ -231,68 +283,30 @@ const ObjectDetector: React.FC = () => {
               </div>
             </div>
 
-            {/* Analysis Mode Toggle */}
-            <div className="mb-4">
-              <label className="block text-sm font-semibold text-gray-300 mb-2">
-                Analysis Engine
-              </label>
-              <div className="grid grid-cols-3 bg-gray-800 rounded-lg p-1 gap-1">
-                <button
-                  onClick={() => setAnalysisMode('llm')}
-                  className={`px-3 py-2 rounded-md text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
-                    analysisMode === 'llm' 
-                      ? 'bg-blue-600 text-white' 
-                      : 'text-gray-400 hover:text-white'
-                  }`}
-                  title="Uses Google Gemini LLM for detailed scene analysis"
-                >
-                  <BotIcon size={16} /> LLM
-                </button>
-                <button
-                  onClick={() => setAnalysisMode('ml')}
-                  className={`px-3 py-2 rounded-md text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
-                    analysisMode === 'ml' 
-                      ? 'bg-purple-600 text-white' 
-                      : 'text-gray-400 hover:text-white'
-                  }`}
-                  title="Uses YOLO11 ML models for fast object detection"
-                >
-                  <CpuIcon size={16} /> ML
-                </button>
-                <button
-                  onClick={() => setAnalysisMode('hybrid')}
-                  className={`px-3 py-2 rounded-md text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
-                    analysisMode === 'hybrid' 
-                      ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white' 
-                      : 'text-gray-400 hover:text-white'
-                  }`}
-                  title="Combines ML detection with LLM descriptions"
-                >
-                  <ZapIcon size={16} /> Hybrid
-                </button>
+            {/* Smart Analysis Info Box */}
+            <div className="mb-4 bg-gradient-to-r from-emerald-900/30 to-cyan-900/30 border border-emerald-500/30 rounded-lg p-4">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="w-8 h-8 rounded-lg bg-emerald-600/30 flex items-center justify-center">
+                  <ZapIcon size={16} className="text-emerald-400" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-emerald-400">Smart Analysis Engine</h4>
+                  <p className="text-xs text-gray-400">Automatically selects the best analysis method</p>
+                </div>
               </div>
-              <p className="text-xs text-gray-500 mt-2">{getModeDescription()}</p>
-            </div>
-
-            {/* Sensitivity Selector */}
-            <div className="mb-4">
-              <label className="block text-sm font-semibold text-gray-300 mb-2">
-                Detection Sensitivity
-              </label>
-              <div className="flex bg-gray-800 rounded-lg p-1 gap-1">
-                {(['low', 'medium', 'high'] as const).map((level) => (
-                  <button
-                    key={level}
-                    onClick={() => setSensitivity(level)}
-                    className={`flex-1 px-3 py-2 rounded-md text-sm font-medium transition-all cursor-pointer capitalize ${
-                      sensitivity === level 
-                        ? 'bg-emerald-600 text-white' 
-                        : 'text-gray-400 hover:text-white'
-                    }`}
-                  >
-                    {level}
-                  </button>
-                ))}
+              <div className="grid grid-cols-3 gap-2 mt-3">
+                <div className="text-center p-2 bg-gray-800/50 rounded-lg">
+                  <CpuIcon size={14} className="mx-auto mb-1 text-purple-400" />
+                  <span className="text-xs text-gray-400">ML</span>
+                </div>
+                <div className="text-center p-2 bg-gray-800/50 rounded-lg">
+                  <BotIcon size={14} className="mx-auto mb-1 text-blue-400" />
+                  <span className="text-xs text-gray-400">Vision AI</span>
+                </div>
+                <div className="text-center p-2 bg-gray-800/50 rounded-lg">
+                  <ZapIcon size={14} className="mx-auto mb-1 text-emerald-400" />
+                  <span className="text-xs text-gray-400">Hybrid</span>
+                </div>
               </div>
             </div>
 
@@ -383,7 +397,7 @@ const ObjectDetector: React.FC = () => {
               ) : (
                 <>
                   <SearchIcon size={20} />
-                  Detect Objects
+                  Analyze
                 </>
               )}
             </button>
@@ -402,13 +416,48 @@ const ObjectDetector: React.FC = () => {
         <div className="space-y-4">
           {/* Results Header */}
           <div className="glass-panel rounded-xl p-5">
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <ChartIcon size={24} className="text-emerald-400" />
-              Detection Results
-            </h3>
-            <p className="text-sm text-gray-400 mt-1">
-              {detection ? `Analysis complete - ${detection.objects_count || 0} objects detected` : 'Upload and analyze media to see results'}
-            </p>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  <ChartIcon size={24} className="text-emerald-400" />
+                  Detection Results
+                </h3>
+                <p className="text-sm text-gray-400 mt-1">
+                  {detection ? `Analysis complete - ${detection.objects_count || 0} objects detected` : 'Upload and analyze media to see results'}
+                </p>
+              </div>
+              {/* Analysis Method Badge */}
+              {detection?.analysis_method && (
+                <div className={`${getMethodColor(detection.analysis_method)} px-3 py-1.5 rounded-full flex items-center gap-2`}>
+                  {getMethodIcon(detection.analysis_method)}
+                  <span className="text-xs font-bold text-white">{getMethodLabel(detection.analysis_method)}</span>
+                </div>
+              )}
+            </div>
+            
+            {/* Decision Factors */}
+            {analysisInfo?.factors && (
+              <div className="mt-3 pt-3 border-t border-gray-700/50 grid grid-cols-3 gap-2 text-xs">
+                {analysisInfo.factors.complexity !== undefined && (
+                  <div className="text-center">
+                    <span className="text-gray-500">Complexity</span>
+                    <div className="text-white font-medium">{(analysisInfo.factors.complexity * 100).toFixed(0)}%</div>
+                  </div>
+                )}
+                {analysisInfo.factors.scene_type && (
+                  <div className="text-center">
+                    <span className="text-gray-500">Scene</span>
+                    <div className="text-white font-medium capitalize">{analysisInfo.factors.scene_type}</div>
+                  </div>
+                )}
+                {analysisInfo.factors.estimated_objects !== undefined && (
+                  <div className="text-center">
+                    <span className="text-gray-500">Est. Objects</span>
+                    <div className="text-white font-medium">{analysisInfo.factors.estimated_objects}</div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Results Content - Scrollable */}
@@ -442,6 +491,9 @@ const ObjectDetector: React.FC = () => {
                   <div className="mt-3 flex items-center gap-4 text-xs text-gray-400">
                     <span>Confidence: <span className="text-white font-bold">{(detection.confidence * 100).toFixed(0)}%</span></span>
                     <span>Objects: <span className="text-white font-bold">{detection.objects_count || 0}</span></span>
+                    {detection.image_complexity !== undefined && (
+                      <span>Complexity: <span className="text-white font-bold">{(detection.image_complexity * 100).toFixed(0)}%</span></span>
+                    )}
                   </div>
                 </div>
 
@@ -460,7 +512,7 @@ const ObjectDetector: React.FC = () => {
                           <div key={idx} className="mb-2 last:mb-0 pl-4 border-l-2 border-emerald-500/30">
                             <div className="text-white font-medium text-sm">{animal.species}</div>
                             <div className="text-xs text-gray-400">
-                              Count: {animal.count} {animal.behavior && `• ${animal.behavior}`}
+                              Count: {animal.count} {animal.behavior && `| ${animal.behavior}`}
                             </div>
                           </div>
                         ))}
@@ -495,7 +547,7 @@ const ObjectDetector: React.FC = () => {
                         </div>
                         {detection.primary_objects.trees.types?.map((tree, idx) => (
                           <div key={idx} className="text-xs text-gray-300 pl-2">
-                            • {tree.tree_type}: {tree.count}
+                            - {tree.tree_type}: {tree.count}
                           </div>
                         ))}
                       </div>
@@ -585,7 +637,7 @@ const ObjectDetector: React.FC = () => {
                         </div>
                         {detection.environment.water_bodies.map((water, idx) => (
                           <div key={idx} className="text-xs text-gray-300 mb-1">
-                            • {water.type} ({water.size})
+                            - {water.type} ({water.size})
                             {water.condition && ` - ${water.condition}`}
                           </div>
                         ))}

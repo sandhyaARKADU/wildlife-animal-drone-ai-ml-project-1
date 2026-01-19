@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI):
     FastAPI lifespan context manager for startup and shutdown events
     """
     # Startup
-    print("🚀 Starting EcoScan Drone AI Backend...")
+    print("Starting EcoScan Drone AI Backend...")
     
     # Ensure upload directories exist
     os.makedirs(settings.UPLOAD_FOLDER, exist_ok=True)
@@ -54,16 +54,37 @@ async def lifespan(app: FastAPI):
     except:
         db_info = 'configured'
     
-    print(f"✅ Database connected: {db_info}")
-    print(f"✅ Upload folders created: {settings.UPLOAD_FOLDER}, {settings.THUMBNAIL_FOLDER}")
-    print(f"✅ Environment: {settings.ENVIRONMENT}")
-    print(f"✅ Debug mode: {settings.DEBUG}")
-    print(f"✅ Security middleware: Enabled")
+    print(f"[OK] Database connected: {db_info}")
+    print(f"[OK] Upload folders created: {settings.UPLOAD_FOLDER}, {settings.THUMBNAIL_FOLDER}")
+    print(f"[OK] Environment: {settings.ENVIRONMENT}")
+    print(f"[OK] Debug mode: {settings.DEBUG}")
+    print(f"[OK] Security middleware: Enabled")
+    print(f"[OK] Analysis Engine: Decision Engine + ML/LLM Orchestrator")
+    print(f"[OK] Batch Processing: Available at /api/v1/batch")
+    
+    # Initialize batch scheduler (optional - can be started manually)
+    # Uncomment the following to enable automatic storage polling:
+    # from app.services.batch.scheduler import get_batch_scheduler
+    # from app.database import SessionLocal
+    # scheduler = get_batch_scheduler()
+    # scheduler.add_polling_task("default-poll", "Default Storage Poll", interval_seconds=300)
+    # scheduler.start(SessionLocal)
+    # print("[OK] Batch Scheduler: Started")
     
     yield
     
     # Shutdown
-    print("👋 Shutting down EcoScan Drone AI Backend...")
+    print("Shutting down EcoScan Drone AI Backend...")
+    
+    # Stop batch scheduler if running
+    try:
+        from app.services.batch.scheduler import get_batch_scheduler
+        scheduler = get_batch_scheduler()
+        if scheduler.is_running():
+            scheduler.stop()
+            print("[OK] Batch Scheduler: Stopped")
+    except Exception:
+        pass
 
 
 # Create FastAPI application
@@ -90,19 +111,18 @@ app.add_middleware(
 )
 
 # Register routers
-from app.api import auth, missions, detections, storage, locations, analysis, mangrove, plantation, ml, environment, reports
+from app.api import auth, missions, detections, storage, locations, analysis, ml, environment, reports, batch
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(missions.router, prefix="/api/v1/missions", tags=["Missions"])
 app.include_router(detections.router, prefix="/api/v1/detections", tags=["Detections"])
 app.include_router(storage.router, prefix="/api/v1/storage", tags=["Storage"])
 app.include_router(locations.router, prefix="/api/v1/locations", tags=["Locations"])
-app.include_router(analysis.router)  # No prefix - routes define their own
-app.include_router(mangrove.router)  # No prefix - routes define their own
-app.include_router(plantation.router)  # No prefix - routes define their own
+app.include_router(analysis.router)  # Unified analysis API - /api/v1/analyze/*
 app.include_router(ml.router)  # ML models API - /api/v1/ml/*
 app.include_router(environment.router)  # Environment analysis & comparison - /api/v1/environment/*
 app.include_router(reports.router)  # Reports API - /api/v1/reports/*
+app.include_router(batch.router)  # Batch processing API - /api/v1/batch/*
 
 
 # Health check endpoint

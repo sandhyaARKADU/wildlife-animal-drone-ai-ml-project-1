@@ -1,6 +1,6 @@
 # EcoScan Drone AI - Running & Deployment Guide
 
-Instructions for running the application after setup and deploying to AWS.
+Instructions for running the application after setup and deploying to production.
 
 ---
 
@@ -54,7 +54,60 @@ This creates a `dist/` folder with optimized static files.
 
 ---
 
-## Part 3: AWS Deployment
+## Part 3: System Architecture (v3.0)
+
+### New Smart Analysis Architecture
+
+```
+                    ┌─────────────────────────────────────┐
+                    │           Frontend (React)          │
+                    │   - Upload Media                    │
+                    │   - View Results                    │
+                    │   - No Mode Selection (Auto)        │
+                    └────────────────┬────────────────────┘
+                                     │
+                    ┌────────────────▼────────────────────┐
+                    │         API Layer (FastAPI)         │
+                    │   /api/v1/analyze/* (Unified)       │
+                    │   /api/v1/batch/* (Batch Jobs)      │
+                    │   /api/v1/reports/* (Analytics)     │
+                    └────────────────┬────────────────────┘
+                                     │
+              ┌──────────────────────┴──────────────────────┐
+              │                                             │
+    ┌─────────▼─────────┐                    ┌─────────────▼─────────────┐
+    │  Decision Engine  │                    │     Batch Processor       │
+    │                   │                    │                           │
+    │  - Analyze Image  │                    │  - Storage Polling        │
+    │  - Select Method  │                    │  - Job Queue              │
+    │  - ML/LLM/Hybrid  │                    │  - Scheduled Tasks        │
+    └─────────┬─────────┘                    └───────────────────────────┘
+              │
+    ┌─────────▼─────────┐
+    │  Analysis         │
+    │  Orchestrator     │
+    │                   │
+    │  Coordinates:     │
+    └────┬────────┬─────┘
+         │        │
+   ┌─────▼──┐  ┌──▼─────┐
+   │  ML    │  │  LLM   │
+   │Service │  │Service │
+   │(YOLO11)│  │(Gemini)│
+   └────────┘  └────────┘
+         │        │
+    ┌────▼────────▼─────┐
+    │   MySQL Database  │
+    │                   │
+    │  - Detections     │
+    │  - Batch Jobs     │
+    │  - Missions       │
+    └───────────────────┘
+```
+
+---
+
+## Part 4: AWS Deployment
 
 ### Architecture Overview
 
@@ -160,7 +213,7 @@ sudo apt install -y python3.11 python3.11-venv python3-pip mysql-client nginx
 
 # Clone repository
 git clone <repository-url>
-cd wildlife-animal-drone-ai-ml-project/oyp/backend
+cd wildlife-animal-drone-ai-ml-project/backend
 
 # Setup Python environment
 python3.11 -m venv venv
@@ -171,7 +224,7 @@ pip install gunicorn
 # Create .env file
 cat > .env << EOF
 APP_NAME=EcoScan Drone AI
-VERSION=2.0.0
+VERSION=3.0.0
 DEBUG=false
 ENVIRONMENT=production
 
@@ -192,6 +245,7 @@ EOF
 # Run database migrations
 mysql -h your-rds-endpoint -u admin -p ecoscan_db < database/init.sql
 mysql -h your-rds-endpoint -u admin -p ecoscan_db < database/migrations/004_complete_schema.sql
+mysql -h your-rds-endpoint -u admin -p ecoscan_db < database/migrations/007_add_batch_jobs.sql
 ```
 
 #### Create Systemd Service
@@ -205,9 +259,9 @@ After=network.target
 [Service]
 User=ubuntu
 Group=ubuntu
-WorkingDirectory=/home/ubuntu/wildlife-animal-drone-ai-ml-project/oyp/backend
-Environment="PATH=/home/ubuntu/wildlife-animal-drone-ai-ml-project/oyp/backend/venv/bin"
-ExecStart=/home/ubuntu/wildlife-animal-drone-ai-ml-project/oyp/backend/venv/bin/gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:5001
+WorkingDirectory=/home/ubuntu/wildlife-animal-drone-ai-ml-project/backend
+Environment="PATH=/home/ubuntu/wildlife-animal-drone-ai-ml-project/backend/venv/bin"
+ExecStart=/home/ubuntu/wildlife-animal-drone-ai-ml-project/backend/venv/bin/gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:5001
 Restart=always
 
 [Install]
@@ -335,7 +389,9 @@ Add DNS records in your domain registrar:
 - [ ] Set up database backups
 - [ ] Configured CloudWatch logging
 - [ ] Set up monitoring alerts
+- [ ] Run all database migrations (including 007_add_batch_jobs.sql)
 - [ ] Tested all endpoints
+- [ ] Verified Decision Engine is working
 
 ---
 
@@ -345,6 +401,12 @@ Add DNS records in your domain registrar:
 
 ```bash
 curl https://api.yourdomain.com/health
+```
+
+### Verify Smart Analysis
+
+```bash
+curl https://api.yourdomain.com/api/v1/analyze/methods
 ```
 
 ### View Logs
@@ -377,7 +439,8 @@ mysqldump -h your-rds-endpoint -u admin -p ecoscan_db > backup_$(date +%Y%m%d).s
 | RDS db.t3.small | 2 vCPU, 2GB RAM | ~$25 |
 | S3 + CloudFront | 100GB storage + CDN | ~$10 |
 | Data Transfer | 100GB/month | ~$9 |
-| **Total** | | **~$74/month** |
+| Gemini API | 10K images/month | ~$20-50 |
+| **Total** | | **~$94-124/month** |
 
 ---
 
@@ -391,6 +454,13 @@ sudo systemctl status ecoscan
 
 # View logs
 sudo journalctl -u ecoscan -n 50
+```
+
+### Decision Engine Issues
+
+```bash
+# Check if ML models are loading
+curl http://localhost:5001/api/v1/ml/models
 ```
 
 ### Database Connection Issues

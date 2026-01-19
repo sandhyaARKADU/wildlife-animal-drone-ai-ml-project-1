@@ -1,6 +1,6 @@
 """
 AI Analysis API Routes - FastAPI
-Enhanced universal object detection with LLM, ML, and Hybrid modes
+Unified analysis endpoint with automatic method selection via Decision Engine
 """
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Form
 from sqlalchemy.orm import Session
@@ -15,18 +15,22 @@ from app.models.detection import Detection, BoundingBox
 from app.models.mission import Mission
 from app.models.location import Location
 from app.models.environment_analysis import EnvironmentAnalysis
-from app.services.ai_service import AIService, AnalysisOptions
-from app.services.ml_service import MLService
+from app.core.analysis_orchestrator import (
+    AnalysisOrchestrator, 
+    AnalysisOptions, 
+    AnalysisResult,
+    get_orchestrator
+)
+from app.core.decision_engine import AnalysisMethod
 
 router = APIRouter(prefix="/api/v1/analyze", tags=["analysis"])
 
 
 def save_detection_result(
     db: Session,
-    result,
+    result: AnalysisResult,
     mission_id: str,
     filename: str,
-    analysis_mode: str,
     frame_number: Optional[int] = None
 ) -> Detection:
     """
@@ -34,10 +38,9 @@ def save_detection_result(
     
     Args:
         db: Database session
-        result: DetectionResult from AI/ML service
+        result: AnalysisResult from orchestrator
         mission_id: Mission ID
         filename: Source filename
-        analysis_mode: Analysis mode used
         frame_number: Frame number for video
     
     Returns:
@@ -57,7 +60,9 @@ def save_detection_result(
         primary_objects=result.primary_objects,
         environment=result.environment,
         notable_features=result.notable_features,
-        analysis_mode=analysis_mode,
+        analysis_mode=result.analysis_method.value,
+        decision_method=result.analysis_method.value,
+        image_complexity=result.image_info.complexity if result.image_info else None,
         source_file=filename,
         frame_number=frame_number,
         timestamp=datetime.utcnow()
@@ -86,27 +91,14 @@ def save_detection_result(
 
 def save_environment_analysis(
     db: Session,
-    result,
+    result: AnalysisResult,
     mission_id: str,
     detection_id: str,
     filename: str,
-    analysis_mode: str,
     sensitivity: str
 ) -> EnvironmentAnalysis:
     """
     Save environment analysis to database.
-    
-    Args:
-        db: Database session
-        result: DetectionResult from AI/ML service
-        mission_id: Mission ID
-        detection_id: Linked detection ID
-        filename: Source filename
-        analysis_mode: Analysis mode used
-        sensitivity: Sensitivity level
-    
-    Returns:
-        Saved EnvironmentAnalysis object
     """
     # Extract ecosystem health from environment
     environment = result.environment or {}
@@ -130,7 +122,7 @@ def save_environment_analysis(
         human_impact_types=human_impact.get('types', []),
         human_impact_severity=human_impact.get('severity'),
         source_file=filename,
-        analysis_mode=analysis_mode,
+        analysis_mode=result.analysis_method.value,
         sensitivity=sensitivity,
         timestamp=datetime.utcnow()
     )
@@ -143,26 +135,24 @@ def save_environment_analysis(
 async def analyze_image(
     file: UploadFile = File(...),
     mission_id: str = Form(...),
-    min_confidence: float = Form(0.15),  # Lower default for better ML detection
     sensitivity: str = Form('medium'),
-    analysis_mode: str = Form('llm'),  # 'llm', 'ml', or 'hybrid'
+    prefer_speed: bool = Form(False),
+    prefer_detail: bool = Form(False),
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
     """
     Analyze an image for universal object detection.
     
-    Supports three modes:
-    - llm: Google Gemini for detailed scene understanding
-    - ml: YOLO11 for fast object detection
-    - hybrid: Combines ML detection with LLM descriptions
+    The analysis method (ML, LLM, or Hybrid) is automatically selected
+    by the Decision Engine based on image characteristics.
     
     Args:
         file: Image file (JPEG/PNG)
         mission_id: Mission ID to associate with
-        min_confidence: Minimum confidence threshold (0-1)
         sensitivity: Detection sensitivity (low, medium, high)
-        analysis_mode: Analysis mode (llm, ml, hybrid)
+        prefer_speed: If True, prioritize faster ML analysis
+        prefer_detail: If True, prioritize detailed LLM analysis
     
     Returns:
         Detection results with comprehensive object detection
@@ -190,38 +180,30 @@ async def analyze_image(
         
         # Create analysis options
         options = AnalysisOptions(
-            min_confidence=min_confidence,
             sensitivity=sensitivity,
+            prefer_speed=prefer_speed,
+            prefer_detail=prefer_detail,
             extract_gps=True,
             detect_all_objects=True
         )
         
-        # Choose service based on analysis_mode
-        if analysis_mode.lower() == 'ml':
-            # Use ML models only - use larger model for better accuracy
-            ml_service = MLService(model_name='yolo11m')  # Medium model for better detection
-            result = ml_service.analyze_image(image_data, options)
-        elif analysis_mode.lower() == 'hybrid':
-            # Use hybrid ML + LLM
-            ml_service = MLService(model_name='yolo11m')
-            result = ml_service.analyze_hybrid(image_data, options)
-        else:
-            # Use LLM (default)
-            ai_service = AIService()
-            result = ai_service.analyze_image(image_data, options)
+        # Use orchestrator - it will automatically decide the best method
+        orchestrator = get_orchestrator()
+        result = orchestrator.analyze(image_data, options)
         
         # Save detection to database
         detection = save_detection_result(
-            db, result, mission_id, file.filename, analysis_mode
+            db, result, mission_id, file.filename
         )
         
         # Save environment analysis
         env_analysis = save_environment_analysis(
-            db, result, mission_id, detection.id, file.filename, analysis_mode, sensitivity
+            db, result, mission_id, detection.id, file.filename, sensitivity
         )
         
         # Extract GPS if available
         try:
+            from app.services.ai_service import AIService
             ai_service = AIService()
             gps_data = ai_service.extract_gps_from_image(image_data)
             if gps_data:
@@ -248,7 +230,9 @@ async def analyze_image(
             "success": True,
             "detection": detection.to_dict(include_boxes=True, include_location=True),
             "environment_analysis_id": env_analysis.id,
-            "message": f"Image analysis completed using {analysis_mode.upper()} mode"
+            "analysis_method": result.analysis_method.value,
+            "decision_factors": result.analysis_metadata.get('decision_factors', {}),
+            "message": f"Image analysis completed using {result.analysis_method.value.upper()} mode (auto-selected)"
         }
         
     except Exception as e:
@@ -261,22 +245,22 @@ async def analyze_video(
     file: UploadFile = File(...),
     mission_id: str = Form(...),
     frame_interval: float = Form(2.0),
-    min_confidence: float = Form(0.3),
     sensitivity: str = Form('medium'),
-    analysis_mode: str = Form('llm'),  # 'llm', 'ml', or 'hybrid'
+    prefer_speed: bool = Form(False),
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
     """
     Analyze a video for object detection (extracts frames and analyzes each).
     
+    The analysis method is automatically selected for each frame.
+    
     Args:
         file: Video file
         mission_id: Mission ID
         frame_interval: Seconds between frame extractions
-        min_confidence: Minimum confidence threshold
         sensitivity: Detection sensitivity
-        analysis_mode: Analysis mode (llm, ml, hybrid)
+        prefer_speed: If True, prioritize faster analysis
     
     Returns:
         List of detections from analyzed frames
@@ -303,9 +287,8 @@ async def analyze_video(
         
         # Create options
         options = AnalysisOptions(
-            min_confidence=min_confidence,
             sensitivity=sensitivity,
-            frame_interval=frame_interval,
+            prefer_speed=prefer_speed,
             detect_all_objects=True
         )
         
@@ -313,32 +296,21 @@ async def analyze_video(
         from app.services.processing import ProcessingService
         processing_service = ProcessingService()
         
-        # Choose service based on analysis_mode
-        if analysis_mode.lower() == 'ml':
-            ml_service = MLService()
-        elif analysis_mode.lower() == 'hybrid':
-            ml_service = MLService()
-        else:
-            ai_service = AIService()
-        
+        orchestrator = get_orchestrator()
         detections = []
+        
         for frame_info in processing_service.extract_frames_from_video(video_data, frame_interval):
             frame_data = frame_info['frame_data']
             frame_number = frame_info['frame_number']
             
             try:
-                # Analyze frame
-                if analysis_mode.lower() == 'ml':
-                    result = ml_service.analyze_image(frame_data, options)
-                elif analysis_mode.lower() == 'hybrid':
-                    result = ml_service.analyze_hybrid(frame_data, options)
-                else:
-                    result = ai_service.analyze_image(frame_data, options)
+                # Analyze frame - method auto-selected
+                result = orchestrator.analyze(frame_data, options)
                 
                 # Save if detection found
-                if result.count > 0 or (result.objects_count and result.objects_count > 0):
+                if result.count > 0 or result.objects_count > 0:
                     detection = save_detection_result(
-                        db, result, mission_id, file.filename, analysis_mode, frame_number
+                        db, result, mission_id, file.filename, frame_number
                     )
                     detections.append(detection.to_dict(include_boxes=True))
                 
@@ -357,7 +329,7 @@ async def analyze_video(
             "success": True,
             "detections": detections,
             "total_frames_analyzed": len(detections),
-            "message": f"Analyzed {len(detections)} frames with detections using {analysis_mode.upper()} mode"
+            "message": f"Analyzed {len(detections)} frames with detections (analysis method auto-selected per frame)"
         }
         
     except Exception as e:
@@ -369,21 +341,21 @@ async def analyze_video(
 async def batch_analyze(
     files: list[UploadFile] = File(...),
     mission_id: str = Form(...),
-    min_confidence: float = Form(0.3),
     sensitivity: str = Form('medium'),
-    analysis_mode: str = Form('llm'),
+    prefer_speed: bool = Form(False),
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
     """
     Batch analyze multiple images.
     
+    The analysis method is automatically selected for each image.
+    
     Args:
         files: List of image files
         mission_id: Mission ID
-        min_confidence: Minimum confidence threshold
         sensitivity: Detection sensitivity
-        analysis_mode: Analysis mode (llm, ml, hybrid)
+        prefer_speed: If True, prioritize faster analysis
     
     Returns:
         List of all detections
@@ -407,33 +379,27 @@ async def batch_analyze(
         
         # Create options
         options = AnalysisOptions(
-            min_confidence=min_confidence,
             sensitivity=sensitivity,
+            prefer_speed=prefer_speed,
             detect_all_objects=True
         )
         
-        # Choose service
-        if analysis_mode.lower() == 'ml':
-            service = MLService()
-            analyze_func = service.analyze_image
-        elif analysis_mode.lower() == 'hybrid':
-            service = MLService()
-            analyze_func = service.analyze_hybrid
-        else:
-            service = AIService()
-            analyze_func = service.analyze_image
-        
+        orchestrator = get_orchestrator()
         all_detections = []
+        
         for file in files:
             try:
                 image_data = await file.read()
-                result = analyze_func(image_data, options)
+                result = orchestrator.analyze(image_data, options)
                 
-                if result.count > 0 or (result.objects_count and result.objects_count > 0):
+                if result.count > 0 or result.objects_count > 0:
                     detection = save_detection_result(
-                        db, result, mission_id, file.filename, analysis_mode
+                        db, result, mission_id, file.filename
                     )
-                    all_detections.append(detection.to_dict(include_boxes=True))
+                    all_detections.append({
+                        **detection.to_dict(include_boxes=True),
+                        'analysis_method': result.analysis_method.value
+                    })
                     
             except Exception as e:
                 print(f"Error analyzing {file.filename}: {e}")
@@ -451,7 +417,7 @@ async def batch_analyze(
             "detections": all_detections,
             "total_processed": len(files),
             "total_with_detections": len(all_detections),
-            "message": f"Batch analysis complete: {len(all_detections)} detections from {len(files)} images using {analysis_mode.upper()} mode"
+            "message": f"Batch analysis complete: {len(all_detections)} detections from {len(files)} images (analysis method auto-selected)"
         }
         
     except Exception as e:
@@ -498,3 +464,42 @@ async def get_analysis_history(
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/methods")
+async def get_analysis_methods():
+    """
+    Get information about available analysis methods.
+    
+    Returns:
+        List of analysis methods and their characteristics
+    """
+    return {
+        "methods": [
+            {
+                "id": "ml",
+                "name": "Machine Learning",
+                "description": "Fast object detection using YOLO11 model. Best for simple scenes with known object types.",
+                "speed": "fast",
+                "detail_level": "basic",
+                "auto_selected_when": "Simple images, urban scenes, or when speed is preferred"
+            },
+            {
+                "id": "llm",
+                "name": "Vision AI (LLM)",
+                "description": "Detailed analysis using Google Gemini Vision. Best for complex scenes requiring rich descriptions.",
+                "speed": "slower",
+                "detail_level": "comprehensive",
+                "auto_selected_when": "Wildlife/nature scenes, images with text, or when detail is preferred"
+            },
+            {
+                "id": "hybrid",
+                "name": "Hybrid (ML + LLM)",
+                "description": "Combines ML bounding boxes with LLM descriptions. Best balance of accuracy and detail.",
+                "speed": "medium",
+                "detail_level": "high",
+                "auto_selected_when": "Complex scenes with many objects, or unknown scene types"
+            }
+        ],
+        "auto_selection": "The Decision Engine automatically selects the best method based on image characteristics including size, complexity, color distribution, and scene type."
+    }

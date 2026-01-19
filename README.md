@@ -6,7 +6,7 @@
 
 ## Overview
 
-EcoScan Drone AI is a comprehensive platform for analyzing drone footage and images for wildlife detection, environmental assessment, and ecosystem health monitoring. It combines Google Gemini AI with YOLO11 machine learning models to provide accurate, real-time object detection and analysis.
+EcoScan Drone AI is a comprehensive platform for analyzing drone footage and images for wildlife detection, environmental assessment, and ecosystem health monitoring. It features a **Smart Analysis Engine** that automatically selects the best analysis method (ML, LLM, or Hybrid) based on image characteristics.
 
 ---
 
@@ -14,13 +14,48 @@ EcoScan Drone AI is a comprehensive platform for analyzing drone footage and ima
 
 | Feature | Description |
 |---------|-------------|
+| **Smart Analysis Engine** | Decision Engine auto-selects ML, LLM, or Hybrid mode based on image characteristics |
 | **Universal Object Detection** | Detect animals, vehicles, buildings, people, text, and more |
-| **Multiple Analysis Modes** | LLM (Gemini), ML (YOLO11), or Hybrid mode |
 | **Environment Comparison** | Compare two images to detect changes over time |
-| **Mangrove Health Analysis** | Specialized health assessment for mangrove forests |
+| **Batch Processing** | Process multiple images from cloud storage automatically |
 | **Data Persistence** | All analyses automatically saved to database |
-| **Cloud Storage Integration** | AWS S3, Google Drive, Azure Blob support |
+| **Cloud Storage Integration** | AWS S3, Google Drive, Azure Blob, Google Cloud Storage |
 | **REST API** | Complete API for integration with other systems |
+| **Comprehensive Reports** | Dashboard analytics, export to CSV/JSON |
+
+---
+
+## Architecture Highlights
+
+### Smart Analysis Engine
+
+The system automatically decides the best analysis approach:
+
+| Image Type | Auto-Selected Method | Reason |
+|------------|---------------------|--------|
+| Simple urban scenes | **ML** (YOLO11) | Fast, accurate object detection |
+| Wildlife/nature | **LLM** (Gemini) | Detailed species identification |
+| Complex scenes | **Hybrid** | Best of both: ML boxes + LLM descriptions |
+| Low complexity | **ML** | Quick processing |
+| Text-heavy images | **LLM** | OCR capabilities |
+
+### Backend Modules
+
+```
+backend/app/
+├── core/                    # Smart Analysis Engine
+│   ├── decision_engine.py   # Auto-selects analysis method
+│   └── analysis_orchestrator.py
+├── services/
+│   ├── ml/                  # ML Services (YOLO11)
+│   ├── llm/                 # LLM Services (Gemini)
+│   ├── batch/               # Batch Processing
+│   └── assets/              # Asset Management
+└── api/
+    ├── analysis.py          # Unified analysis endpoints
+    ├── batch.py             # Batch processing endpoints
+    └── reports.py           # Analytics & reporting
+```
 
 ---
 
@@ -29,8 +64,8 @@ EcoScan Drone AI is a comprehensive platform for analyzing drone footage and ima
 ### Backend
 - **Framework**: FastAPI (Python 3.10+)
 - **Database**: MySQL 8.0+ with SQLAlchemy ORM
-- **AI**: Google Gemini API
-- **ML**: YOLO11 (Ultralytics)
+- **AI**: Google Gemini API (gemini-2.0-flash-exp)
+- **ML**: YOLO11 Medium (Ultralytics)
 - **Authentication**: JWT tokens
 
 ### Frontend
@@ -41,53 +76,49 @@ EcoScan Drone AI is a comprehensive platform for analyzing drone footage and ima
 
 ---
 
-## Project Structure
-
-```
-oyp/
-├── backend/                 # FastAPI Backend
-│   ├── app/
-│   │   ├── api/            # API route handlers
-│   │   ├── models/         # SQLAlchemy database models
-│   │   ├── services/       # Business logic & AI services
-│   │   └── utils/          # Utilities & security
-│   ├── database/           # SQL migrations
-│   └── requirements.txt
-│
-├── frontend/               # React Frontend
-│   ├── src/
-│   │   ├── components/     # React components
-│   │   ├── pages/          # Page components
-│   │   ├── services/       # API services
-│   │   └── types/          # TypeScript types
-│   └── package.json
-│
-├── README.md               # This file
-├── SETUP.md                # First-time setup guide
-└── DEPLOYMENT.md           # Running & AWS deployment
-```
-
----
-
 ## API Endpoints
+
+### Analysis
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/v1/analyze/image` | POST | Analyze single image |
-| `/api/v1/analyze/video` | POST | Analyze video file |
-| `/api/v1/analyze/batch` | POST | Batch analyze images |
-| `/api/v1/environment/compare/images` | POST | Compare two images |
+| `/api/v1/analyze/image` | POST | Analyze image (auto method selection) |
+| `/api/v1/analyze/video` | POST | Analyze video frames |
+| `/api/v1/analyze/batch` | POST | Batch analyze multiple images |
+| `/api/v1/analyze/methods` | GET | Get available analysis methods |
 | `/api/v1/analyze/history` | GET | Get analysis history |
+
+### Batch Processing
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/v1/batch/analyze` | POST | Batch analyze uploaded files |
+| `/api/v1/batch/storage/{id}` | POST | Process files from cloud storage |
+| `/api/v1/batch/jobs/{id}` | GET | Get batch job status |
+| `/api/v1/batch/poll/{id}` | POST | Poll storage for new files |
+
+### Environment & Reports
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/v1/environment/compare/images` | POST | Compare two images |
+| `/api/v1/reports/dashboard` | GET | Dashboard statistics |
+| `/api/v1/reports/detections` | GET | Detection history |
+| `/api/v1/reports/export` | GET | Export data (CSV/JSON) |
 
 ---
 
-## Analysis Modes
+## Analysis Method Selection
 
-| Mode | Engine | Use Case |
-|------|--------|----------|
-| **LLM** | Google Gemini | Detailed scene understanding with descriptions |
-| **ML** | YOLO11 | Fast real-time detection with bounding boxes |
-| **Hybrid** | Both | ML speed combined with LLM intelligence |
+The Decision Engine analyzes these image characteristics:
+
+| Factor | Impact |
+|--------|--------|
+| **Image Size** | Smaller images → ML for speed |
+| **Complexity** | High edge density → Hybrid |
+| **Scene Type** | Nature/wildlife → LLM |
+| **Color Distribution** | Urban gray → ML |
+| **Estimated Objects** | Many objects → Hybrid |
 
 ---
 
@@ -107,7 +138,7 @@ oyp/
 - JWT authentication
 - Rate limiting
 - Input validation
-- Security headers
+- Security headers (X-Content-Type-Options, X-Frame-Options, CSP)
 - CORS protection
 - Password hashing (bcrypt)
 
@@ -123,8 +154,20 @@ oyp/
 
 ## Version
 
-- **Current**: v2.0.0
+- **Current**: v3.0.0
 - **Last Updated**: January 2026
+
+---
+
+## Changelog (v3.0.0)
+
+- Added Smart Analysis Engine with Decision Engine
+- Unified analysis endpoint (no more manual mode selection)
+- Added batch processing with cloud storage polling
+- Reorganized backend into modular services
+- Removed deprecated Mangrove and Plantation modules
+- Enhanced scene analysis with complexity detection
+- Added comprehensive reporting and analytics
 
 ---
 

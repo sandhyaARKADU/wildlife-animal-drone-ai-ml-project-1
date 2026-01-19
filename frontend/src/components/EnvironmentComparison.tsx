@@ -95,7 +95,7 @@ const EnvironmentComparison: React.FC = () => {
       formData.append('file2', file2);
       formData.append('label1', label1);
       formData.append('label2', label2);
-      formData.append('min_confidence', '0.3');
+      formData.append('min_confidence', '0.15');  // Lower for better ML detection
       formData.append('sensitivity', 'medium');
 
       const result = await apiService.postForm<{ comparison: ComparisonResult }>(

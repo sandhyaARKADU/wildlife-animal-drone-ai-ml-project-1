@@ -143,7 +143,7 @@ def save_environment_analysis(
 async def analyze_image(
     file: UploadFile = File(...),
     mission_id: str = Form(...),
-    min_confidence: float = Form(0.3),
+    min_confidence: float = Form(0.15),  # Lower default for better ML detection
     sensitivity: str = Form('medium'),
     analysis_mode: str = Form('llm'),  # 'llm', 'ml', or 'hybrid'
     current_user: User = Depends(get_optional_user),
@@ -198,12 +198,12 @@ async def analyze_image(
         
         # Choose service based on analysis_mode
         if analysis_mode.lower() == 'ml':
-            # Use ML models only
-            ml_service = MLService()
+            # Use ML models only - use larger model for better accuracy
+            ml_service = MLService(model_name='yolo11m')  # Medium model for better detection
             result = ml_service.analyze_image(image_data, options)
         elif analysis_mode.lower() == 'hybrid':
             # Use hybrid ML + LLM
-            ml_service = MLService()
+            ml_service = MLService(model_name='yolo11m')
             result = ml_service.analyze_hybrid(image_data, options)
         else:
             # Use LLM (default)

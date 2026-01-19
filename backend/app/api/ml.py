@@ -229,8 +229,8 @@ async def get_model_info(
 @router.post("/detect")
 async def detect_objects(
     file: UploadFile = File(...),
-    model_id: str = Form("yolo11n"),
-    min_confidence: float = Form(0.3),
+    model_id: str = Form("yolo11m"),  # Use medium model for better accuracy
+    min_confidence: float = Form(0.15),  # Lower default for better detection
     current_user: User = Depends(get_optional_user)
 ):
     """

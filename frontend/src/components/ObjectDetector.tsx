@@ -97,7 +97,15 @@ const ObjectDetector: React.FC = () => {
       const formData = new FormData();
       formData.append('file', selectedFile);
       formData.append('mission_id', 'mission-' + Date.now());
-      formData.append('min_confidence', sensitivity === 'low' ? '0.7' : sensitivity === 'medium' ? '0.5' : '0.3');
+      // For ML mode, use lower confidence thresholds for better detection
+      // High sensitivity = detect more (lower threshold), Low = detect fewer (higher threshold)
+      let minConfidence: string;
+      if (analysisMode === 'ml' || analysisMode === 'hybrid') {
+        minConfidence = sensitivity === 'low' ? '0.4' : sensitivity === 'medium' ? '0.2' : '0.1';
+      } else {
+        minConfidence = sensitivity === 'low' ? '0.6' : sensitivity === 'medium' ? '0.4' : '0.2';
+      }
+      formData.append('min_confidence', minConfidence);
       formData.append('sensitivity', sensitivity);
       formData.append('analysis_mode', analysisMode);
 

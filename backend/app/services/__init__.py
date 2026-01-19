@@ -1,13 +1,27 @@
 """
 Services Package - Business Logic Layer
+
+Organized into sub-modules:
+- ml/: Machine Learning services (YOLO detection, scene analysis)
+- llm/: LLM services (Gemini Vision)
+- batch/: Batch processing services
+- assets/: Asset management
+- storage/: Cloud storage providers
 """
-# Import key services for easy access
+# Legacy AI service (still used for GPS extraction and compatibility)
 from app.services.ai_service import AIService
-# from app.services.geomap_service import GeoMapService  # Has Flask db dependencies, not used by FastAPI routes
-# from app.services.mission_service import MissionService  # Has Flask db dependencies, not used by FastAPI routes
+
+# New organized services - import from sub-modules
+# from app.services.ml import ObjectDetector, SceneAnalyzer, ModelManager
+# from app.services.llm import GeminiVisionService
+# from app.services.batch import BatchProcessor, StoragePoller, BatchScheduler
+# from app.services.assets import AssetManager
 
 __all__ = [
     'AIService',
-    # 'GeoMapService',  # Commented out - not needed for FastAPI routes
-    # 'MissionService',  # Commented out - not needed for FastAPI routes
+    # New services are accessed via sub-modules:
+    # app.services.ml.ObjectDetector
+    # app.services.llm.GeminiVisionService
+    # app.services.batch.BatchProcessor
+    # app.services.assets.AssetManager
 ]

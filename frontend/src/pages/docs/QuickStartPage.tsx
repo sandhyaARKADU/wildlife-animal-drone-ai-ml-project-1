@@ -3,6 +3,7 @@ import {
   RocketIcon,
   CheckCircleIcon,
   AlertTriangleIcon,
+  ZapIcon,
 } from '../../components/icons/Icons';
 
 const QuickStartPage: React.FC = () => {
@@ -15,8 +16,34 @@ const QuickStartPage: React.FC = () => {
       
       <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-lg p-4 mb-6">
         <p className="text-emerald-300 text-sm">
-          Get EcoScan up and running in minutes. This guide covers the essential setup steps for local development.
+          Get EcoScan v3.0 up and running in minutes. This guide covers the essential setup steps for local development.
         </p>
+      </div>
+
+      {/* What's New in v3.0 */}
+      <div className="bg-gradient-to-r from-emerald-900/30 to-cyan-900/30 border border-emerald-500/50 rounded-lg p-4 mb-6">
+        <div className="flex items-center gap-2 mb-3">
+          <ZapIcon size={20} className="text-emerald-400" />
+          <span className="font-bold text-emerald-400">What's New in v3.0</span>
+        </div>
+        <ul className="text-sm text-gray-300 space-y-1">
+          <li className="flex items-center gap-2">
+            <span className="text-emerald-400">-</span>
+            Smart Analysis Engine with auto method selection
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="text-emerald-400">-</span>
+            Batch processing with cloud storage polling
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="text-emerald-400">-</span>
+            Simplified frontend - no manual mode selection needed
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="text-emerald-400">-</span>
+            Comprehensive reports and analytics
+          </li>
+        </ul>
       </div>
 
       <div className="space-y-6">
@@ -53,13 +80,15 @@ const QuickStartPage: React.FC = () => {
               <div className="bg-gray-800/50 rounded-lg p-4">
                 <h5 className="text-md font-bold text-white mb-2">1. Create Database</h5>
                 <div className="bg-gray-900 rounded-lg p-3 font-mono text-xs overflow-x-auto">
-                  <code className="text-emerald-400">mysql -u root -p -e "CREATE DATABASE ecoscan_db;"</code>
+                  <code className="text-emerald-400">mysql -u root -p -e "CREATE DATABASE ecoscan_db CHARACTER SET utf8mb4;"</code>
                 </div>
               </div>
               <div className="bg-gray-800/50 rounded-lg p-4">
-                <h5 className="text-md font-bold text-white mb-2">2. Run Initialization Script</h5>
+                <h5 className="text-md font-bold text-white mb-2">2. Run Migrations (including batch jobs)</h5>
                 <div className="bg-gray-900 rounded-lg p-3 font-mono text-xs overflow-x-auto">
-                  <code className="text-emerald-400">mysql -u root -p ecoscan_db &lt; backend/database/init.sql</code>
+                  <pre className="text-emerald-400">{`mysql -u root -p ecoscan_db < backend/database/init.sql
+mysql -u root -p ecoscan_db < backend/database/migrations/004_complete_schema.sql
+mysql -u root -p ecoscan_db < backend/database/migrations/007_add_batch_jobs.sql`}</pre>
                 </div>
               </div>
             </div>
@@ -110,6 +139,7 @@ DEBUG=true`}
                   <code className="text-emerald-400">uvicorn app.main:app --reload --host 0.0.0.0 --port 5001</code>
                 </div>
                 <p className="text-xs text-gray-400 mt-2">Backend will be available at <code className="text-emerald-400">http://localhost:5001</code></p>
+                <p className="text-xs text-emerald-400 mt-1">You should see: "[OK] Analysis Engine: Decision Engine + ML/LLM Orchestrator"</p>
               </div>
             </div>
           }
@@ -151,17 +181,22 @@ DEBUG=true`}
               <div className="bg-gray-800/50 rounded-lg p-4">
                 <h5 className="text-md font-bold text-white mb-2">1. Check Backend Health</h5>
                 <p className="text-sm text-gray-400 mb-2">Visit: <a href="http://localhost:5001/health" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">http://localhost:5001/health</a></p>
-                <p className="text-xs text-gray-500">Should return: <code className="text-emerald-400">{"{ \"status\": \"healthy\" }"}</code></p>
+                <p className="text-xs text-gray-500">Should return: <code className="text-emerald-400">{"{ \"status\": \"healthy\", \"version\": \"3.0.0\" }"}</code></p>
               </div>
               <div className="bg-gray-800/50 rounded-lg p-4">
-                <h5 className="text-md font-bold text-white mb-2">2. Check API Documentation</h5>
+                <h5 className="text-md font-bold text-white mb-2">2. Verify Smart Analysis Engine</h5>
+                <p className="text-sm text-gray-400 mb-2">Visit: <a href="http://localhost:5001/api/v1/analyze/methods" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">http://localhost:5001/api/v1/analyze/methods</a></p>
+                <p className="text-xs text-gray-500">Should show ML, LLM, and Hybrid methods with auto-selection info</p>
+              </div>
+              <div className="bg-gray-800/50 rounded-lg p-4">
+                <h5 className="text-md font-bold text-white mb-2">3. Check API Documentation</h5>
                 <p className="text-sm text-gray-400 mb-2">Visit: <a href="http://localhost:5001/api/docs" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">http://localhost:5001/api/docs</a></p>
-                <p className="text-xs text-gray-500">Should show Swagger UI with all API endpoints</p>
+                <p className="text-xs text-gray-500">Should show Swagger UI with all API endpoints including /batch</p>
               </div>
               <div className="bg-gray-800/50 rounded-lg p-4">
-                <h5 className="text-md font-bold text-white mb-2">3. Test Frontend</h5>
+                <h5 className="text-md font-bold text-white mb-2">4. Test Frontend</h5>
                 <p className="text-sm text-gray-400 mb-2">Visit: <a href="http://localhost:5173" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">http://localhost:5173</a></p>
-                <p className="text-xs text-gray-500">Should show the EcoScan application interface</p>
+                <p className="text-xs text-gray-500">Detection page should show "Smart Analysis Engine" info box</p>
               </div>
             </div>
           }
@@ -173,7 +208,8 @@ DEBUG=true`}
             You're All Set!
           </h4>
           <p className="text-sm text-gray-300">
-            You can now start using EcoScan. Try uploading an image in the Detection tab to test the analysis functionality.
+            You can now start using EcoScan. Upload an image in the Detection tab - the Smart Analysis Engine will 
+            automatically select the best method (ML, LLM, or Hybrid) based on image characteristics.
           </p>
         </div>
 
@@ -184,20 +220,24 @@ DEBUG=true`}
           </h4>
           <ul className="space-y-2 text-sm text-gray-300">
             <li className="flex items-start gap-2">
-              <span className="text-yellow-400">•</span>
+              <span className="text-yellow-400">-</span>
               <span><strong>Backend won't start:</strong> Check MySQL is running and .env file has correct database credentials</span>
             </li>
             <li className="flex items-start gap-2">
-              <span className="text-yellow-400">•</span>
+              <span className="text-yellow-400">-</span>
               <span><strong>Frontend errors:</strong> Ensure backend is running on port 5001</span>
             </li>
             <li className="flex items-start gap-2">
-              <span className="text-yellow-400">•</span>
+              <span className="text-yellow-400">-</span>
               <span><strong>Analysis fails:</strong> Verify GEMINI_API_KEY is valid and has quota remaining</span>
             </li>
             <li className="flex items-start gap-2">
-              <span className="text-yellow-400">•</span>
-              <span><strong>Database errors:</strong> Ensure database tables were created on startup</span>
+              <span className="text-yellow-400">-</span>
+              <span><strong>Decision Engine errors:</strong> Ensure numpy, pillow, opencv-python are installed</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="text-yellow-400">-</span>
+              <span><strong>Batch jobs table missing:</strong> Run migration 007_add_batch_jobs.sql</span>
             </li>
           </ul>
         </div>

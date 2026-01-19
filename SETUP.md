@@ -27,7 +27,7 @@ Complete first-time setup instructions for the EcoScan platform.
 
 ```bash
 git clone <repository-url>
-cd wildlife-animal-drone-ai-ml-project/oyp
+cd wildlife-animal-drone-ai-ml-project
 ```
 
 ---
@@ -70,8 +70,11 @@ EXIT;
 
 ```bash
 cd backend
+
+# Run all migrations in order
 mysql -u ecoscan -p ecoscan_db < database/init.sql
 mysql -u ecoscan -p ecoscan_db < database/migrations/004_complete_schema.sql
+mysql -u ecoscan -p ecoscan_db < database/migrations/007_add_batch_jobs.sql
 ```
 
 ---
@@ -105,7 +108,7 @@ Create `backend/.env` file:
 ```env
 # Application
 APP_NAME=EcoScan Drone AI
-VERSION=2.0.0
+VERSION=3.0.0
 DEBUG=true
 ENVIRONMENT=development
 
@@ -173,6 +176,9 @@ Expected output:
 ```
 INFO:     Uvicorn running on http://0.0.0.0:5001
 INFO:     Application startup complete.
+[OK] Database connected
+[OK] Analysis Engine: Decision Engine + ML/LLM Orchestrator
+[OK] Batch Processing: Available at /api/v1/batch
 ```
 
 ### Start Frontend (New Terminal)
@@ -195,6 +201,32 @@ Local: http://localhost:5173/
 | http://localhost:5173 | Frontend Application |
 | http://localhost:5001/api/docs | API Documentation (Swagger) |
 | http://localhost:5001/health | Health Check |
+
+---
+
+## Step 6: Verify Smart Analysis Engine
+
+Test the automatic analysis method selection:
+
+```bash
+# Upload an image - method will be auto-selected
+curl -X POST http://localhost:5001/api/v1/analyze/image \
+  -F "file=@test_image.jpg" \
+  -F "mission_id=test-mission-001"
+```
+
+Response will include:
+```json
+{
+  "success": true,
+  "analysis_method": "hybrid",
+  "decision_factors": {
+    "complexity": 0.65,
+    "scene_type": "nature",
+    "estimated_objects": 5
+  }
+}
+```
 
 ---
 
@@ -252,6 +284,48 @@ ModuleNotFoundError: ultralytics
 **Solution:**
 ```bash
 pip install ultralytics
+```
+
+### Decision Engine Errors
+
+```
+Required imaging libraries not available
+```
+
+**Solution:**
+```bash
+pip install numpy pillow opencv-python
+```
+
+---
+
+## Backend Module Structure
+
+After setup, the backend has the following module structure:
+
+```
+backend/app/
+├── core/                    # Smart Analysis Engine
+│   ├── decision_engine.py   # Analyzes images, selects method
+│   ├── analysis_orchestrator.py  # Coordinates ML/LLM
+│   └── exceptions.py
+├── services/
+│   ├── ml/                  # ML Services
+│   │   ├── detector.py      # YOLO object detection
+│   │   ├── scene_analyzer.py
+│   │   └── model_manager.py
+│   ├── llm/                 # LLM Services
+│   │   └── gemini_service.py
+│   ├── batch/               # Batch Processing
+│   │   ├── processor.py
+│   │   ├── poller.py
+│   │   └── scheduler.py
+│   └── assets/              # Asset Management
+│       └── manager.py
+└── api/                     # API Routes
+    ├── analysis.py          # Unified /analyze endpoints
+    ├── batch.py             # /batch endpoints
+    └── reports.py           # /reports endpoints
 ```
 
 ---

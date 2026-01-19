@@ -204,42 +204,56 @@ const ArchitectureSection: React.FC = () => (
 // API Reference Section
 const APIReferenceSection: React.FC = () => (
   <div className="space-y-6">
-    <h3 className="text-2xl font-bold text-white mb-4">🔌 API Reference</h3>
+    <h3 className="text-2xl font-bold text-white mb-4">API Reference</h3>
+    
+    <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-lg p-4 mb-4">
+      <p className="text-emerald-300 text-sm">
+        v3.0: Smart Analysis Engine auto-selects the optimal method (ML/LLM/Hybrid) based on image characteristics.
+      </p>
+    </div>
     
     <div className="space-y-4">
       <APIEndpointGroup
-        title="Analysis Endpoints"
+        title="Analysis Endpoints (Smart)"
         endpoints={[
-          { method: 'POST', path: '/api/v1/analyze/image', description: 'Analyze image for object detection' },
+          { method: 'POST', path: '/api/v1/analyze/image', description: 'Analyze image with auto method selection' },
           { method: 'POST', path: '/api/v1/analyze/video', description: 'Analyze video frames' },
-          { method: 'POST', path: '/api/v1/analyze/batch', description: 'Batch process multiple images' },
+          { method: 'GET', path: '/api/v1/analyze/methods', description: 'Get available analysis methods' },
         ]}
       />
       
       <APIEndpointGroup
-        title="Mangrove Analysis"
+        title="Batch Processing"
         endpoints={[
-          { method: 'POST', path: '/api/v1/mangrove/analyze/image', description: 'Analyze mangrove health' },
-          { method: 'GET', path: '/api/v1/mangrove/detections', description: 'List all detections' },
-          { method: 'GET', path: '/api/v1/mangrove/health/summary', description: 'Get health statistics' },
-          { method: 'POST', path: '/api/v1/mangrove/areas/{id}/set-baseline', description: 'Set monitoring baseline' },
+          { method: 'POST', path: '/api/v1/batch/analyze', description: 'Batch analyze uploaded files' },
+          { method: 'POST', path: '/api/v1/batch/storage/{id}', description: 'Process files from cloud storage' },
+          { method: 'GET', path: '/api/v1/batch/jobs/{id}', description: 'Get batch job status' },
         ]}
       />
 
       <APIEndpointGroup
-        title="Model Training"
+        title="Reports & Analytics"
         endpoints={[
-          { method: 'GET', path: '/api/v1/ml/models', description: 'List available models' },
-          { method: 'POST', path: '/api/v1/ml/models/load', description: 'Load a model' },
+          { method: 'GET', path: '/api/v1/reports/dashboard', description: 'Get dashboard statistics' },
+          { method: 'GET', path: '/api/v1/reports/detections', description: 'Get detection history' },
+          { method: 'GET', path: '/api/v1/reports/export', description: 'Export data (CSV/JSON)' },
+        ]}
+      />
+
+      <APIEndpointGroup
+        title="ML Models"
+        endpoints={[
+          { method: 'GET', path: '/api/v1/ml/models', description: 'List available YOLO models' },
+          { method: 'POST', path: '/api/v1/ml/models/load', description: 'Load a specific model' },
           { method: 'POST', path: '/api/v1/ml/models/train', description: 'Start model training' },
-          { method: 'GET', path: '/api/v1/ml/models/{id}/status', description: 'Get training status' },
+          { method: 'GET', path: '/api/v1/ml/models/train/{job_id}/status', description: 'Get training status' },
         ]}
       />
     </div>
 
     {/* Example Request */}
     <div className="bg-gray-800/50 rounded-lg p-4">
-      <h4 className="text-lg font-bold text-white mb-3">Example Request</h4>
+      <h4 className="text-lg font-bold text-white mb-3">Example Request (v3.0 - No Mode Selection)</h4>
       <div className="bg-gray-900 rounded-lg p-4 font-mono text-sm overflow-x-auto">
         <pre className="text-emerald-400">
 {`POST /api/v1/analyze/image
@@ -248,9 +262,8 @@ Content-Type: multipart/form-data
 {
   "file": <image_file>,
   "mission_id": "mission-123456",
-  "min_confidence": 0.3,
-  "sensitivity": "medium",
-  "analysis_mode": "llm"  // or "ml"
+  "sensitivity": "medium"  // optional: low, medium, high
+  // NOTE: Method auto-selected by Decision Engine
 }`}
         </pre>
       </div>
@@ -261,29 +274,35 @@ Content-Type: multipart/form-data
 // ML Models Section
 const MLModelsSection: React.FC = () => (
   <div className="space-y-6">
-    <h3 className="text-2xl font-bold text-white mb-4">🧠 ML Models</h3>
+    <h3 className="text-2xl font-bold text-white mb-4">ML Models</h3>
+    
+    <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-lg p-4 mb-4">
+      <p className="text-emerald-300 text-sm">
+        The Decision Engine automatically selects the optimal model based on image characteristics.
+      </p>
+    </div>
     
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <ModelCard
-        name="YOLO11 Object Detector"
-        description="Real-time object detection for wildlife and environmental features"
+        name="YOLO11 Medium (Default)"
+        description="Balanced object detection with good accuracy and speed"
         specs={[
           { label: 'Framework', value: 'Ultralytics YOLO11' },
-          { label: 'Model Size', value: 'Nano (yolo11n.pt)' },
+          { label: 'Model Size', value: 'Medium (yolo11m.pt) - 38MB' },
           { label: 'Classes', value: '80 COCO classes' },
-          { label: 'Inference', value: '~15ms on MPS' },
+          { label: 'Inference', value: '~20ms on MPS' },
         ]}
         status="active"
       />
       
       <ModelCard
-        name="Mangrove Health Classifier"
-        description="ResNet50-based classifier for mangrove health assessment"
+        name="YOLO11 Nano"
+        description="Fast object detection optimized for speed"
         specs={[
-          { label: 'Framework', value: 'PyTorch + ResNet50' },
-          { label: 'Classes', value: 'healthy, stressed, declining, dead' },
-          { label: 'Input', value: '224x224 RGB' },
-          { label: 'Status', value: 'Pre-trained (fine-tunable)' },
+          { label: 'Framework', value: 'Ultralytics YOLO11' },
+          { label: 'Model Size', value: 'Nano (yolo11n.pt) - 6.2MB' },
+          { label: 'Classes', value: '80 COCO classes' },
+          { label: 'Inference', value: '~10ms on MPS' },
         ]}
         status="active"
       />
@@ -294,7 +313,7 @@ const MLModelsSection: React.FC = () => (
         specs={[
           { label: 'Model', value: 'gemini-2.0-flash-exp' },
           { label: 'Type', value: 'Cloud API' },
-          { label: 'Features', value: 'Scene understanding, GPS extraction' },
+          { label: 'Features', value: 'Scene understanding, species ID' },
           { label: 'Cost', value: '~$0.002-0.003/image' },
         ]}
         status="cloud"

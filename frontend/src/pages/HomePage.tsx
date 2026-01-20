@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import ObjectDetector from '../components/ObjectDetector';
 import EnvironmentComparison from '../components/EnvironmentComparison';
 import ReportsModule from '../components/ReportsModule';
-import ModelTrainingPage from '../components/ModelTrainingPage';
+import StorageUploadComponent from '../components/StorageUploadComponent';
 import {
   SearchIcon,
   CompareIcon,
@@ -15,7 +15,7 @@ import {
   LeafIcon,
 } from '../components/icons/Icons';
 
-type ViewType = 'detection' | 'compare' | 'reports' | 'training';
+type ViewType = 'detection' | 'compare' | 'reports' | 'storage';
 
 const HomePage: React.FC = () => {
   const [currentView, setCurrentView] = useState<ViewType>('detection');
@@ -26,28 +26,19 @@ const HomePage: React.FC = () => {
     { id: 'detection', label: 'Detection', icon: <SearchIcon size={20} /> },
     { id: 'compare', label: 'Compare', icon: <CompareIcon size={20} /> },
     { id: 'reports', label: 'Reports', icon: <ChartIcon size={20} /> },
+    { id: 'storage', label: 'Cloud Storage', icon: <CloudIcon size={20} /> },
   ];
 
-  // "More" dropdown menu items
+  // "More" dropdown menu items (links to other routes)
   const moreLinks: { 
-    type: 'link' | 'view'; 
-    path?: string; 
-    viewId?: ViewType;
+    path: string; 
     label: string; 
     icon: React.ReactNode; 
     description: string;
   }[] = [
-    { type: 'view', viewId: 'training', label: 'Model Training', icon: <BrainIcon size={20} />, description: 'Train and manage ML models' },
-    { type: 'link', path: '/docs', label: 'Documentation', icon: <BookIcon size={20} />, description: 'API reference & guides' },
+    { path: '/training', label: 'Model Training', icon: <BrainIcon size={20} />, description: 'Train and manage ML models' },
+    { path: '/docs', label: 'Documentation', icon: <BookIcon size={20} />, description: 'API reference & guides' },
   ];
-
-  // Handle menu item click (for views)
-  const handleMenuItemClick = (item: typeof moreLinks[0]) => {
-    if (item.type === 'view' && item.viewId) {
-      setCurrentView(item.viewId);
-    }
-    setShowMenu(false);
-  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
@@ -88,15 +79,6 @@ const HomePage: React.FC = () => {
                   </button>
                 ))}
                 
-                {/* Cloud Storage - Main Nav Link */}
-                <Link 
-                  to="/storage"
-                  className="tab-item flex items-center gap-2"
-                >
-                  <CloudIcon size={20} />
-                  <span className="hidden sm:inline">Cloud Storage</span>
-                </Link>
-                
                 {/* More Menu */}
                 <div className="relative">
                   <button 
@@ -116,44 +98,21 @@ const HomePage: React.FC = () => {
                       <div className="absolute right-0 top-full mt-3 w-72 bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 rounded-2xl shadow-2xl z-50 overflow-hidden animate-fade-in">
                         <div className="p-2">
                           <p className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold px-4 py-3">More Features</p>
-                          {moreLinks.map((item, idx) => (
-                            item.type === 'link' ? (
-                              <Link
-                                key={item.path || idx}
-                                to={item.path!}
-                                onClick={() => setShowMenu(false)}
-                                className="flex items-center gap-4 px-4 py-3 rounded-xl hover:bg-slate-800/80 transition-all group"
-                              >
-                                <div className="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 group-hover:text-emerald-400 group-hover:scale-110 transition-all">
-                                  {item.icon}
-                                </div>
-                                <div>
-                                  <p className="text-white font-medium text-sm">{item.label}</p>
-                                  <p className="text-slate-500 text-xs">{item.description}</p>
-                                </div>
-                              </Link>
-                            ) : (
-                              <button
-                                key={item.viewId || idx}
-                                onClick={() => handleMenuItemClick(item)}
-                                className="w-full flex items-center gap-4 px-4 py-3 rounded-xl hover:bg-slate-800/80 transition-all group cursor-pointer"
-                              >
-                                <div className={`w-10 h-10 rounded-lg flex items-center justify-center group-hover:scale-110 transition-all ${
-                                  currentView === item.viewId 
-                                    ? 'bg-emerald-600 text-white' 
-                                    : 'bg-slate-800 text-slate-400 group-hover:text-emerald-400'
-                                }`}>
-                                  {item.icon}
-                                </div>
-                                <div className="text-left">
-                                  <p className="text-white font-medium text-sm">{item.label}</p>
-                                  <p className="text-slate-500 text-xs">{item.description}</p>
-                                </div>
-                                {currentView === item.viewId && (
-                                  <span className="ml-auto text-emerald-400 text-xs font-medium">Active</span>
-                                )}
-                              </button>
-                            )
+                          {moreLinks.map((link) => (
+                            <Link
+                              key={link.path}
+                              to={link.path}
+                              onClick={() => setShowMenu(false)}
+                              className="flex items-center gap-4 px-4 py-3 rounded-xl hover:bg-slate-800/80 transition-all group"
+                            >
+                              <div className="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 group-hover:text-emerald-400 group-hover:scale-110 transition-all">
+                                {link.icon}
+                              </div>
+                              <div>
+                                <p className="text-white font-medium text-sm">{link.label}</p>
+                                <p className="text-slate-500 text-xs">{link.description}</p>
+                              </div>
+                            </Link>
                           ))}
                         </div>
                       </div>
@@ -180,7 +139,27 @@ const HomePage: React.FC = () => {
             {currentView === 'detection' && <ObjectDetector />}
             {currentView === 'compare' && <EnvironmentComparison />}
             {currentView === 'reports' && <ReportsModule />}
-            {currentView === 'training' && <ModelTrainingPage />}
+            {currentView === 'storage' && (
+              <div className="space-y-6">
+                {/* Storage Header */}
+                <div className="glass-panel rounded-xl p-6">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
+                      <CloudIcon size={26} />
+                    </div>
+                    <div>
+                      <h2 className="text-2xl font-bold text-white">Cloud Storage Integration</h2>
+                      <p className="text-gray-400">Connect to cloud storage providers for batch processing and automated analysis</p>
+                    </div>
+                  </div>
+                </div>
+                
+                {/* Storage Component */}
+                <div className="glass-panel rounded-xl p-6">
+                  <StorageUploadComponent />
+                </div>
+              </div>
+            )}
           </div>
         </main>
 

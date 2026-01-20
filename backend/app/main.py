@@ -122,7 +122,7 @@ app.include_router(analysis.router)  # Unified analysis API - /api/v1/analyze/*
 app.include_router(ml.router)  # ML models API - /api/v1/ml/*
 app.include_router(environment.router)  # Environment analysis & comparison - /api/v1/environment/*
 app.include_router(reports.router)  # Reports API - /api/v1/reports/*
-app.include_router(batch.router)  # Batch processing API - /api/v1/batch/*
+app.include_router(batch.router, prefix="/api/v1/batch", tags=["Batch"])  # Batch processing API
 
 
 # Health check endpoint

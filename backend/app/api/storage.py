@@ -15,7 +15,7 @@ from app.auth_utils import get_current_user, get_optional_user
 from app.models.user import User
 from app.services.storage import StorageFactory, StorageFile
 
-router = APIRouter(prefix="/api/v1/storage", tags=["Storage"])
+router = APIRouter(tags=["Storage"])
 
 
 # Pydantic models for request/response
@@ -81,13 +81,21 @@ async def list_providers():
 
 @router.get("/configs")
 async def list_storage_configs(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
     """List all storage configurations for the current user"""
     try:
         # Import here to avoid circular imports
         from app.models.storage_config import StorageConfig
+        
+        # If no user is logged in, return empty configs
+        if not current_user:
+            return {
+                "success": True,
+                "configs": [],
+                "message": "No user logged in - showing no configs"
+            }
         
         configs = db.query(StorageConfig).filter(
             StorageConfig.user_id == current_user.id

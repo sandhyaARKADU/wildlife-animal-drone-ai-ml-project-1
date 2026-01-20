@@ -1,0 +1,48 @@
+# EcoScan Drone AI - Cursor Rules
+
+## Project Context
+This is the EcoScan Drone AI project - an AI-powered wildlife detection and environmental monitoring platform. See `.context/` folder for detailed documentation.
+
+## Tech Stack
+- **Frontend**: React 19 + TypeScript + Tailwind CSS + Vite
+- **Backend**: FastAPI + Python 3.9+ + SQLAlchemy + MySQL
+- **AI/ML**: Ultralytics YOLO11 + Google Gemini Vision API
+
+## Key Conventions
+
+### Frontend
+- Use functional components with hooks
+- Use `import type` for type-only imports
+- Icons are in `frontend/src/components/icons/Icons.tsx`
+- Services for API calls in `frontend/src/services/`
+- Use Tailwind classes: `glass-panel`, `tab-nav`, `tab-item`
+- Color scheme: Emerald (primary), Cyan (secondary), Purple (ML/training)
+
+### Backend
+- FastAPI routers in `backend/app/api/`
+- Router prefixes are defined in `main.py`, NOT in router files
+- Use lazy loading for services to avoid circular imports
+- Use `get_optional_user` for endpoints that work with/without auth
+- Always return `{"success": true, ...}` format
+
+### Code Style
+- Python: snake_case for variables/functions, PascalCase for classes
+- TypeScript: camelCase for variables/functions, PascalCase for types/components
+- Use Union[] instead of | for Python < 3.10 compatibility
+
+## Important Files
+- `backend/app/main.py` - App entry, router registration
+- `backend/app/core/decision_engine.py` - Analysis method selection
+- `backend/app/core/analysis_orchestrator.py` - Unified analysis pipeline
+- `frontend/src/pages/HomePage.tsx` - Main app with tab navigation
+- `frontend/src/components/ObjectDetector.tsx` - Detection UI
+
+## Current State (v3.0.0)
+- Smart Analysis Engine with automatic method selection
+- Removed: Mangrove Health, Mangrove Compare modules
+- Navigation: Detection, Compare, Reports, Cloud Storage (tabs) | Training, Docs (More menu)
+- Video analysis: 2 fps extraction, key frame detection, annotated frames
+
+## User Preferences
+- User prefers manual testing - provide step-by-step instructions
+- Don't auto-run servers; show commands user can run manually

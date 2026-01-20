@@ -14,7 +14,7 @@ from app.services.batch.processor import BatchProcessor, get_batch_processor, Ba
 from app.services.batch.poller import StoragePoller, get_storage_poller
 from app.services.batch.scheduler import BatchScheduler, get_batch_scheduler
 
-router = APIRouter(prefix="/api/v1/batch", tags=["batch"])
+router = APIRouter(tags=["batch"])
 
 
 @router.post("/analyze")

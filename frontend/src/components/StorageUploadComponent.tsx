@@ -261,11 +261,11 @@ const StorageUploadComponent: React.FC<StorageUploadComponentProps> = ({
         };
       }
 
-      await storageService.createConfig({
-        provider: configForm.provider,
-        name: configForm.name,
-        config,
-      });
+      await storageService.createConfig(
+        configForm.provider,
+        configForm.name,
+        config
+      );
 
       // Reload configs and close dialog
       await loadConfigs();

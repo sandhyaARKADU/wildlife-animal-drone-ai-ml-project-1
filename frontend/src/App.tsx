@@ -2,7 +2,7 @@ import React from 'react';
 import { Routes, Route } from 'react-router-dom';
 import HomePage from './pages/HomePage';
 import DocsPage from './pages/DocsPage';
-import StoragePage from './pages/StoragePage';
+import TrainingPage from './pages/TrainingPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 const App: React.FC = () => {
@@ -11,8 +11,8 @@ const App: React.FC = () => {
       {/* Main App */}
       <Route path="/" element={<HomePage />} />
       
-      {/* Cloud Storage */}
-      <Route path="/storage" element={<StoragePage />} />
+      {/* Model Training */}
+      <Route path="/training" element={<TrainingPage />} />
       
       {/* Documentation */}
       <Route path="/docs/*" element={<DocsPage />} />

@@ -23,6 +23,7 @@ import {
   SettingsIcon,
   RefreshIcon,
 } from './icons/Icons';
+import FullPageLoader from './FullPageLoader';
 
 interface BulkUploadComponentProps {
   onJobSubmitted?: (jobId: string) => void;
@@ -307,6 +308,19 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
   
   return (
     <div className="space-y-4">
+      {/* Full Page Loader for Batch Processing */}
+      <FullPageLoader
+        isVisible={isUploading}
+        title={sourceType === 's3' ? 'Importing from S3...' : 'Uploading & Analyzing...'}
+        subtitle={sourceType === 's3'
+          ? 'Importing files from AWS S3 and starting analysis.'
+          : 'Uploading your files and starting batch analysis.'
+        }
+        progress={uploadProgress}
+        totalCount={sourceType === 's3' ? selectedS3Files.size : fileQueue.length}
+        mode="batch"
+      />
+
       {/* Source Type Toggle */}
       <div className="flex gap-2">
         <button

@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     )
     
     # Application
-    APP_NAME: str = "EcoScan Drone AI"
+    APP_NAME: str = "Image/Video Analysis AI"
     VERSION: str = "2.0.0"
     DEBUG: bool = True
     ENVIRONMENT: str = "development"

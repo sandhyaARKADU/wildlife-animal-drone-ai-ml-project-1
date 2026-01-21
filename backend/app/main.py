@@ -1,5 +1,5 @@
 """
-EcoScan Drone AI - FastAPI Application Main Entry Point
+Image/Video Analysis AI - FastAPI Application Main Entry Point
 Enhanced with security middleware and rate limiting
 """
 import os
@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI):
     FastAPI lifespan context manager for startup and shutdown events
     """
     # Startup
-    print("Starting EcoScan Drone AI Backend...")
+    print("Starting Image/Video Analysis AI Backend...")
     
     # Ensure upload directories exist
     os.makedirs(settings.UPLOAD_FOLDER, exist_ok=True)
@@ -74,7 +74,7 @@ async def lifespan(app: FastAPI):
     yield
     
     # Shutdown
-    print("Shutting down EcoScan Drone AI Backend...")
+    print("Shutting down Image/Video Analysis AI Backend...")
     
     # Stop batch scheduler if running
     try:
@@ -132,7 +132,7 @@ async def health_check():
     return JSONResponse(
         content={
             "status": "healthy",
-            "service": "ecoscan-api",
+            "service": "image-video-analysis-api",
             "version": settings.VERSION,
             "environment": settings.ENVIRONMENT
         }
@@ -145,7 +145,7 @@ async def root():
     """Root endpoint with API information"""
     return JSONResponse(
         content={
-            "message": "EcoScan Drone AI - Backend API",
+            "message": "Image/Video Analysis AI - Backend API",
             "version": settings.VERSION,
             "docs": "/api/docs",
             "health": "/health"
@@ -163,7 +163,7 @@ if __name__ == "__main__":
     
     print(f"""
 ╔══════════════════════════════════════════════════════════════╗
-║          EcoScan Drone AI - Backend API Server               ║
+║       Image/Video Analysis AI - Backend API Server           ║
 ║                    Powered by FastAPI                        ║
 ╠══════════════════════════════════════════════════════════════╣
 ║  Server running at: http://{host}:{port}                    ║

@@ -18,7 +18,7 @@ const DeploymentPage: React.FC = () => {
       
       <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-lg p-4 mb-6">
         <p className="text-emerald-300 m-0">
-          Complete step-by-step guide for deploying EcoScan v3.0 with Smart Analysis Engine in production environments.
+          Complete step-by-step guide for deploying Image/Video Analysis v3.0 with Smart Analysis Engine in production environments.
         </p>
       </div>
 

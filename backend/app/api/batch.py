@@ -1,11 +1,14 @@
 """
 Batch Processing API Routes
-Endpoints for batch analysis, job management, and storage polling
+Endpoints for bulk uploads, S3 imports, job management, and batch analysis with progress tracking
 """
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Form, Query, BackgroundTasks
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from typing import Optional, List
 from datetime import datetime
+from pydantic import BaseModel
+import json
 
 from app.database import get_db
 from app.auth_utils import get_current_user, get_optional_user
@@ -17,6 +20,379 @@ from app.services.batch.scheduler import BatchScheduler, get_batch_scheduler
 router = APIRouter(tags=["batch"])
 
 
+# Pydantic models for request validation
+class S3ImportRequest(BaseModel):
+    storage_config_id: str
+    paths: List[str]
+    mission_id: Optional[str] = None
+    recursive: bool = False
+    extensions: Optional[List[str]] = None
+    max_files: int = 100
+    frame_interval: float = 1.0
+    max_frames: int = 30
+
+
+class AnalysisOptionsRequest(BaseModel):
+    sensitivity: str = 'medium'
+    prefer_speed: bool = False
+    prefer_detail: bool = False
+    frame_interval: float = 1.0
+    max_frames: int = 30
+
+
+# ============================================================================
+# BULK UPLOAD ENDPOINTS (NEW)
+# ============================================================================
+
+@router.post("/upload")
+async def submit_bulk_upload(
+    files: List[UploadFile] = File(...),
+    mission_id: Optional[str] = Form(None),
+    sensitivity: str = Form('medium'),
+    frame_interval: float = Form(1.0),
+    max_frames: int = Form(30),
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Submit multiple files for async batch processing.
+    Returns job_id immediately for progress tracking.
+    
+    Supports both images (JPG, PNG, WebP, etc.) and videos (MP4, AVI, MOV, etc.).
+    
+    Args:
+        files: List of files to analyze
+        mission_id: Optional mission ID (auto-generated if not provided)
+        sensitivity: Detection sensitivity (low, medium, high)
+        frame_interval: For videos - seconds between frame extractions
+        max_frames: For videos - maximum frames to analyze per video
+    
+    Returns:
+        job_id for tracking progress
+    """
+    try:
+        # Generate mission ID if not provided
+        if not mission_id:
+            mission_id = f"bulk-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}"
+        
+        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        
+        # Read all files
+        files_data = []
+        for file in files:
+            content = await file.read()
+            files_data.append((file.filename, content))
+        
+        # Analysis options
+        analysis_options = {
+            'sensitivity': sensitivity,
+            'frame_interval': frame_interval,
+            'max_frames': max_frames
+        }
+        
+        # Submit job (async)
+        processor = get_batch_processor()
+        job_id = await processor.submit_batch_job(
+            db=db,
+            files_data=files_data,
+            mission_id=mission_id,
+            user_id=user_id,
+            source_type='local_upload',
+            analysis_options=analysis_options
+        )
+        
+        return {
+            "success": True,
+            "job_id": job_id,
+            "mission_id": mission_id,
+            "total_files": len(files_data),
+            "status": "queued",
+            "message": f"Batch job submitted with {len(files_data)} files. Use /jobs/{job_id} to track progress."
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/s3-import")
+async def submit_s3_import(
+    storage_config_id: str = Form(...),
+    paths: str = Form(...),  # JSON array of paths
+    mission_id: Optional[str] = Form(None),
+    recursive: bool = Form(False),
+    extensions: Optional[str] = Form(None),  # Comma-separated
+    max_files: int = Form(100),
+    sensitivity: str = Form('medium'),
+    frame_interval: float = Form(1.0),
+    max_frames: int = Form(30),
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Submit S3 import job for async processing.
+    Returns job_id immediately for progress tracking.
+    
+    Args:
+        storage_config_id: Storage configuration ID
+        paths: JSON array of S3 paths/prefixes to import
+        mission_id: Optional mission ID
+        recursive: Whether to import recursively
+        extensions: Comma-separated list of extensions (default: all images/videos)
+        max_files: Maximum files to import
+        sensitivity: Detection sensitivity
+        frame_interval: For videos - seconds between frame extractions
+        max_frames: For videos - maximum frames per video
+    
+    Returns:
+        job_id for tracking progress
+    """
+    try:
+        # Parse paths
+        try:
+            path_list = json.loads(paths)
+            if not isinstance(path_list, list):
+                path_list = [paths]
+        except json.JSONDecodeError:
+            path_list = [paths]
+        
+        # Parse extensions
+        ext_list = [e.strip() for e in extensions.split(',')] if extensions else None
+        
+        # Generate mission ID if not provided
+        if not mission_id:
+            mission_id = f"s3-import-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}"
+        
+        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        
+        # Analysis options
+        analysis_options = {
+            'sensitivity': sensitivity,
+            'frame_interval': frame_interval,
+            'max_frames': max_frames
+        }
+        
+        # Submit job (async)
+        processor = get_batch_processor()
+        job_id = await processor.submit_s3_import_job(
+            db=db,
+            storage_config_id=storage_config_id,
+            paths=path_list,
+            mission_id=mission_id,
+            user_id=user_id,
+            recursive=recursive,
+            extensions=ext_list,
+            max_files=max_files,
+            analysis_options=analysis_options
+        )
+        
+        return {
+            "success": True,
+            "job_id": job_id,
+            "mission_id": mission_id,
+            "storage_config_id": storage_config_id,
+            "paths": path_list,
+            "status": "queued",
+            "message": f"S3 import job submitted. Use /jobs/{job_id} to track progress."
+        }
+        
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================================
+# JOB MANAGEMENT ENDPOINTS
+# ============================================================================
+
+@router.get("/jobs")
+async def list_jobs(
+    status: Optional[str] = Query(None, description="Filter by status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    List all batch jobs with optional filtering.
+    
+    Args:
+        status: Filter by status (pending, queued, processing, completed, failed, cancelled)
+        limit: Maximum results (default 50, max 200)
+        offset: Pagination offset
+    
+    Returns:
+        List of job summaries
+    """
+    user_id = current_user.id if current_user else None
+    
+    processor = get_batch_processor()
+    jobs = processor.list_jobs(
+        db=db,
+        user_id=user_id,
+        status=status,
+        limit=limit,
+        offset=offset
+    )
+    
+    return {
+        "success": True,
+        "jobs": jobs,
+        "total": len(jobs),
+        "limit": limit,
+        "offset": offset
+    }
+
+
+@router.get("/jobs/{job_id}")
+async def get_job_status(
+    job_id: str,
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get the current status and progress of a batch job.
+    Use this endpoint for polling progress updates.
+    
+    Args:
+        job_id: Batch job ID
+    
+    Returns:
+        Job status with progress information
+    """
+    processor = get_batch_processor()
+    result = processor.get_job_status(db, job_id)
+    
+    if not result:
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+    
+    return {
+        "success": True,
+        "job_id": result.job_id,
+        "status": result.status.value,
+        "progress_percent": result.progress_percent,
+        "current_file": result.current_file,
+        "total_files": result.total_files,
+        "processed_files": result.processed_files,
+        "failed_files": result.failed_files,
+        "image_count": result.image_count,
+        "video_count": result.video_count,
+        "video_frames_total": result.video_frames_total,
+        "video_frames_processed": result.video_frames_processed,
+        "detection_count": result.detection_count,
+        "started_at": result.started_at.isoformat() if result.started_at else None,
+        "completed_at": result.completed_at.isoformat() if result.completed_at else None,
+        "duration_seconds": result.duration_seconds,
+        "errors": result.errors
+    }
+
+
+@router.get("/jobs/{job_id}/results")
+async def get_job_results(
+    job_id: str,
+    include_detections: bool = Query(True, description="Include full detection data"),
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get the full results of a completed batch job.
+    
+    Args:
+        job_id: Batch job ID
+        include_detections: Whether to include full detection data
+    
+    Returns:
+        Job results with all detections
+    """
+    processor = get_batch_processor()
+    result = processor.get_job_results(db, job_id, include_detections=include_detections)
+    
+    if not result:
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+    
+    return {
+        "success": True,
+        **result
+    }
+
+
+@router.get("/jobs/{job_id}/files")
+async def get_job_files(
+    job_id: str,
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get per-file status for a batch job.
+    
+    Args:
+        job_id: Batch job ID
+    
+    Returns:
+        List of files with their individual status
+    """
+    from app.models.batch_job import BatchJob, BatchJobFile
+    
+    job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+    
+    # Get files from the BatchJobFile table if available
+    files = db.query(BatchJobFile).filter(BatchJobFile.batch_job_id == job_id).all()
+    
+    if files:
+        return {
+            "success": True,
+            "job_id": job_id,
+            "files": [f.to_dict() for f in files]
+        }
+    
+    # Fall back to file_details JSON if no separate records
+    file_details = job.file_details or []
+    
+    return {
+        "success": True,
+        "job_id": job_id,
+        "files": file_details
+    }
+
+
+@router.delete("/jobs/{job_id}")
+async def cancel_job(
+    job_id: str,
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Cancel a running or queued batch job.
+    
+    Args:
+        job_id: Batch job ID
+    
+    Returns:
+        Success status
+    """
+    processor = get_batch_processor()
+    cancelled = processor.cancel_job(db, job_id)
+    
+    if not cancelled:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Job {job_id} not found or already completed"
+        )
+    
+    return {
+        "success": True,
+        "job_id": job_id,
+        "status": "cancelled",
+        "message": "Job cancelled successfully"
+    }
+
+
+# ============================================================================
+# LEGACY ENDPOINTS (Backward Compatibility)
+# ============================================================================
+
 @router.post("/analyze")
 async def batch_analyze(
     background_tasks: BackgroundTasks,
@@ -26,10 +402,8 @@ async def batch_analyze(
     db: Session = Depends(get_db)
 ):
     """
-    Batch analyze multiple uploaded images.
-    
-    The analysis method (ML/LLM/Hybrid) is automatically determined
-    by the Decision Engine based on image characteristics.
+    [LEGACY] Batch analyze multiple uploaded images (synchronous).
+    For async processing with progress tracking, use POST /batch/upload instead.
     
     Args:
         files: List of image files to analyze
@@ -49,7 +423,7 @@ async def batch_analyze(
             content = await file.read()
             files_data.append((file.filename, content))
         
-        # Process batch
+        # Process batch (synchronous for backward compatibility)
         processor = get_batch_processor()
         result = await processor.process_uploaded_batch(
             db=db,
@@ -80,18 +454,19 @@ async def process_storage_batch(
     background_tasks: BackgroundTasks,
     path: str = Form(''),
     max_files: int = Form(100),
-    extensions: Optional[str] = Form(None),  # Comma-separated
+    extensions: Optional[str] = Form(None),
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
     """
-    Process a batch of files from cloud storage.
+    [LEGACY] Process a batch of files from cloud storage (synchronous).
+    For async processing with progress tracking, use POST /batch/s3-import instead.
     
     Args:
         storage_config_id: ID of the storage configuration
         path: Path/prefix in storage to process
         max_files: Maximum files to process
-        extensions: Comma-separated list of extensions (default: images)
+        extensions: Comma-separated list of extensions
     
     Returns:
         Batch job information
@@ -123,71 +498,9 @@ async def process_storage_batch(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/jobs/{job_id}")
-async def get_job_status(
-    job_id: str,
-    current_user: User = Depends(get_optional_user),
-    db: Session = Depends(get_db)
-):
-    """
-    Get the status of a batch job.
-    
-    Args:
-        job_id: Batch job ID
-    
-    Returns:
-        Job status and progress
-    """
-    processor = get_batch_processor()
-    result = processor.get_job_status(db, job_id)
-    
-    if not result:
-        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
-    
-    return {
-        "job_id": result.job_id,
-        "status": result.status.value,
-        "total_files": result.total_files,
-        "processed_files": result.processed_files,
-        "failed_files": result.failed_files,
-        "started_at": result.started_at.isoformat() if result.started_at else None,
-        "completed_at": result.completed_at.isoformat() if result.completed_at else None,
-        "duration_seconds": result.duration_seconds,
-        "errors": result.errors
-    }
-
-
-@router.delete("/jobs/{job_id}")
-async def cancel_job(
-    job_id: str,
-    current_user: User = Depends(get_optional_user),
-    db: Session = Depends(get_db)
-):
-    """
-    Cancel a running batch job.
-    
-    Args:
-        job_id: Batch job ID
-    
-    Returns:
-        Success status
-    """
-    processor = get_batch_processor()
-    cancelled = processor.cancel_job(db, job_id)
-    
-    if not cancelled:
-        raise HTTPException(
-            status_code=400, 
-            detail=f"Job {job_id} not found or already completed"
-        )
-    
-    return {
-        "success": True,
-        "job_id": job_id,
-        "status": "cancelled",
-        "message": "Job cancelled successfully"
-    }
-
+# ============================================================================
+# STORAGE POLLING ENDPOINTS
+# ============================================================================
 
 @router.post("/poll/{storage_config_id}")
 async def poll_storage(
@@ -234,16 +547,15 @@ async def poll_storage(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# ============================================================================
+# SCHEDULER ENDPOINTS
+# ============================================================================
+
 @router.get("/scheduler/tasks")
 async def list_scheduler_tasks(
     current_user: User = Depends(get_optional_user)
 ):
-    """
-    List all scheduled tasks.
-    
-    Returns:
-        List of scheduled tasks
-    """
+    """List all scheduled tasks."""
     scheduler = get_batch_scheduler()
     tasks = scheduler.list_tasks()
     
@@ -271,20 +583,9 @@ async def create_scheduler_task(
     interval_seconds: int = Form(300),
     current_user: User = Depends(get_optional_user)
 ):
-    """
-    Create a new scheduled polling task.
-    
-    Args:
-        task_id: Unique task identifier
-        name: Human-readable task name
-        interval_seconds: Poll interval in seconds
-    
-    Returns:
-        Created task info
-    """
+    """Create a new scheduled polling task."""
     scheduler = get_batch_scheduler()
     
-    # Check if task already exists
     if scheduler.get_task(task_id):
         raise HTTPException(
             status_code=400,

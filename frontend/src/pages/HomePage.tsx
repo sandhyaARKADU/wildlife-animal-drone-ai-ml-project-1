@@ -36,6 +36,7 @@ const HomePage: React.FC = () => {
     icon: React.ReactNode; 
     description: string;
   }[] = [
+    { path: '/batch', label: 'Batch Upload', icon: <CloudIcon size={20} />, description: 'Bulk file processing & S3 import' },
     { path: '/training', label: 'Model Training', icon: <BrainIcon size={20} />, description: 'Train and manage ML models' },
     { path: '/docs', label: 'Documentation', icon: <BookIcon size={20} />, description: 'API reference & guides' },
   ];
@@ -61,8 +62,8 @@ const HomePage: React.FC = () => {
                   <LeafIcon size={22} />
                 </div>
                 <div>
-                  <h1 className="text-xl font-bold text-white tracking-tight">EcoScan AI</h1>
-                  <p className="text-[10px] text-emerald-400 font-medium tracking-wider uppercase">Environmental Intelligence</p>
+                  <h1 className="text-xl font-bold text-white tracking-tight">Image/Video Analysis</h1>
+                  <p className="text-[10px] text-emerald-400 font-medium tracking-wider uppercase">AI-Powered Detection</p>
                 </div>
               </Link>
 
@@ -168,7 +169,7 @@ const HomePage: React.FC = () => {
           <div className="max-w-[1800px] mx-auto px-6 py-4">
             <div className="flex flex-wrap justify-between items-center gap-4">
               <p className="text-slate-500 text-sm">
-                EcoScan AI - Environmental Monitoring & Wildlife Detection Platform
+                Image/Video Analysis AI - Detection & Analysis Platform
               </p>
               <div className="flex items-center gap-6">
                 <Link to="/docs" className="text-slate-500 hover:text-emerald-400 text-sm transition-colors">

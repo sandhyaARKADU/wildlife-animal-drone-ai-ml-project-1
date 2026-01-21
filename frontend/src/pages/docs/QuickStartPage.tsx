@@ -16,7 +16,7 @@ const QuickStartPage: React.FC = () => {
       
       <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-lg p-4 mb-6">
         <p className="text-emerald-300 text-sm">
-          Get EcoScan v3.0 up and running in minutes. This guide covers the essential setup steps for local development.
+          Get Image/Video Analysis v3.0 up and running in minutes. This guide covers the essential setup steps for local development.
         </p>
       </div>
 
@@ -208,7 +208,7 @@ DEBUG=true`}
             You're All Set!
           </h4>
           <p className="text-sm text-gray-300">
-            You can now start using EcoScan. Upload an image in the Detection tab - the Smart Analysis Engine will 
+            You can now start using Image/Video Analysis. Upload an image in the Detection tab - the Smart Analysis Engine will 
             automatically select the best method (ML, LLM, or Hybrid) based on image characteristics.
           </p>
         </div>

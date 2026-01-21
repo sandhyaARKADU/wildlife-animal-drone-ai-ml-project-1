@@ -165,27 +165,27 @@ class DecisionEngine:
             return AnalysisMethod.LLM_ONLY
         
         # Decision logic based on image characteristics
+        # NOTE: Prefer LLM/Hybrid for comprehensive scene understanding
         
-        # 1. Small, simple images -> ML only (fast)
-        if (image_info.size < self.SMALL_IMAGE_SIZE and 
-            image_info.complexity < self.LOW_COMPLEXITY_THRESHOLD):
-            return AnalysisMethod.ML_ONLY
+        # 1. Images with text -> LLM for OCR capabilities
+        if image_info.has_text_indicators:
+            return AnalysisMethod.LLM_ONLY
         
-        # 2. Complex scenes with many objects -> Hybrid for accuracy
+        # 2. Complex scenes (high complexity OR many objects) -> Hybrid
         if (image_info.complexity > self.HIGH_COMPLEXITY_THRESHOLD or 
             image_info.estimated_objects > self.MANY_OBJECTS_THRESHOLD):
             return AnalysisMethod.HYBRID
         
-        # 3. Wildlife/nature scenes -> LLM for better species identification
+        # 3. Medium complexity scenes -> LLM for better scene understanding
+        if image_info.complexity > self.LOW_COMPLEXITY_THRESHOLD:
+            return AnalysisMethod.LLM_ONLY
+        
+        # 4. Wildlife/nature/forest scenes -> LLM for better species identification
         if image_info.scene_type in [SceneType.NATURE, SceneType.WILDLIFE, SceneType.FOREST]:
             return AnalysisMethod.LLM_ONLY
         
-        # 4. Urban/industrial scenes -> ML is usually sufficient
-        if image_info.scene_type in [SceneType.URBAN, SceneType.INDOOR, SceneType.INDUSTRIAL]:
-            return AnalysisMethod.ML_ONLY
-        
-        # 5. Images with text -> LLM for OCR capabilities
-        if image_info.has_text_indicators:
+        # 5. Urban scenes with moderate complexity -> LLM for building/landmark recognition
+        if image_info.scene_type == SceneType.URBAN:
             return AnalysisMethod.LLM_ONLY
         
         # 6. Aerial/underwater -> Hybrid for specialized analysis
@@ -196,8 +196,18 @@ class DecisionEngine:
         if image_info.is_grayscale or image_info.contrast < 30:
             return AnalysisMethod.LLM_ONLY
         
-        # Default: Hybrid for best overall results
-        return AnalysisMethod.HYBRID
+        # 8. Indoor scenes -> LLM for object identification
+        if image_info.scene_type == SceneType.INDOOR:
+            return AnalysisMethod.LLM_ONLY
+        
+        # 9. ONLY use ML for very simple, small images
+        if (image_info.size < self.SMALL_IMAGE_SIZE and 
+            image_info.complexity < self.LOW_COMPLEXITY_THRESHOLD and
+            image_info.estimated_objects <= 3):
+            return AnalysisMethod.ML_ONLY
+        
+        # Default: LLM for best scene understanding
+        return AnalysisMethod.LLM_ONLY
     
     def decide(
         self, 
@@ -298,10 +308,12 @@ class DecisionEngine:
         # Calculate color histograms
         h_hist = cv2.calcHist([hsv], [0], None, [180], [0, 180])
         s_hist = cv2.calcHist([hsv], [1], None, [256], [0, 256])
+        v_hist = cv2.calcHist([hsv], [2], None, [256], [0, 256])
         
         # Normalize histograms
         h_hist = h_hist.flatten() / h_hist.sum()
         s_hist = s_hist.flatten() / s_hist.sum()
+        v_hist = v_hist.flatten() / v_hist.sum()
         
         # Green dominance (nature/forest)
         green_range = h_hist[35:85].sum()  # Green hue range
@@ -309,31 +321,61 @@ class DecisionEngine:
         # Blue dominance (sky/water)
         blue_range = h_hist[90:130].sum()
         
-        # Gray/low saturation (urban/indoor)
+        # Gray/low saturation 
         low_saturation = s_hist[:50].sum()
         
-        # Average saturation
+        # Average saturation and value (brightness)
         avg_saturation = np.mean(hsv[:, :, 1])
+        avg_value = np.mean(hsv[:, :, 2])
         
-        # Decision rules
+        # Check for high brightness variation (skyline with lights)
+        value_variance = np.var(hsv[:, :, 2])
+        has_high_value_variance = value_variance > 2000
+        
+        # Check for presence of both dark and bright regions (city at night/dusk)
+        dark_pixels = v_hist[:80].sum()  # Dark regions
+        bright_pixels = v_hist[180:].sum()  # Bright regions
+        has_contrast_regions = dark_pixels > 0.2 and bright_pixels > 0.1
+        
+        # Decision rules - improved for urban detection
+        
+        # Nature/Forest: High green, good saturation
         if green_range > 0.3 and avg_saturation > 80:
             if edge_density < 0.05:
                 return SceneType.FOREST
             return SceneType.NATURE
         
-        if blue_range > 0.4:
-            if edge_density < 0.03:
-                return SceneType.UNDERWATER
+        # Aerial: High blue (sky), low edge density
+        if blue_range > 0.4 and edge_density < 0.03:
             return SceneType.AERIAL
         
-        if low_saturation > 0.5:
-            if edge_density > 0.08:
-                return SceneType.URBAN
-            return SceneType.INDOOR
+        # Urban: Detect by edge density, structure, or night cityscape characteristics
+        # - High edge density suggests buildings/structures
+        # - High contrast with dark/bright regions suggests city lights
+        # - High value variance suggests mixed lighting (buildings with lights)
+        if edge_density > 0.05:
+            return SceneType.URBAN
         
-        if edge_density > 0.1:
+        if has_high_value_variance and has_contrast_regions:
+            return SceneType.URBAN
+        
+        # Industrial: Very high edge density with low color variance
+        if edge_density > 0.12 and color_variance < 0.3:
             return SceneType.INDUSTRIAL
         
+        # Blue dominance with some edges -> could be waterfront
+        if blue_range > 0.2 and edge_density > 0.03:
+            return SceneType.URBAN  # Likely urban waterfront
+        
+        # Indoor: Low saturation AND low edge density AND uniform lighting
+        if low_saturation > 0.6 and edge_density < 0.04 and not has_high_value_variance:
+            return SceneType.INDOOR
+        
+        # Underwater: High blue, very low edge density
+        if blue_range > 0.5 and edge_density < 0.02:
+            return SceneType.UNDERWATER
+        
+        # Default to UNKNOWN - will trigger LLM analysis
         return SceneType.UNKNOWN
     
     def _quick_object_count(self, image_data: bytes) -> int:

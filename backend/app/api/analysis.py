@@ -470,9 +470,17 @@ async def analyze_image(
         db.commit()
         db.refresh(detection)
         
+        # Merge database detection with enhanced result fields
+        detection_dict = detection.to_dict(include_boxes=True, include_location=True)
+        
+        # Add enhanced analysis fields from the result
+        detection_dict['scene_brief'] = result.scene_brief
+        detection_dict['scene_classification'] = result.scene_classification
+        detection_dict['high_confidence_counts'] = result.high_confidence_counts
+        
         return {
             "success": True,
-            "detection": detection.to_dict(include_boxes=True, include_location=True),
+            "detection": detection_dict,
             "environment_analysis_id": env_analysis.id,
             "analysis_method": result.analysis_method.value,
             "decision_factors": result.analysis_metadata.get('decision_factors', {}),
@@ -616,6 +624,9 @@ async def analyze_video(
                 # Build frame result with timestamp info and images
                 frame_result = {
                     **detection.to_dict(include_boxes=True),
+                    'scene_brief': result.scene_brief,
+                    'scene_classification': result.scene_classification,
+                    'high_confidence_counts': result.high_confidence_counts,
                     'frame_timestamp': timestamp,
                     'frame_timestamp_formatted': timestamp_formatted,
                     'extraction_index': extraction_index,

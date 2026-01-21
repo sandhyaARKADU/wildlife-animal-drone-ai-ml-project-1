@@ -33,7 +33,7 @@ const HomePage: React.FC = () => {
 
   // Main navigation items (views within this page)
   const navItems: { id: ViewType; label: string; icon: React.ReactNode }[] = [
-    { id: 'detection', label: 'Detection', icon: <SearchIcon size={20} /> },
+    { id: 'detection', label: 'Analysis', icon: <SearchIcon size={20} /> },
     { id: 'compare', label: 'Compare', icon: <CompareIcon size={20} /> },
     { id: 'reports', label: 'Reports', icon: <ChartIcon size={20} /> },
     { id: 'bulk', label: 'Bulk Upload', icon: <UploadIcon size={20} /> },

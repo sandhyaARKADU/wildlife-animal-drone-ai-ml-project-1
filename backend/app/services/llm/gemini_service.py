@@ -88,7 +88,10 @@ class GeminiVisionService:
             ]
             
             return {
+                'scene_brief': result.get('scene_brief', ''),
+                'scene_classification': result.get('scene_classification', 'mixed_other'),
                 'scene_summary': result.get('scene_summary', ''),
+                'high_confidence_counts': result.get('high_confidence_counts', {}),
                 'primary_objects': result.get('primary_objects', {}),
                 'environment': result.get('environment', {}),
                 'notable_features': result.get('notable_features', []),
@@ -111,49 +114,77 @@ class GeminiVisionService:
     def _build_prompt(self, sensitivity: str, include_text: bool, detailed: bool) -> str:
         """Build the analysis prompt based on options"""
         
-        base_prompt = """You are an advanced AI vision system capable of detecting and analyzing ANYTHING in an image.
+        base_prompt = """You are an advanced AI vision system for comprehensive image and video analysis.
 
-## YOUR TASK: COMPREHENSIVE IMAGE ANALYSIS
+## YOUR TASK: COMPREHENSIVE IMAGE/VIDEO ANALYSIS
 
-Analyze this image thoroughly and detect ALL visible elements:
+### FIRST: PROVIDE A SCENE BRIEF (2-3 sentences)
+Start by describing WHAT this image/video shows overall. What is the main subject? What type of scene is this? Give a brief, informative summary that captures the essence of the visual content.
 
-### 1. OBJECT DETECTION (Detect EVERYTHING)
-- **Animals**: Wildlife, pets, birds, fish, insects, marine life - identify species when possible
-- **Plants & Vegetation**: Trees (type & count), flowers, crops, grass, shrubs
-- **People**: Count, activities, clothing, age groups
-- **Vehicles**: Cars, trucks, bikes, planes, boats, drones - include make/model if visible
-- **Buildings & Structures**: Houses, offices, bridges, landmarks, monuments
-- **Equipment & Tools**: Machinery, electronics, furniture, appliances
-- **Products & Objects**: Food, clothing, sports equipment, art, toys
-- **Text & Signs**: Read ALL visible text, signs, logos, labels, license plates
+### SCENE CLASSIFICATION
+Classify this scene into one of these categories:
+- **Urban City**: Skyscrapers, city streets, downtown areas, metropolitan scenes
+- **Suburban**: Residential neighborhoods, houses, suburbs
+- **Rural/Countryside**: Farmland, fields, countryside landscapes
+- **Forest/Woodland**: Dense trees, forest areas, woodland
+- **Coastal/Beach**: Ocean, beaches, shorelines, coastal areas
+- **Wetland/Mangrove**: Mangrove forests, swamps, marshes, wetlands
+- **Water Body**: Lakes, rivers, ponds, reservoirs
+- **Mountain/Highland**: Mountains, hills, elevated terrain
+- **Desert/Arid**: Desert landscapes, arid regions
+- **Indoor**: Interior spaces, buildings inside
+- **Mixed/Other**: Combination or other scene types
 
-### 2. ENVIRONMENT ANALYSIS
-- **Scene Type**: Indoor/outdoor, urban/rural, aerial/ground level
-- **Location Type**: Specific environment (office, park, street, beach, forest, etc.)
-- **Weather & Lighting**: Time of day, weather conditions, lighting quality
-- **Terrain & Ground**: Surface type, condition, materials
-- **Water Features**: Any water bodies, condition, type
-- **Air Quality**: Visible indicators (smoke, haze, etc.)
+### COMPREHENSIVE OBJECT DETECTION
 
-### 3. COMPREHENSIVE ASSESSMENT
-- **Scene Summary**: What is happening in this image? What's the main subject?
-- **Notable Features**: Unique, interesting, or important elements
-- **Quality Assessment**: Image quality, visibility, any issues
-- **Context Clues**: What can you infer about the location, time, purpose?
+Detect and count ALL visible elements. **IMPORTANT: Only include counts for objects with ≥90% confidence.**
 
-### 4. BOUNDING BOXES
-For EACH significant object detected:
-- Provide normalized coordinates (0-1 range): xmin, ymin, xmax, ymax
-- Include descriptive label and confidence score
-- Categorize: animal, tree, plant, vehicle, building, person, object, water, text, other
+#### Natural Elements:
+- **Trees**: Count total trees, identify types (mangrove trees, palm trees, pine trees, oak, etc.)
+- **Vegetation**: Grass, shrubs, bushes, flowers, crops
+- **Water**: Rivers, lakes, ocean, ponds, streams, puddles
+- **Sky**: Clear, cloudy, sunset, sunrise
+- **Terrain**: Plain land, hills, mountains, beaches, soil
 
-### IMPORTANT GUIDELINES:
-1. Be THOROUGH - detect and describe EVERYTHING visible
-2. Be SPECIFIC - use precise names, species, brands, types when identifiable
-3. Be ACCURATE - only report what you can see, indicate uncertainty when appropriate
-4. Count ACCURATELY - provide exact counts or estimates with ranges
-5. For text/OCR - read ALL visible text, even partial
-6. Include CONTEXT - what's the story this image tells?"""
+#### Wildlife & Animals:
+- **Birds**: Species and count (eagles, herons, pelicans, sparrows, etc.)
+- **Mammals**: Species and count (deer, elephants, dogs, cats, etc.)
+- **Marine Life**: Fish, dolphins, turtles, etc.
+- **Other Animals**: Reptiles, insects, etc.
+
+#### Human & Urban Elements:
+- **People**: Count and activities
+- **Buildings**: Houses, offices, skyscrapers, shops, warehouses
+- **Infrastructure**: Roads, bridges, power lines, poles
+- **Vehicles**: Cars, trucks, boats, planes
+
+#### Other Objects:
+- **Equipment**: Machinery, tools, furniture
+- **Signs & Text**: Read all visible text
+
+### ENVIRONMENT ANALYSIS
+- Scene type (indoor/outdoor)
+- Location type (specific environment)
+- Weather conditions visible
+- Lighting conditions
+- Time of day estimate
+
+### HIGH CONFIDENCE COUNTS (≥90% confidence only)
+Provide a separate section listing ONLY objects you can count with ≥90% certainty:
+- Format: "object_name: count"
+- Example: "trees: 15", "birds: 3", "buildings: 2"
+
+### BOUNDING BOXES
+For each significant object:
+- Normalized coordinates (0-1): xmin, ymin, xmax, ymax
+- Label, confidence score, category
+
+### GUIDELINES:
+1. **SCENE BRIEF FIRST** - Always start with 2-3 sentence overview
+2. **BE SPECIFIC** - Use precise names (mangrove tree vs just tree, skyscraper vs building)
+3. **HIGH CONFIDENCE COUNTS** - Only count objects you're ≥90% sure about
+4. **CLASSIFY THE SCENE** - What type of environment is this?
+5. **BE THOROUGH** - Detect everything visible"""
 
         sensitivity_modifiers = {
             'low': """
@@ -213,9 +244,37 @@ Return your analysis as structured JSON following the exact schema provided. Be 
         return {
             "type": "object",
             "properties": {
+                "scene_brief": {
+                    "type": "string",
+                    "description": "2-3 sentence overview of what this image shows - the main subject and scene type"
+                },
+                "scene_classification": {
+                    "type": "string",
+                    "enum": ["urban_city", "suburban", "rural_countryside", "forest_woodland", "coastal_beach", "wetland_mangrove", "water_body", "mountain_highland", "desert_arid", "indoor", "mixed_other"],
+                    "description": "Primary classification of the scene type"
+                },
                 "scene_summary": {
                     "type": "string",
-                    "description": "Comprehensive summary of EVERYTHING visible in the image"
+                    "description": "Comprehensive detailed summary of EVERYTHING visible in the image"
+                },
+                "high_confidence_counts": {
+                    "type": "object",
+                    "description": "Object counts with >=90% confidence only",
+                    "properties": {
+                        "trees": {"type": "integer"},
+                        "buildings": {"type": "integer"},
+                        "people": {"type": "integer"},
+                        "vehicles": {"type": "integer"},
+                        "birds": {"type": "integer"},
+                        "animals": {"type": "integer"},
+                        "water_bodies": {"type": "integer"},
+                        "skyscrapers": {"type": "integer"},
+                        "houses": {"type": "integer"},
+                        "mangrove_trees": {"type": "integer"},
+                        "palm_trees": {"type": "integer"},
+                        "boats": {"type": "integer"},
+                        "roads": {"type": "integer"}
+                    }
                 },
                 "primary_objects": {
                     "type": "object",
@@ -374,7 +433,7 @@ Return your analysis as structured JSON following the exact schema provided. Be 
                     }
                 }
             },
-            "required": ["scene_summary", "primary_objects", "environment", "confidence", "bounding_boxes", "detected_categories", "objects_count"]
+            "required": ["scene_brief", "scene_classification", "scene_summary", "high_confidence_counts", "primary_objects", "environment", "confidence", "bounding_boxes", "detected_categories", "objects_count"]
         }
 
 

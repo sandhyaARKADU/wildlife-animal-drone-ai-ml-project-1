@@ -286,11 +286,22 @@ class BatchProcessor:
         # Get or create mission
         mission = db.query(Mission).filter(Mission.id == mission_id).first()
         if not mission:
+            # Map source_type to valid Mission ENUM values
+            # Mission ENUM: 'upload', 's3', 'gdrive', 'azure', 'local'
+            mission_source_type_map = {
+                'local_upload': 'upload',
+                's3_import': 's3',
+                'gdrive_import': 'gdrive',
+                'azure_import': 'azure',
+                'gcs_import': 'local',  # GCS not in ENUM, fallback to 'local'
+            }
+            mission_source_type = mission_source_type_map.get(source_type, 'upload')
+            
             mission = Mission(
                 id=mission_id,
                 user_id=user_id,
                 name=f"Batch Analysis {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
-                source_type=source_type,
+                source_type=mission_source_type,
                 status='processing'
             )
             db.add(mission)
@@ -419,11 +430,17 @@ class BatchProcessor:
         # Get or create mission
         mission = db.query(Mission).filter(Mission.id == mission_id).first()
         if not mission:
+            # Map storage provider to valid Mission ENUM values
+            # Mission ENUM: 'upload', 's3', 'gdrive', 'azure', 'local'
+            provider = storage_config.provider if storage_config else 's3'
+            provider_map = {'google_drive': 'gdrive', 'gcs': 'local'}
+            mission_source_type = provider_map.get(provider, provider)
+            
             mission = Mission(
                 id=mission_id,
                 user_id=user_id,
-                name=f"S3 Import {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
-                source_type='s3_import',
+                name=f"Cloud Import {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
+                source_type=mission_source_type,
                 status='processing'
             )
             db.add(mission)

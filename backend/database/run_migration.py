@@ -33,6 +33,24 @@ def add_column_if_not_exists(connection, table_name, column_name, column_def):
         print(f"  Column already exists: {table_name}.{column_name}")
         return False
 
+def add_index_if_not_exists(connection, table_name, index_name, column_name):
+    """Add index if it doesn't exist"""
+    result = connection.execute(text("""
+        SELECT COUNT(*) 
+        FROM INFORMATION_SCHEMA.STATISTICS 
+        WHERE TABLE_SCHEMA = DATABASE() 
+        AND TABLE_NAME = :table_name 
+        AND INDEX_NAME = :index_name
+    """), {"table_name": table_name, "index_name": index_name})
+    count = result.scalar()
+    if count == 0:
+        print(f"  Adding index: {index_name} on {table_name}.{column_name}")
+        connection.execute(text(f"CREATE INDEX {index_name} ON {table_name}({column_name})"))
+        return True
+    else:
+        print(f"  Index already exists: {index_name}")
+        return False
+
 def run_migration():
     """Run the migration to add missing columns"""
     print("Starting database migration...")
@@ -49,7 +67,13 @@ def run_migration():
             add_column_if_not_exists(connection, "detections", "environment", "JSON NULL")
             add_column_if_not_exists(connection, "detections", "notable_features", "JSON NULL")
             add_column_if_not_exists(connection, "detections", "analysis_mode", "VARCHAR(20) DEFAULT 'llm'")
+            add_column_if_not_exists(connection, "detections", "decision_method", "VARCHAR(20) NULL")
+            add_column_if_not_exists(connection, "detections", "image_complexity", "FLOAT NULL")
+            add_column_if_not_exists(connection, "detections", "batch_job_id", "VARCHAR(36) NULL")
             add_column_if_not_exists(connection, "detections", "created_at", "DATETIME DEFAULT CURRENT_TIMESTAMP")
+            
+            # Add index for batch_job_id
+            add_index_if_not_exists(connection, "detections", "idx_detections_batch_job_id", "batch_job_id")
             
             # Bounding boxes table
             print("\n[2] Updating 'bounding_boxes' table...")

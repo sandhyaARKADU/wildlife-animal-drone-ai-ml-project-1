@@ -27,6 +27,7 @@ import {
   TargetIcon,
   VideoIcon,
 } from './icons/Icons';
+import FullPageLoader from './FullPageLoader';
 
 interface Detection {
   id: string;
@@ -368,6 +369,17 @@ const ObjectDetector: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto">
+      {/* Full Page Loader */}
+      <FullPageLoader
+        isVisible={isAnalyzing}
+        title={mode === 'VIDEO' ? 'Analyzing Video...' : 'Analyzing Image...'}
+        subtitle={mode === 'VIDEO' 
+          ? 'Extracting and analyzing video frames. This may take a moment.'
+          : 'AI is processing your image for object detection.'
+        }
+        mode={mode === 'VIDEO' ? 'video' : 'image'}
+      />
+
       {/* Header */}
       <div className="glass-panel rounded-xl p-6 mb-6">
         <div className="flex items-center justify-between">

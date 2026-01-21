@@ -15,10 +15,10 @@ const OverviewPage: React.FC = () => {
       <div>
         <h1 className="text-3xl font-bold text-white mb-4 flex items-center gap-3">
           <TreeIcon size={32} className="text-emerald-400" />
-          EcoScan - System Overview
+          Image/Video Analysis - System Overview
         </h1>
         <p className="text-gray-300 leading-relaxed">
-          EcoScan is an AI-powered analysis system featuring a <span className="text-emerald-400 font-semibold">Smart Analysis Engine</span> for 
+          Image/Video Analysis is an AI-powered analysis system featuring a <span className="text-emerald-400 font-semibold">Smart Analysis Engine</span> for 
           <span className="text-emerald-400 font-semibold"> environmental monitoring</span>, 
           <span className="text-emerald-400 font-semibold"> wildlife detection</span>, and 
           <span className="text-emerald-400 font-semibold"> change detection</span> from drone imagery and other sources.

@@ -66,9 +66,9 @@ const DocumentationPage: React.FC = () => {
 const OverviewSection: React.FC = () => (
   <div className="space-y-6">
     <div>
-      <h3 className="text-2xl font-bold text-white mb-4">🌳 EcoScan - System Overview</h3>
+      <h3 className="text-2xl font-bold text-white mb-4">🌳 Image/Video Analysis - System Overview</h3>
       <p className="text-gray-300 leading-relaxed">
-        EcoScan is an AI-powered analysis system for <span className="text-emerald-400 font-semibold">mangrove forest health monitoring</span> and <span className="text-emerald-400 font-semibold">wildlife detection</span> from drone imagery.
+        Image/Video Analysis is an AI-powered analysis system for <span className="text-emerald-400 font-semibold">mangrove forest health monitoring</span> and <span className="text-emerald-400 font-semibold">wildlife detection</span> from drone imagery.
       </p>
     </div>
 

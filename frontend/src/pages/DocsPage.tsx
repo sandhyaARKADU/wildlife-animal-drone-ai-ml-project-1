@@ -51,7 +51,7 @@ const DocsPage: React.FC = () => {
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:shadow-emerald-500/40 transition-shadow">
                   <LeafIcon size={22} />
                 </div>
-                <span className="text-xl font-bold text-white">EcoScan AI</span>
+                <span className="text-xl font-bold text-white">Image/Video Analysis</span>
               </Link>
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-blue-500/10 border border-blue-500/30 rounded-full">
                 <BookIcon size={14} className="text-blue-400" />

@@ -32,7 +32,7 @@ const TrainingPage: React.FC = () => {
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:shadow-emerald-500/40 transition-shadow">
                     <LeafIcon size={22} />
                   </div>
-                  <span className="text-xl font-bold text-white">EcoScan AI</span>
+                  <span className="text-xl font-bold text-white">Image/Video Analysis</span>
                 </Link>
                 <div className="hidden sm:flex items-center">
                   <ChevronRightIcon size={16} className="text-slate-600 mx-2" />
@@ -103,7 +103,7 @@ const TrainingPage: React.FC = () => {
         {/* Footer */}
         <footer className="border-t border-slate-800/50 bg-slate-900/50 backdrop-blur-sm">
           <div className="max-w-[1400px] mx-auto px-6 py-4 text-center">
-            <p className="text-slate-500 text-sm">EcoScan AI - Model Training & Management</p>
+            <p className="text-slate-500 text-sm">Image/Video Analysis - Model Training & Management</p>
           </div>
         </footer>
       </div>

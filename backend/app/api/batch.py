@@ -32,6 +32,17 @@ class S3ImportRequest(BaseModel):
     max_frames: int = 30
 
 
+class GoogleDriveImportRequest(BaseModel):
+    storage_config_id: str
+    folder_id: str
+    mission_id: Optional[str] = None
+    recursive: bool = False
+    extensions: Optional[List[str]] = None
+    max_files: int = 100
+    frame_interval: float = 1.0
+    max_frames: int = 30
+
+
 class AnalysisOptionsRequest(BaseModel):
     sensitivity: str = 'medium'
     prefer_speed: bool = False
@@ -193,6 +204,85 @@ async def submit_s3_import(
             "paths": path_list,
             "status": "queued",
             "message": f"S3 import job submitted. Use /jobs/{job_id} to track progress."
+        }
+        
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/gdrive-import")
+async def submit_gdrive_import(
+    storage_config_id: str = Form(...),
+    folder_id: str = Form(...),
+    mission_id: Optional[str] = Form(None),
+    recursive: bool = Form(False),
+    extensions: Optional[str] = Form(None),  # Comma-separated
+    max_files: int = Form(100),
+    sensitivity: str = Form('medium'),
+    frame_interval: float = Form(1.0),
+    max_frames: int = Form(30),
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Submit Google Drive import job for async processing.
+    Returns job_id immediately for progress tracking.
+    
+    Args:
+        storage_config_id: Storage configuration ID for Google Drive
+        folder_id: Google Drive folder ID to import from
+        mission_id: Optional mission ID
+        recursive: Whether to import subfolders recursively
+        extensions: Comma-separated list of extensions (default: all images/videos)
+        max_files: Maximum files to import
+        sensitivity: Detection sensitivity
+        frame_interval: For videos - seconds between frame extractions
+        max_frames: For videos - maximum frames per video
+    
+    Returns:
+        job_id for tracking progress
+    """
+    try:
+        # Parse extensions
+        ext_list = [e.strip() for e in extensions.split(',')] if extensions else None
+        
+        # Generate mission ID if not provided
+        if not mission_id:
+            mission_id = f"gdrive-import-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}"
+        
+        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        
+        # Analysis options
+        analysis_options = {
+            'sensitivity': sensitivity,
+            'frame_interval': frame_interval,
+            'max_frames': max_frames
+        }
+        
+        # Submit job using the storage import method with folder_id as path
+        processor = get_batch_processor()
+        job_id = await processor.submit_s3_import_job(
+            db=db,
+            storage_config_id=storage_config_id,
+            paths=[folder_id],  # Use folder ID as the path
+            mission_id=mission_id,
+            user_id=user_id,
+            recursive=recursive,
+            extensions=ext_list,
+            max_files=max_files,
+            analysis_options=analysis_options
+        )
+        
+        return {
+            "success": True,
+            "job_id": job_id,
+            "mission_id": mission_id,
+            "storage_config_id": storage_config_id,
+            "folder_id": folder_id,
+            "status": "queued",
+            "message": f"Google Drive import job submitted. Use /jobs/{job_id} to track progress."
         }
         
     except ValueError as e:

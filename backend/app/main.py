@@ -110,8 +110,23 @@ app.add_middleware(
     allow_headers=settings.CORS_ALLOW_HEADERS,
 )
 
+# Setup rate limiting (optional - requires slowapi)
+try:
+    from app.middleware.rate_limiter import setup_rate_limiter
+    setup_rate_limiter(app)
+except ImportError:
+    print("[INFO] Rate limiting disabled - slowapi not installed")
+
+# Setup request logging middleware
+try:
+    from app.middleware.request_logger import setup_request_logging
+    setup_request_logging(app, log_bodies=settings.DEBUG, slow_threshold_ms=2000.0)
+except ImportError:
+    print("[INFO] Request logging disabled - middleware not available")
+
 # Register routers
 from app.api import auth, missions, detections, storage, locations, analysis, ml, environment, reports, batch
+from app.api import websocket as ws_api
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(missions.router, prefix="/api/v1/missions", tags=["Missions"])
@@ -123,6 +138,17 @@ app.include_router(ml.router)  # ML models API - /api/v1/ml/*
 app.include_router(environment.router)  # Environment analysis & comparison - /api/v1/environment/*
 app.include_router(reports.router)  # Reports API - /api/v1/reports/*
 app.include_router(batch.router, prefix="/api/v1/batch", tags=["Batch"])  # Batch processing API
+app.include_router(ws_api.router, prefix="/api/v1", tags=["WebSocket"])  # WebSocket API
+
+
+# Setup structured logging
+try:
+    from app.observability.logging import setup_logging
+    log_level = "DEBUG" if settings.DEBUG else "INFO"
+    setup_logging(log_level=log_level, json_format=not settings.DEBUG)
+    print(f"[OK] Structured logging enabled (level={log_level})")
+except ImportError:
+    print("[INFO] Structured logging disabled - structlog not installed")
 
 
 # Health check endpoint
@@ -137,6 +163,20 @@ async def health_check():
             "environment": settings.ENVIRONMENT
         }
     )
+
+
+# Prometheus metrics endpoint
+@app.get("/metrics", tags=["Monitoring"])
+async def prometheus_metrics():
+    """Prometheus metrics endpoint for monitoring"""
+    try:
+        from app.observability.metrics import metrics_endpoint
+        return metrics_endpoint()
+    except ImportError:
+        return JSONResponse(
+            content={"error": "Prometheus metrics not available"},
+            status_code=501
+        )
 
 
 # Root endpoint

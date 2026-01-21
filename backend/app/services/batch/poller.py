@@ -85,10 +85,10 @@ class StoragePoller:
         
         try:
             # Initialize storage service
-            from app.services.storage_service import StorageFactory
-            storage_service = StorageFactory.create(
+            from app.services.storage import StorageFactory
+            storage_service = StorageFactory.get_service(
                 storage_config.provider,
-                storage_config.get_config()
+                **storage_config.get_config()
             )
             
             # List files

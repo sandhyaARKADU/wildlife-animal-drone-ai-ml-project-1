@@ -1,0 +1,210 @@
+# Docker Compose Configuration for EcoScan Drone AI
+# Supports local development and production deployment
+
+services:
+  # =============================================================================
+  # Core Services
+  # =============================================================================
+  
+  # FastAPI Backend API
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ecoscan-api
+    ports:
+      - "5001:5001"
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - DATABASE_URL=mysql+pymysql://ecoscan:ecoscan_password@mysql:3306/ecoscan_db
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_BACKEND_URL=redis://redis:6379/1
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - CORS_ORIGINS=http://localhost:5173,http://localhost:3000,http://localhost:80
+      - UPLOAD_FOLDER=/app/uploads
+      - THUMBNAIL_FOLDER=/app/thumbnails
+    volumes:
+      - api-uploads:/app/uploads
+      - api-thumbnails:/app/thumbnails
+      - api-reports:/app/reports
+      - yolo-models:/root/.cache/ultralytics
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+    networks:
+      - ecoscan-network
+  
+  # Celery Worker for batch processing
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ecoscan-worker
+    command: celery -A workers.celery_app worker --loglevel=info --concurrency=2
+    environment:
+      - ENVIRONMENT=production
+      - DATABASE_URL=mysql+pymysql://ecoscan:ecoscan_password@mysql:3306/ecoscan_db
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_BACKEND_URL=redis://redis:6379/1
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    volumes:
+      - api-uploads:/app/uploads
+      - api-thumbnails:/app/thumbnails
+      - api-reports:/app/reports
+      - yolo-models:/root/.cache/ultralytics
+    depends_on:
+      - api
+      - redis
+      - mysql
+    restart: unless-stopped
+    networks:
+      - ecoscan-network
+  
+  # Celery Beat for scheduled tasks
+  beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ecoscan-beat
+    command: celery -A workers.celery_app beat --loglevel=info
+    environment:
+      - ENVIRONMENT=production
+      - DATABASE_URL=mysql+pymysql://ecoscan:ecoscan_password@mysql:3306/ecoscan_db
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_BACKEND_URL=redis://redis:6379/1
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - ecoscan-network
+  
+  # React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=http://localhost:5001/api/v1
+    container_name: ecoscan-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - ecoscan-network
+
+  # =============================================================================
+  # Infrastructure Services
+  # =============================================================================
+  
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    container_name: ecoscan-mysql
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=root_password
+      - MYSQL_DATABASE=ecoscan_db
+      - MYSQL_USER=ecoscan
+      - MYSQL_PASSWORD=ecoscan_password
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./backend/database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_password"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - ecoscan-network
+  
+  # Redis for Celery queue and caching
+  redis:
+    image: redis:7-alpine
+    container_name: ecoscan-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - ecoscan-network
+
+  # =============================================================================
+  # Monitoring (Optional)
+  # =============================================================================
+  
+  # Prometheus for metrics collection
+  prometheus:
+    image: prom/prometheus:v2.45.0
+    container_name: ecoscan-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    profiles:
+      - monitoring
+    restart: unless-stopped
+    networks:
+      - ecoscan-network
+  
+  # Grafana for dashboards
+  grafana:
+    image: grafana/grafana:10.0.3
+    container_name: ecoscan-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+    profiles:
+      - monitoring
+    restart: unless-stopped
+    networks:
+      - ecoscan-network
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  ecoscan-network:
+    driver: bridge
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  mysql-data:
+  redis-data:
+  api-uploads:
+  api-thumbnails:
+  api-reports:
+  yolo-models:
+  prometheus-data:
+  grafana-data:

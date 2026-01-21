@@ -3,7 +3,10 @@ import { Link } from 'react-router-dom';
 import ObjectDetector from '../components/ObjectDetector';
 import EnvironmentComparison from '../components/EnvironmentComparison';
 import ReportsModule from '../components/ReportsModule';
-import StorageUploadComponent from '../components/StorageUploadComponent';
+import BulkUploadComponent from '../components/BulkUploadComponent';
+import JobProgressTracker from '../components/JobProgressTracker';
+import BatchResultsView from '../components/BatchResultsView';
+import type { BatchJob, Detection } from '../services/batchService';
 import {
   SearchIcon,
   CompareIcon,
@@ -13,20 +16,27 @@ import {
   BookIcon,
   MoreHorizontalIcon,
   LeafIcon,
+  UploadIcon,
+  LayersIcon,
 } from '../components/icons/Icons';
 
-type ViewType = 'detection' | 'compare' | 'reports' | 'storage';
+type ViewType = 'detection' | 'compare' | 'reports' | 'bulk';
 
 const HomePage: React.FC = () => {
   const [currentView, setCurrentView] = useState<ViewType>('detection');
   const [showMenu, setShowMenu] = useState(false);
+  
+  // Bulk Upload state
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
+  const [completedJobId, setCompletedJobId] = useState<string | null>(null);
+  const [bulkUploadError, setBulkUploadError] = useState<string | null>(null);
 
   // Main navigation items (views within this page)
   const navItems: { id: ViewType; label: string; icon: React.ReactNode }[] = [
     { id: 'detection', label: 'Detection', icon: <SearchIcon size={20} /> },
     { id: 'compare', label: 'Compare', icon: <CompareIcon size={20} /> },
     { id: 'reports', label: 'Reports', icon: <ChartIcon size={20} /> },
-    { id: 'storage', label: 'Cloud Storage', icon: <CloudIcon size={20} /> },
+    { id: 'bulk', label: 'Bulk Upload', icon: <UploadIcon size={20} /> },
   ];
 
   // "More" dropdown menu items (links to other routes)
@@ -36,10 +46,32 @@ const HomePage: React.FC = () => {
     icon: React.ReactNode; 
     description: string;
   }[] = [
-    { path: '/batch', label: 'Batch Upload', icon: <CloudIcon size={20} />, description: 'Bulk file processing & S3 import' },
+    { path: '/storage', label: 'Cloud Storage', icon: <CloudIcon size={20} />, description: 'Connect S3, GCS, Azure, Google Drive' },
     { path: '/training', label: 'Model Training', icon: <BrainIcon size={20} />, description: 'Train and manage ML models' },
     { path: '/docs', label: 'Documentation', icon: <BookIcon size={20} />, description: 'API reference & guides' },
   ];
+  
+  // Bulk upload handlers
+  const handleJobSubmitted = (jobId: string) => {
+    setActiveJobId(jobId);
+    setBulkUploadError(null);
+  };
+  
+  const handleJobComplete = (job: BatchJob) => {
+    if (job.status === 'completed') {
+      setCompletedJobId(job.job_id);
+      setActiveJobId(null);
+    }
+  };
+  
+  const handleBulkUploadError = (error: string) => {
+    setBulkUploadError(error);
+  };
+  
+  const handleDetectionClick = (detection: Detection) => {
+    // Could open a modal with detection details
+    console.log('Detection clicked:', detection);
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
@@ -140,25 +172,72 @@ const HomePage: React.FC = () => {
             {currentView === 'detection' && <ObjectDetector />}
             {currentView === 'compare' && <EnvironmentComparison />}
             {currentView === 'reports' && <ReportsModule />}
-            {currentView === 'storage' && (
+            {currentView === 'bulk' && (
               <div className="space-y-6">
-                {/* Storage Header */}
+                {/* Bulk Upload Header */}
                 <div className="glass-panel rounded-xl p-6">
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
-                      <CloudIcon size={26} />
+                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+                      <UploadIcon size={26} />
                     </div>
                     <div>
-                      <h2 className="text-2xl font-bold text-white">Cloud Storage Integration</h2>
-                      <p className="text-gray-400">Connect to cloud storage providers for batch processing and automated analysis</p>
+                      <h2 className="text-2xl font-bold text-white">Bulk Upload</h2>
+                      <p className="text-gray-400">Upload multiple images and videos for batch analysis with progress tracking</p>
                     </div>
                   </div>
                 </div>
                 
-                {/* Storage Component */}
-                <div className="glass-panel rounded-xl p-6">
-                  <StorageUploadComponent />
-                </div>
+                {/* Error Banner */}
+                {bulkUploadError && (
+                  <div className="flex items-center gap-3 bg-red-900/30 border border-red-500/50 rounded-lg p-4 text-red-200">
+                    <span className="flex-1">{bulkUploadError}</span>
+                    <button 
+                      onClick={() => setBulkUploadError(null)}
+                      className="text-red-400 hover:text-red-300 text-xl"
+                    >
+                      &times;
+                    </button>
+                  </div>
+                )}
+                
+                {/* Show active job progress or completed results */}
+                {activeJobId ? (
+                  <div className="glass-panel rounded-xl p-6">
+                    <JobProgressTracker
+                      jobId={activeJobId}
+                      onComplete={handleJobComplete}
+                      onError={handleBulkUploadError}
+                    />
+                  </div>
+                ) : completedJobId ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                        <LayersIcon size={20} className="text-emerald-400" />
+                        Analysis Results
+                      </h3>
+                      <button
+                        onClick={() => setCompletedJobId(null)}
+                        className="text-sm text-gray-400 hover:text-white transition-colors"
+                      >
+                        &larr; New Upload
+                      </button>
+                    </div>
+                    <div className="glass-panel rounded-xl p-6">
+                      <BatchResultsView
+                        jobId={completedJobId}
+                        onDetectionClick={handleDetectionClick}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="glass-panel rounded-xl p-6">
+                    <BulkUploadComponent
+                      onJobSubmitted={handleJobSubmitted}
+                      onError={handleBulkUploadError}
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>

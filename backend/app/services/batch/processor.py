@@ -1,10 +1,15 @@
 """
 Batch Processor - Handles batch analysis of multiple images/videos
 Supports async processing with background jobs, progress tracking, and cloud storage sources
+
+Supports two processing modes:
+1. Celery-based (recommended for production): Jobs are queued in Redis and processed by Celery workers
+2. In-memory asyncio (for development): Jobs are processed in the API process using asyncio
 """
 import uuid
 import asyncio
 import json
+import base64
 from datetime import datetime
 from typing import Optional, List, Dict, Any, Callable, Tuple
 from dataclasses import dataclass, field
@@ -15,6 +20,17 @@ import traceback
 
 from sqlalchemy.orm import Session
 from app.database import SessionLocal
+
+# Check if Celery is available
+CELERY_AVAILABLE = False
+try:
+    from celery import Celery
+    CELERY_AVAILABLE = True
+except ImportError:
+    pass
+
+# Configuration: Use Celery if available and REDIS_URL is set
+USE_CELERY = CELERY_AVAILABLE and os.getenv('REDIS_URL', None) is not None
 
 
 class BatchJobStatus(Enum):
@@ -306,21 +322,53 @@ class BatchProcessor:
                 'status': FileStatus.PENDING.value
             })
         
-        # Add to job queue
-        self._job_queue.add_job(job_id, {
-            'files_data': supported_files,
-            'mission_id': mission_id,
-            'user_id': user_id,
-            'analysis_options': analysis_options,
-            'file_details': file_details,
-            'status': BatchJobStatus.QUEUED
-        })
-        
-        # Start background processing with its own database session
-        task = asyncio.create_task(
-            self._process_batch_background(job_id, supported_files, mission_id, analysis_options)
-        )
-        self._job_queue.register_task(job_id, task)
+        # Choose processing method: Celery (production) or asyncio (development)
+        if USE_CELERY:
+            # Use Celery for persistent job queue
+            from workers.batch_worker import process_batch_files
+            
+            # Encode files for Celery (JSON serialization)
+            files_data_encoded = [
+                {
+                    'filename': filename,
+                    'data_base64': base64.b64encode(data).decode('utf-8')
+                }
+                for filename, data in supported_files
+            ]
+            
+            # Submit to Celery
+            celery_task = process_batch_files.delay(
+                job_id=job_id,
+                files_data_encoded=files_data_encoded,
+                mission_id=mission_id,
+                user_id=user_id,
+                analysis_options=analysis_options
+            )
+            
+            # Store Celery task ID for cancellation
+            batch_job.celery_task_id = celery_task.id
+            db.commit()
+            
+            print(f"[Celery] Batch job {job_id} submitted with task ID {celery_task.id}")
+        else:
+            # Use in-memory asyncio (development fallback)
+            # Add to job queue
+            self._job_queue.add_job(job_id, {
+                'files_data': supported_files,
+                'mission_id': mission_id,
+                'user_id': user_id,
+                'analysis_options': analysis_options,
+                'file_details': file_details,
+                'status': BatchJobStatus.QUEUED
+            })
+            
+            # Start background processing with its own database session
+            task = asyncio.create_task(
+                self._process_batch_background(job_id, supported_files, mission_id, analysis_options)
+            )
+            self._job_queue.register_task(job_id, task)
+            
+            print(f"[Asyncio] Batch job {job_id} submitted for in-memory processing")
         
         return job_id
     
@@ -397,27 +445,54 @@ class BatchProcessor:
         db.add(batch_job)
         db.commit()
         
-        # Add to job queue
-        self._job_queue.add_job(job_id, {
-            'storage_config_id': storage_config_id,
-            'paths': paths,
-            'mission_id': mission_id,
-            'user_id': user_id,
-            'recursive': recursive,
-            'extensions': extensions,
-            'max_files': max_files,
-            'analysis_options': analysis_options,
-            'status': BatchJobStatus.QUEUED
-        })
-        
-        # Start background processing with its own database session
-        task = asyncio.create_task(
-            self._process_s3_import_background(
-                job_id, storage_config_id, paths, mission_id,
-                recursive, extensions, max_files, analysis_options
+        # Choose processing method: Celery (production) or asyncio (development)
+        if USE_CELERY:
+            # Use Celery for persistent job queue
+            from workers.batch_worker import process_storage_import
+            
+            # Submit to Celery
+            celery_task = process_storage_import.delay(
+                job_id=job_id,
+                storage_config_id=storage_config_id,
+                paths=paths,
+                mission_id=mission_id,
+                user_id=user_id,
+                recursive=recursive,
+                extensions=extensions,
+                max_files=max_files,
+                analysis_options=analysis_options
             )
-        )
-        self._job_queue.register_task(job_id, task)
+            
+            # Store Celery task ID for cancellation
+            batch_job.celery_task_id = celery_task.id
+            db.commit()
+            
+            print(f"[Celery] Storage import job {job_id} submitted with task ID {celery_task.id}")
+        else:
+            # Use in-memory asyncio (development fallback)
+            # Add to job queue
+            self._job_queue.add_job(job_id, {
+                'storage_config_id': storage_config_id,
+                'paths': paths,
+                'mission_id': mission_id,
+                'user_id': user_id,
+                'recursive': recursive,
+                'extensions': extensions,
+                'max_files': max_files,
+                'analysis_options': analysis_options,
+                'status': BatchJobStatus.QUEUED
+            })
+            
+            # Start background processing with its own database session
+            task = asyncio.create_task(
+                self._process_s3_import_background(
+                    job_id, storage_config_id, paths, mission_id,
+                    recursive, extensions, max_files, analysis_options
+                )
+            )
+            self._job_queue.register_task(job_id, task)
+            
+            print(f"[Asyncio] Storage import job {job_id} submitted for in-memory processing")
         
         return job_id
     
@@ -912,8 +987,15 @@ class BatchProcessor:
         if not job or job.status in [BatchJobStatus.COMPLETED.value, BatchJobStatus.FAILED.value]:
             return False
         
-        # Cancel in queue
-        self._job_queue.cancel_job(job_id)
+        # Cancel based on processing method
+        if USE_CELERY and job.celery_task_id:
+            # Revoke Celery task
+            from workers.celery_app import celery_app
+            celery_app.control.revoke(job.celery_task_id, terminate=True)
+            print(f"[Celery] Revoked task {job.celery_task_id} for job {job_id}")
+        else:
+            # Cancel in-memory asyncio task
+            self._job_queue.cancel_job(job_id)
         
         # Update database
         job.status = BatchJobStatus.CANCELLED.value

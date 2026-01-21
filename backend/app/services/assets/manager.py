@@ -328,9 +328,9 @@ class AssetManager:
         config: Dict
     ) -> str:
         """Save file to cloud storage"""
-        from app.services.storage_service import StorageFactory
+        from app.services.storage import StorageFactory
         
-        storage = StorageFactory.create(provider, config)
+        storage = StorageFactory.get_service(provider, **config)
         
         # Generate path
         date_path = datetime.utcnow().strftime('%Y/%m/%d')

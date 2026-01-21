@@ -123,6 +123,14 @@ export type S3ImportOptions = UploadOptions & {
   maxFiles?: number;
 };
 
+export type GoogleDriveImportOptions = UploadOptions & {
+  storageConfigId: string;
+  folderId: string;
+  recursive?: boolean;
+  extensions?: string[];
+  maxFiles?: number;
+};
+
 // ============================================================================
 // Service Functions
 // ============================================================================
@@ -179,6 +187,36 @@ export async function submitS3Import(
   formData.append('max_frames', (options.maxFrames || 30).toString());
   
   const response = await api.post('/batch/s3-import', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  
+  return response.data;
+}
+
+/**
+ * Submit Google Drive import job for async processing
+ */
+export async function submitGoogleDriveImport(
+  options: GoogleDriveImportOptions
+): Promise<{ success: boolean; job_id: string; mission_id: string }> {
+  const formData = new FormData();
+  
+  formData.append('storage_config_id', options.storageConfigId);
+  formData.append('folder_id', options.folderId);
+  
+  if (options.missionId) {
+    formData.append('mission_id', options.missionId);
+  }
+  formData.append('recursive', (options.recursive || false).toString());
+  if (options.extensions && options.extensions.length > 0) {
+    formData.append('extensions', options.extensions.join(','));
+  }
+  formData.append('max_files', (options.maxFiles || 100).toString());
+  formData.append('sensitivity', options.sensitivity || 'medium');
+  formData.append('frame_interval', (options.frameInterval || 1.0).toString());
+  formData.append('max_frames', (options.maxFrames || 30).toString());
+  
+  const response = await api.post('/batch/gdrive-import', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   
@@ -351,6 +389,7 @@ export function getStatusBgColor(status: JobStatus): string {
 const batchService = {
   submitBatchUpload,
   submitS3Import,
+  submitGoogleDriveImport,
   getJobStatus,
   getJobResults,
   getJobFiles,

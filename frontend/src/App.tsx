@@ -4,6 +4,7 @@ import HomePage from './pages/HomePage';
 import DocsPage from './pages/DocsPage';
 import TrainingPage from './pages/TrainingPage';
 import BatchUploadPage from './pages/BatchUploadPage';
+import StoragePage from './pages/StoragePage';
 import NotFoundPage from './pages/NotFoundPage';
 
 const App: React.FC = () => {
@@ -12,8 +13,11 @@ const App: React.FC = () => {
       {/* Main App */}
       <Route path="/" element={<HomePage />} />
       
-      {/* Batch Upload */}
+      {/* Bulk Upload (legacy route - redirects functionality now in home) */}
       <Route path="/batch" element={<BatchUploadPage />} />
+      
+      {/* Cloud Storage */}
+      <Route path="/storage" element={<StoragePage />} />
       
       {/* Model Training */}
       <Route path="/training" element={<TrainingPage />} />

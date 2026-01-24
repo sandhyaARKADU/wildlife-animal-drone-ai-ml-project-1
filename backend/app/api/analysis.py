@@ -22,6 +22,7 @@ from app.core.analysis_orchestrator import (
     get_orchestrator
 )
 from app.core.decision_engine import AnalysisMethod
+from app.utils.security import InputValidator, FileValidationError
 
 router = APIRouter(prefix="/api/v1/analyze", tags=["analysis"])
 
@@ -381,6 +382,14 @@ async def analyze_image(
         Detection results with comprehensive object detection
     """
     try:
+        # Validate and read the uploaded file
+        try:
+            image_data, safe_filename = await InputValidator.validate_upload_file(
+                file, file_type='image'
+            )
+        except FileValidationError as e:
+            raise HTTPException(status_code=400, detail=f"File validation failed: {e.message}")
+        
         # Get or create mission
         user_id = current_user.id if current_user else 'guest-user-uuid-0001'
         
@@ -398,9 +407,6 @@ async def analyze_image(
             db.add(mission)
             db.flush()
         
-        # Read image data
-        image_data = await file.read()
-        
         # Create analysis options
         options = AnalysisOptions(
             sensitivity=sensitivity,
@@ -416,12 +422,12 @@ async def analyze_image(
         
         # Save detection to database
         detection = save_detection_result(
-            db, result, mission_id, file.filename
+            db, result, mission_id, safe_filename
         )
         
         # Save environment analysis
         env_analysis = save_environment_analysis(
-            db, result, mission_id, detection.id, file.filename, sensitivity
+            db, result, mission_id, detection.id, safe_filename, sensitivity
         )
         
         # Generate annotated image with bounding boxes
@@ -525,6 +531,14 @@ async def analyze_video(
         Video analysis with detections, summary, and metadata
     """
     try:
+        # Validate and read the uploaded video file
+        try:
+            video_data, safe_filename = await InputValidator.validate_upload_file(
+                file, file_type='video'
+            )
+        except FileValidationError as e:
+            raise HTTPException(status_code=400, detail=f"File validation failed: {e.message}")
+        
         user_id = current_user.id if current_user else 'guest-user-uuid-0001'
         
         # Get or create mission
@@ -540,9 +554,6 @@ async def analyze_video(
             )
             db.add(mission)
             db.flush()
-        
-        # Read video data
-        video_data = await file.read()
         
         # Get video metadata and extract frames
         from app.services.processing import ProcessingService
@@ -593,7 +604,7 @@ async def analyze_video(
                 
                 # Save detection to database
                 detection = save_detection_result(
-                    db, result, mission_id, file.filename, frame_number
+                    db, result, mission_id, safe_filename, frame_number
                 )
                 
                 # Generate annotated frame image with bounding boxes
@@ -690,7 +701,7 @@ async def analyze_video(
         return {
             "success": True,
             "video_metadata": {
-                "filename": file.filename,
+                "filename": safe_filename,
                 "duration_seconds": video_metadata.get('duration', 0),
                 "fps": video_metadata.get('fps', 0),
                 "resolution": f"{video_metadata.get('width', 0)}x{video_metadata.get('height', 0)}",
@@ -765,15 +776,24 @@ async def batch_analyze(
         
         orchestrator = get_orchestrator()
         all_detections = []
+        validation_errors = []
         
         for file in files:
             try:
-                image_data = await file.read()
+                # Validate each file
+                try:
+                    image_data, safe_filename = await InputValidator.validate_upload_file(
+                        file, file_type='image'
+                    )
+                except FileValidationError as e:
+                    validation_errors.append({"filename": file.filename, "error": e.message})
+                    continue
+                
                 result = orchestrator.analyze(image_data, options)
                 
                 if result.count > 0 or result.objects_count > 0:
                     detection = save_detection_result(
-                        db, result, mission_id, file.filename
+                        db, result, mission_id, safe_filename
                     )
                     all_detections.append({
                         **detection.to_dict(include_boxes=True),
@@ -782,6 +802,7 @@ async def batch_analyze(
                     
             except Exception as e:
                 print(f"Error analyzing {file.filename}: {e}")
+                validation_errors.append({"filename": file.filename, "error": str(e)})
                 continue
         
         # Update mission
@@ -796,6 +817,7 @@ async def batch_analyze(
             "detections": all_detections,
             "total_processed": len(files),
             "total_with_detections": len(all_detections),
+            "validation_errors": validation_errors if validation_errors else None,
             "message": f"Batch analysis complete: {len(all_detections)} detections from {len(files)} images (analysis method auto-selected)"
         }
         

@@ -15,6 +15,7 @@ from app.models.user import User
 from app.services.ml_service import MLService
 from app.services.ai_service import AIService, AnalysisOptions
 from app.services.training_service import TrainingService
+from app.utils.security import InputValidator, FileValidationError
 
 router = APIRouter(prefix="/api/v1/ml", tags=["ML Models"])
 
@@ -326,7 +327,13 @@ async def detect_objects(
         Detection results with bounding boxes and classifications
     """
     try:
-        image_data = await file.read()
+        # Validate the uploaded file
+        try:
+            image_data, safe_filename = await InputValidator.validate_upload_file(
+                file, file_type='image'
+            )
+        except FileValidationError as e:
+            raise HTTPException(status_code=400, detail=f"File validation failed: {e.message}")
         
         # Use the MLService with specified model
         ml_service = MLService(model_name=model_id)
@@ -339,6 +346,8 @@ async def detect_objects(
             "timestamp": datetime.utcnow().isoformat()
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -384,16 +393,24 @@ async def start_training(
             "validation_split": validation_split
         }
         
-        # Save uploaded files if any
+        # Validate and save uploaded files if any
         training_data = []
+        validation_errors = []
         if files:
             for file in files:
-                data = await file.read()
-                training_data.append({
-                    "filename": file.filename,
-                    "data": data,
-                    "content_type": file.content_type
-                })
+                try:
+                    # Validate the file (allow images for training)
+                    data, safe_filename = await InputValidator.validate_upload_file(
+                        file, file_type='image'
+                    )
+                    training_data.append({
+                        "filename": safe_filename,
+                        "data": data,
+                        "content_type": file.content_type
+                    })
+                except FileValidationError as e:
+                    validation_errors.append({"filename": file.filename, "error": e.message})
+                    continue
         
         # Start training job
         job_id = training_service.create_training_job(config, training_data)
@@ -499,14 +516,23 @@ async def evaluate_model(
     try:
         training_service = get_training_service()
         
-        # Load test data
+        # Validate and load test data
         test_data = []
         for file in files:
-            data = await file.read()
-            test_data.append({
-                "filename": file.filename,
-                "data": data
-            })
+            try:
+                data, safe_filename = await InputValidator.validate_upload_file(
+                    file, file_type='image'
+                )
+                test_data.append({
+                    "filename": safe_filename,
+                    "data": data
+                })
+            except FileValidationError as e:
+                # Skip invalid files but continue with valid ones
+                continue
+        
+        if not test_data:
+            raise HTTPException(status_code=400, detail="No valid test files provided")
         
         # Run evaluation
         metrics = training_service.evaluate_model(model_id, test_data)

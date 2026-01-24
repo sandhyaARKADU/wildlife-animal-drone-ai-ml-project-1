@@ -6,17 +6,38 @@ import os
 import re
 import time
 import hashlib
-from typing import Dict, Optional, List
+import struct
+from typing import Dict, Optional, List, Tuple
 from datetime import datetime, timedelta
 from functools import wraps
 from collections import defaultdict
+from io import BytesIO
 
-from fastapi import Request, HTTPException, status
+from fastapi import Request, HTTPException, status, UploadFile
 from fastapi.responses import JSONResponse
 
 
 # In-memory rate limiting store (use Redis in production)
 rate_limit_store: Dict[str, List[float]] = defaultdict(list)
+
+
+# Magic number signatures for file type validation
+# Format: {extension: [(offset, magic_bytes), ...]}
+FILE_SIGNATURES = {
+    # Images
+    'jpg': [(0, b'\xff\xd8\xff')],
+    'jpeg': [(0, b'\xff\xd8\xff')],
+    'png': [(0, b'\x89PNG\r\n\x1a\n')],
+    'gif': [(0, b'GIF87a'), (0, b'GIF89a')],
+    'webp': [(0, b'RIFF'), (8, b'WEBP')],
+    'bmp': [(0, b'BM')],
+    # Videos
+    'mp4': [(4, b'ftyp')],  # Common MP4 signature
+    'mov': [(4, b'ftyp'), (4, b'moov'), (4, b'mdat')],
+    'avi': [(0, b'RIFF'), (8, b'AVI ')],
+    'mkv': [(0, b'\x1a\x45\xdf\xa3')],  # EBML header
+    'webm': [(0, b'\x1a\x45\xdf\xa3')],  # Same as MKV (WebM is MKV subset)
+}
 
 
 class RateLimiter:
@@ -113,8 +134,16 @@ def add_security_headers(response):
     return response
 
 
+class FileValidationError(Exception):
+    """Exception raised when file validation fails"""
+    def __init__(self, message: str, error_code: str = "VALIDATION_ERROR"):
+        self.message = message
+        self.error_code = error_code
+        super().__init__(self.message)
+
+
 class InputValidator:
-    """Input validation utilities"""
+    """Input validation utilities for secure file handling"""
     
     # File extension whitelist
     ALLOWED_IMAGE_EXTENSIONS = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'}
@@ -126,6 +155,259 @@ class InputValidator:
     
     # Filename patterns
     SAFE_FILENAME_PATTERN = re.compile(r'^[\w\-. ]+$')
+    
+    @classmethod
+    def verify_file_magic(cls, file_data: bytes, expected_extension: str) -> bool:
+        """
+        Verify file content matches its declared extension using magic numbers.
+        
+        Args:
+            file_data: Raw file bytes (at least first 32 bytes needed)
+            expected_extension: Expected file extension (without dot)
+        
+        Returns:
+            True if magic number matches expected type
+        """
+        ext = expected_extension.lower().lstrip('.')
+        
+        if ext not in FILE_SIGNATURES:
+            # Unknown extension - can't verify, assume ok
+            return True
+        
+        signatures = FILE_SIGNATURES[ext]
+        
+        for offset, magic in signatures:
+            if len(file_data) >= offset + len(magic):
+                if file_data[offset:offset + len(magic)] == magic:
+                    return True
+        
+        return False
+    
+    @classmethod
+    def detect_file_type(cls, file_data: bytes) -> Optional[str]:
+        """
+        Detect actual file type from magic numbers.
+        
+        Args:
+            file_data: Raw file bytes
+        
+        Returns:
+            Detected extension or None if unknown
+        """
+        for ext, signatures in FILE_SIGNATURES.items():
+            for offset, magic in signatures:
+                if len(file_data) >= offset + len(magic):
+                    if file_data[offset:offset + len(magic)] == magic:
+                        return ext
+        return None
+    
+    @classmethod
+    async def validate_upload_file(
+        cls, 
+        file: UploadFile, 
+        file_type: str = 'image',
+        read_content: bool = True
+    ) -> Tuple[bytes, str]:
+        """
+        Comprehensive validation of an uploaded file.
+        
+        Args:
+            file: FastAPI UploadFile object
+            file_type: 'image' or 'video'
+            read_content: Whether to read and return file content
+        
+        Returns:
+            Tuple of (file_content, sanitized_filename)
+        
+        Raises:
+            FileValidationError: If validation fails
+        """
+        if not file or not file.filename:
+            raise FileValidationError("No file provided", "NO_FILE")
+        
+        # Sanitize and validate filename
+        try:
+            safe_filename = cls.validate_filename(file.filename)
+        except ValueError as e:
+            raise FileValidationError(str(e), "INVALID_FILENAME")
+        
+        # Get extension
+        ext = safe_filename.rsplit('.', 1)[-1].lower() if '.' in safe_filename else ''
+        
+        # Validate extension based on type
+        if file_type == 'image':
+            if ext not in cls.ALLOWED_IMAGE_EXTENSIONS:
+                raise FileValidationError(
+                    f"Invalid image format '{ext}'. Allowed: {', '.join(cls.ALLOWED_IMAGE_EXTENSIONS)}",
+                    "INVALID_EXTENSION"
+                )
+            max_size = cls.MAX_IMAGE_SIZE
+        elif file_type == 'video':
+            if ext not in cls.ALLOWED_VIDEO_EXTENSIONS:
+                raise FileValidationError(
+                    f"Invalid video format '{ext}'. Allowed: {', '.join(cls.ALLOWED_VIDEO_EXTENSIONS)}",
+                    "INVALID_EXTENSION"
+                )
+            max_size = cls.MAX_VIDEO_SIZE
+        else:
+            # Allow both image and video
+            if ext not in cls.ALLOWED_IMAGE_EXTENSIONS and ext not in cls.ALLOWED_VIDEO_EXTENSIONS:
+                all_allowed = cls.ALLOWED_IMAGE_EXTENSIONS | cls.ALLOWED_VIDEO_EXTENSIONS
+                raise FileValidationError(
+                    f"Invalid file format '{ext}'. Allowed: {', '.join(all_allowed)}",
+                    "INVALID_EXTENSION"
+                )
+            max_size = cls.MAX_VIDEO_SIZE if ext in cls.ALLOWED_VIDEO_EXTENSIONS else cls.MAX_IMAGE_SIZE
+        
+        # Check file size before reading (if available from headers)
+        if file.size and file.size > max_size:
+            raise FileValidationError(
+                f"File too large ({file.size // (1024*1024)}MB). Maximum: {max_size // (1024*1024)}MB",
+                "FILE_TOO_LARGE"
+            )
+        
+        if not read_content:
+            return b'', safe_filename
+        
+        # Read content with size limit
+        try:
+            content = await file.read()
+        except Exception as e:
+            raise FileValidationError(f"Failed to read file: {str(e)}", "READ_ERROR")
+        
+        # Validate actual size
+        if len(content) > max_size:
+            raise FileValidationError(
+                f"File too large ({len(content) // (1024*1024)}MB). Maximum: {max_size // (1024*1024)}MB",
+                "FILE_TOO_LARGE"
+            )
+        
+        if len(content) == 0:
+            raise FileValidationError("File is empty", "EMPTY_FILE")
+        
+        # Verify magic number matches extension
+        if not cls.verify_file_magic(content, ext):
+            detected = cls.detect_file_type(content)
+            if detected:
+                raise FileValidationError(
+                    f"File content doesn't match extension. File appears to be '{detected}' but has extension '{ext}'",
+                    "MAGIC_MISMATCH"
+                )
+            else:
+                raise FileValidationError(
+                    f"Unable to verify file type. The file may be corrupted or not a valid {file_type}",
+                    "UNKNOWN_TYPE"
+                )
+        
+        # Check for embedded null bytes (potential attack vector)
+        if b'\x00' in content[:1000] and ext not in cls.ALLOWED_VIDEO_EXTENSIONS:
+            # Videos can legitimately have null bytes, but images shouldn't have them early
+            detected = cls.detect_file_type(content)
+            if detected not in cls.ALLOWED_IMAGE_EXTENSIONS | cls.ALLOWED_VIDEO_EXTENSIONS:
+                raise FileValidationError(
+                    "File contains suspicious content",
+                    "SUSPICIOUS_CONTENT"
+                )
+        
+        return content, safe_filename
+    
+    @classmethod
+    def validate_file_sync(
+        cls, 
+        filename: str, 
+        content: bytes, 
+        file_type: str = 'image'
+    ) -> str:
+        """
+        Synchronous file validation (for when content is already read).
+        
+        Args:
+            filename: Original filename
+            content: File content bytes
+            file_type: 'image', 'video', or 'any'
+        
+        Returns:
+            Sanitized filename
+        
+        Raises:
+            FileValidationError: If validation fails
+        """
+        # Sanitize and validate filename
+        try:
+            safe_filename = cls.validate_filename(filename)
+        except ValueError as e:
+            raise FileValidationError(str(e), "INVALID_FILENAME")
+        
+        # Get extension
+        ext = safe_filename.rsplit('.', 1)[-1].lower() if '.' in safe_filename else ''
+        
+        # Validate extension based on type
+        if file_type == 'image':
+            if ext not in cls.ALLOWED_IMAGE_EXTENSIONS:
+                raise FileValidationError(
+                    f"Invalid image format '{ext}'. Allowed: {', '.join(cls.ALLOWED_IMAGE_EXTENSIONS)}",
+                    "INVALID_EXTENSION"
+                )
+            max_size = cls.MAX_IMAGE_SIZE
+        elif file_type == 'video':
+            if ext not in cls.ALLOWED_VIDEO_EXTENSIONS:
+                raise FileValidationError(
+                    f"Invalid video format '{ext}'. Allowed: {', '.join(cls.ALLOWED_VIDEO_EXTENSIONS)}",
+                    "INVALID_EXTENSION"
+                )
+            max_size = cls.MAX_VIDEO_SIZE
+        else:  # 'any'
+            if ext not in cls.ALLOWED_IMAGE_EXTENSIONS and ext not in cls.ALLOWED_VIDEO_EXTENSIONS:
+                all_allowed = cls.ALLOWED_IMAGE_EXTENSIONS | cls.ALLOWED_VIDEO_EXTENSIONS
+                raise FileValidationError(
+                    f"Invalid file format '{ext}'. Allowed: {', '.join(all_allowed)}",
+                    "INVALID_EXTENSION"
+                )
+            max_size = cls.MAX_VIDEO_SIZE if ext in cls.ALLOWED_VIDEO_EXTENSIONS else cls.MAX_IMAGE_SIZE
+        
+        # Validate size
+        if len(content) > max_size:
+            raise FileValidationError(
+                f"File too large ({len(content) // (1024*1024)}MB). Maximum: {max_size // (1024*1024)}MB",
+                "FILE_TOO_LARGE"
+            )
+        
+        if len(content) == 0:
+            raise FileValidationError("File is empty", "EMPTY_FILE")
+        
+        # Verify magic number matches extension
+        if not cls.verify_file_magic(content, ext):
+            detected = cls.detect_file_type(content)
+            if detected:
+                raise FileValidationError(
+                    f"File content doesn't match extension. File appears to be '{detected}' but has extension '{ext}'",
+                    "MAGIC_MISMATCH"
+                )
+            else:
+                raise FileValidationError(
+                    f"Unable to verify file type. The file may be corrupted",
+                    "UNKNOWN_TYPE"
+                )
+        
+        return safe_filename
+    
+    @classmethod
+    def get_file_type(cls, filename: str) -> str:
+        """
+        Determine if file is image or video based on extension.
+        
+        Args:
+            filename: Filename with extension
+        
+        Returns:
+            'image', 'video', or 'unknown'
+        """
+        ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
+        if ext in cls.ALLOWED_IMAGE_EXTENSIONS:
+            return 'image'
+        elif ext in cls.ALLOWED_VIDEO_EXTENSIONS:
+            return 'video'
+        return 'unknown'
     
     @classmethod
     def validate_filename(cls, filename: str) -> str:

@@ -2,12 +2,38 @@
 Application Configuration for FastAPI
 """
 import os
+import sys
+import secrets
 from typing import List, Set, Union
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from dotenv import load_dotenv
 
 load_dotenv()
+
+
+# Security warning messages
+_DEV_SECRET_WARNING = """
+================================================================================
+SECURITY WARNING: Using default development secrets.
+Set SECRET_KEY and JWT_SECRET_KEY environment variables for production.
+================================================================================
+"""
+
+_PROD_SECRET_ERROR = """
+================================================================================
+CRITICAL SECURITY ERROR: Production environment requires secure secrets!
+
+You must set the following environment variables:
+  - SECRET_KEY: A secure random string (min 32 characters)
+  - JWT_SECRET_KEY: A secure random string (min 32 characters)
+
+Generate secure secrets with:
+  python -c "import secrets; print(secrets.token_urlsafe(64))"
+
+Exiting to prevent insecure production deployment.
+================================================================================
+"""
 
 
 class Settings(BaseSettings):
@@ -21,17 +47,61 @@ class Settings(BaseSettings):
     )
     
     # Application
-    APP_NAME: str = "Image/Video Analysis AI"
-    VERSION: str = "2.0.0"
+    APP_NAME: str = "VisionAI Platform"
+    VERSION: str = "3.0.0"
     DEBUG: bool = True
     ENVIRONMENT: str = "development"
     
-    # Security
+    # Security - MUST be overridden in production
     SECRET_KEY: str = "dev-secret-key-change-in-production"
     JWT_SECRET_KEY: str = "jwt-dev-secret-change-in-production"
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    
+    # Password policy
+    PASSWORD_MIN_LENGTH: int = 8
+    PASSWORD_REQUIRE_UPPERCASE: bool = True
+    PASSWORD_REQUIRE_LOWERCASE: bool = True
+    PASSWORD_REQUIRE_DIGIT: bool = True
+    PASSWORD_REQUIRE_SPECIAL: bool = False
+    
+    # Account security
+    MAX_LOGIN_ATTEMPTS: int = 5
+    LOGIN_LOCKOUT_MINUTES: int = 15
+    
+    @model_validator(mode='after')
+    def validate_production_secrets(self):
+        """Ensure secrets are properly configured in production"""
+        is_production = self.ENVIRONMENT.lower() == 'production'
+        is_dev_secret_key = self.SECRET_KEY == "dev-secret-key-change-in-production"
+        is_dev_jwt_key = self.JWT_SECRET_KEY == "jwt-dev-secret-change-in-production"
+        
+        if is_production:
+            # In production, we MUST have secure secrets
+            if is_dev_secret_key or is_dev_jwt_key:
+                print(_PROD_SECRET_ERROR, file=sys.stderr)
+                sys.exit(1)
+            
+            # Validate key length
+            if len(self.SECRET_KEY) < 32:
+                print("SECURITY ERROR: SECRET_KEY must be at least 32 characters", file=sys.stderr)
+                sys.exit(1)
+            
+            if len(self.JWT_SECRET_KEY) < 32:
+                print("SECURITY ERROR: JWT_SECRET_KEY must be at least 32 characters", file=sys.stderr)
+                sys.exit(1)
+            
+            # Force DEBUG off in production
+            if self.DEBUG:
+                print("WARNING: DEBUG mode automatically disabled in production", file=sys.stderr)
+                object.__setattr__(self, 'DEBUG', False)
+        else:
+            # In development, warn about default secrets
+            if is_dev_secret_key or is_dev_jwt_key:
+                print(_DEV_SECRET_WARNING, file=sys.stderr)
+        
+        return self
     
     # Database
     # Default uses Docker MySQL on port 3307 (docker-compose.local.yml)
@@ -53,9 +123,19 @@ class Settings(BaseSettings):
         """Get synchronous database URL"""
         return self.DATABASE_URL.replace('+aiomysql', '+pymysql')
     
-    # AI Services
+    # AI Services - Primary (Gemini)
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.0-flash-exp"
+    
+    # AI Services - Fallback Providers (Optional)
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4o"
+    ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_MODEL: str = "claude-3-5-sonnet-20241022"
+    
+    # LLM Fallback Configuration
+    LLM_PRIMARY_PROVIDER: str = "gemini"
+    LLM_ENABLE_FALLBACK: bool = True
     
     # Google Maps
     GOOGLE_MAPS_API_KEY: str = ""
@@ -80,6 +160,13 @@ class Settings(BaseSettings):
     CORS_ALLOW_METHODS: List[str] = ["*"]
     CORS_ALLOW_HEADERS: List[str] = ["*"]
     
+    # Trusted proxies (for getting real client IP)
+    TRUSTED_PROXIES: List[str] = []
+    
+    # API Security
+    API_KEY_HEADER: str = "X-API-Key"
+    ENABLE_API_KEYS: bool = False
+    
     @field_validator('CORS_ORIGINS', mode='before')
     @classmethod
     def parse_cors_origins(cls, v):
@@ -87,6 +174,14 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             return [origin.strip() for origin in v.split(',') if origin.strip()]
         return v
+    
+    @field_validator('TRUSTED_PROXIES', mode='before')
+    @classmethod
+    def parse_trusted_proxies(cls, v):
+        """Parse TRUSTED_PROXIES from comma-separated string or list"""
+        if isinstance(v, str):
+            return [proxy.strip() for proxy in v.split(',') if proxy.strip()]
+        return v if v else []
     
     # Upload Configuration
     MAX_CONTENT_LENGTH: int = 100 * 1024 * 1024  # 100MB
@@ -107,15 +202,37 @@ class DevelopmentSettings(Settings):
 
 
 class ProductionSettings(Settings):
-    """Production configuration"""
+    """Production configuration with enhanced security defaults"""
     DEBUG: bool = False
     ENVIRONMENT: str = "production"
+    
+    # Stricter session handling in production
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 30  # Shorter token lifetime
+    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 1  # Shorter refresh token
+    
+    # Stricter rate limits for production
+    MAX_LOGIN_ATTEMPTS: int = 3
+    LOGIN_LOCKOUT_MINUTES: int = 30
+    
+    # Stricter CORS in production - must be explicitly set
+    CORS_ALLOW_METHODS: List[str] = ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+    CORS_ALLOW_HEADERS: List[str] = [
+        "Authorization", 
+        "Content-Type", 
+        "Accept", 
+        "Origin", 
+        "X-Requested-With",
+        "X-API-Key"
+    ]
 
 
 class TestingSettings(Settings):
     """Testing configuration"""
     ENVIRONMENT: str = "testing"
     DATABASE_URL: str = "sqlite:///:memory:"
+    # Use test-safe secrets
+    SECRET_KEY: str = "test-secret-key-for-testing-only-not-production"
+    JWT_SECRET_KEY: str = "test-jwt-secret-for-testing-only-not-production"
 
 
 def get_settings(env: str = None) -> Settings:

@@ -125,7 +125,7 @@ except ImportError:
     print("[INFO] Request logging disabled - middleware not available")
 
 # Register routers
-from app.api import auth, missions, detections, storage, locations, analysis, ml, environment, reports, batch
+from app.api import auth, missions, detections, storage, locations, analysis, ml, environment, reports, batch, privacy, organizations
 from app.api import websocket as ws_api
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
@@ -138,6 +138,8 @@ app.include_router(ml.router)  # ML models API - /api/v1/ml/*
 app.include_router(environment.router)  # Environment analysis & comparison - /api/v1/environment/*
 app.include_router(reports.router)  # Reports API - /api/v1/reports/*
 app.include_router(batch.router, prefix="/api/v1/batch", tags=["Batch"])  # Batch processing API
+app.include_router(privacy.router, prefix="/api/v1/privacy", tags=["Privacy"])  # Privacy & compliance API
+app.include_router(organizations.router, prefix="/api/v1/organizations", tags=["Organizations"])  # Multi-tenancy API
 app.include_router(ws_api.router, prefix="/api/v1", tags=["WebSocket"])  # WebSocket API
 
 
@@ -150,19 +152,130 @@ try:
 except ImportError:
     print("[INFO] Structured logging disabled - structlog not installed")
 
+# Setup Sentry error tracking (production)
+try:
+    from app.observability.sentry import setup_sentry
+    if setup_sentry():
+        print("[OK] Sentry error tracking enabled")
+except ImportError:
+    print("[INFO] Sentry not available - error tracking disabled")
+
 
 # Health check endpoint
 @app.get("/health", tags=["Health"])
 async def health_check():
-    """Health check endpoint"""
+    """Basic health check endpoint"""
     return JSONResponse(
         content={
             "status": "healthy",
-            "service": "image-video-analysis-api",
+            "service": "visionai-platform",
             "version": settings.VERSION,
             "environment": settings.ENVIRONMENT
         }
     )
+
+
+# Detailed health check endpoint
+@app.get("/health/detailed", tags=["Health"])
+async def detailed_health_check():
+    """
+    Detailed health check with component status.
+    Use for monitoring and alerting systems.
+    """
+    from app.database import SessionLocal
+    import time
+    
+    health_status = {
+        "status": "healthy",
+        "service": "visionai-platform",
+        "version": settings.VERSION,
+        "environment": settings.ENVIRONMENT,
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "components": {}
+    }
+    
+    overall_healthy = True
+    
+    # Check database
+    try:
+        db = SessionLocal()
+        db.execute("SELECT 1")
+        db.close()
+        health_status["components"]["database"] = {
+            "status": "healthy",
+            "type": "mysql"
+        }
+    except Exception as e:
+        health_status["components"]["database"] = {
+            "status": "unhealthy",
+            "error": str(e)
+        }
+        overall_healthy = False
+    
+    # Check ML model availability
+    try:
+        from app.services.ml_service import MLService
+        ml_service = MLService()
+        model_loaded = ml_service._object_detector is not None
+        health_status["components"]["ml_models"] = {
+            "status": "healthy" if model_loaded else "available",
+            "model": "yolo11m",
+            "loaded": model_loaded
+        }
+    except Exception as e:
+        health_status["components"]["ml_models"] = {
+            "status": "degraded",
+            "error": str(e)
+        }
+    
+    # Check LLM service (Gemini)
+    try:
+        gemini_configured = bool(settings.GEMINI_API_KEY)
+        health_status["components"]["llm_service"] = {
+            "status": "healthy" if gemini_configured else "not_configured",
+            "provider": "gemini",
+            "configured": gemini_configured
+        }
+    except Exception as e:
+        health_status["components"]["llm_service"] = {
+            "status": "unknown",
+            "error": str(e)
+        }
+    
+    # Check Redis (if configured)
+    try:
+        import redis
+        r = redis.from_url(settings.REDIS_URL)
+        r.ping()
+        health_status["components"]["redis"] = {
+            "status": "healthy"
+        }
+    except Exception:
+        health_status["components"]["redis"] = {
+            "status": "not_available"
+        }
+    
+    # Check disk space
+    try:
+        import shutil
+        total, used, free = shutil.disk_usage(settings.UPLOAD_FOLDER)
+        free_gb = free / (1024 ** 3)
+        health_status["components"]["storage"] = {
+            "status": "healthy" if free_gb > 1 else "warning",
+            "free_gb": round(free_gb, 2)
+        }
+        if free_gb < 1:
+            overall_healthy = False
+    except Exception:
+        health_status["components"]["storage"] = {
+            "status": "unknown"
+        }
+    
+    health_status["status"] = "healthy" if overall_healthy else "degraded"
+    
+    status_code = 200 if overall_healthy else 503
+    
+    return JSONResponse(content=health_status, status_code=status_code)
 
 
 # Prometheus metrics endpoint

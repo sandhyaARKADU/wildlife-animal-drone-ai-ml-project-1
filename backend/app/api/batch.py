@@ -16,6 +16,7 @@ from app.models.user import User
 from app.services.batch.processor import BatchProcessor, get_batch_processor, BatchJobStatus
 from app.services.batch.poller import StoragePoller, get_storage_poller
 from app.services.batch.scheduler import BatchScheduler, get_batch_scheduler
+from app.utils.security import InputValidator, FileValidationError
 
 router = APIRouter(tags=["batch"])
 
@@ -88,11 +89,26 @@ async def submit_bulk_upload(
         
         user_id = current_user.id if current_user else 'guest-user-uuid-0001'
         
-        # Read all files
+        # Validate and read all files
         files_data = []
+        validation_errors = []
+        
         for file in files:
-            content = await file.read()
-            files_data.append((file.filename, content))
+            try:
+                # Validate each file (allow both images and videos)
+                content, safe_filename = await InputValidator.validate_upload_file(
+                    file, file_type='any'
+                )
+                files_data.append((safe_filename, content))
+            except FileValidationError as e:
+                validation_errors.append({"filename": file.filename, "error": e.message})
+                continue
+        
+        if not files_data:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"No valid files to process. Errors: {validation_errors}"
+            )
         
         # Analysis options
         analysis_options = {
@@ -112,7 +128,7 @@ async def submit_bulk_upload(
             analysis_options=analysis_options
         )
         
-        return {
+        response = {
             "success": True,
             "job_id": job_id,
             "mission_id": mission_id,
@@ -121,6 +137,14 @@ async def submit_bulk_upload(
             "message": f"Batch job submitted with {len(files_data)} files. Use /jobs/{job_id} to track progress."
         }
         
+        if validation_errors:
+            response["validation_errors"] = validation_errors
+            response["skipped_files"] = len(validation_errors)
+        
+        return response
+        
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -507,11 +531,25 @@ async def batch_analyze(
         if not mission_id:
             mission_id = f"batch-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}"
         
-        # Read all files
+        # Validate and read all files
         files_data = []
+        validation_errors = []
+        
         for file in files:
-            content = await file.read()
-            files_data.append((file.filename, content))
+            try:
+                content, safe_filename = await InputValidator.validate_upload_file(
+                    file, file_type='any'
+                )
+                files_data.append((safe_filename, content))
+            except FileValidationError as e:
+                validation_errors.append({"filename": file.filename, "error": e.message})
+                continue
+        
+        if not files_data:
+            raise HTTPException(
+                status_code=400,
+                detail=f"No valid files to process. Errors: {validation_errors}"
+            )
         
         # Process batch (synchronous for backward compatibility)
         processor = get_batch_processor()

@@ -1,6 +1,7 @@
 /**
- * Object Detector Component - Enhanced Universal Detection
- * Detect ANY object in images/videos with automatic analysis method selection
+ * Image/Video Analysis Component
+ * Comprehensive scene analysis with automatic method selection
+ * Detects objects, classifies scenes, and provides high-confidence counts
  */
 import React, { useRef, useState } from 'react';
 import {
@@ -29,9 +30,29 @@ import {
 } from './icons/Icons';
 import FullPageLoader from './FullPageLoader';
 
+interface HighConfidenceCounts {
+  trees?: number;
+  buildings?: number;
+  people?: number;
+  vehicles?: number;
+  birds?: number;
+  animals?: number;
+  water_bodies?: number;
+  skyscrapers?: number;
+  houses?: number;
+  mangrove_trees?: number;
+  palm_trees?: number;
+  boats?: number;
+  roads?: number;
+  [key: string]: number | undefined;
+}
+
 interface Detection {
   id: string;
+  scene_brief: string;
+  scene_classification: string;
   scene_summary: string;
+  high_confidence_counts: HighConfidenceCounts;
   primary_objects: {
     animals?: Array<{species: string; count: number; behavior: string}>;
     trees?: {
@@ -127,6 +148,24 @@ interface FrameDetection extends Detection {
   is_key_frame?: boolean;
   images?: FrameImages;
 }
+
+// Helper function to format scene classification for display
+const formatSceneClassification = (classification: string): string => {
+  const labels: Record<string, string> = {
+    'urban_city': 'Urban City',
+    'suburban': 'Suburban',
+    'rural_countryside': 'Rural / Countryside',
+    'forest_woodland': 'Forest / Woodland',
+    'coastal_beach': 'Coastal / Beach',
+    'wetland_mangrove': 'Wetland / Mangrove',
+    'water_body': 'Water Body',
+    'mountain_highland': 'Mountain / Highland',
+    'desert_arid': 'Desert / Arid',
+    'indoor': 'Indoor',
+    'mixed_other': 'Mixed / Other',
+  };
+  return labels[classification] || classification.replace(/_/g, ' ');
+};
 
 interface VideoAnalysisResult {
   videoMetadata: AnalysisResponse['video_metadata'];
@@ -270,7 +309,10 @@ const ObjectDetector: React.FC = () => {
 
   const parseDetection = (det: any, method?: string): FrameDetection => ({
     id: det.id || Date.now().toString(),
+    scene_brief: det.scene_brief || '',
+    scene_classification: det.scene_classification || 'mixed_other',
     scene_summary: det.description || det.scene_summary || 'No summary available',
+    high_confidence_counts: det.high_confidence_counts || {},
     primary_objects: det.primary_objects || {
       animals: det.species && det.species !== 'None' ? [{
         species: det.species,
@@ -374,8 +416,8 @@ const ObjectDetector: React.FC = () => {
         isVisible={isAnalyzing}
         title={mode === 'VIDEO' ? 'Analyzing Video...' : 'Analyzing Image...'}
         subtitle={mode === 'VIDEO' 
-          ? 'Extracting and analyzing video frames. This may take a moment.'
-          : 'AI is processing your image for object detection.'
+          ? 'Extracting frames and performing comprehensive scene analysis.'
+          : 'AI is analyzing your image - detecting objects, scene type, and environment.'
         }
         mode={mode === 'VIDEO' ? 'video' : 'image'}
       />
@@ -388,13 +430,13 @@ const ObjectDetector: React.FC = () => {
               <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center text-white shadow-lg">
                 <ScanIcon size={26} />
               </div>
-              Universal Object Detection
+              Image/Video Analysis
             </h2>
-            <p className="text-gray-400">Detect ANY object - animals, vehicles, people, buildings, text, and more</p>
+            <p className="text-gray-400">Comprehensive scene analysis - trees, animals, buildings, water, terrain, and more with confidence counts</p>
           </div>
           <div className="hidden md:flex items-center gap-2 bg-gray-800/50 rounded-lg px-4 py-2">
             <ZapIcon size={16} className="text-emerald-400" />
-            <span className="text-sm text-gray-300">Smart Analysis: Method auto-selected based on image</span>
+            <span className="text-sm text-gray-300">Smart Analysis: Auto-detects scene type and objects</span>
           </div>
         </div>
       </div>
@@ -620,13 +662,13 @@ const ObjectDetector: React.FC = () => {
               <div>
                 <h3 className="text-lg font-bold text-white flex items-center gap-2">
                   <ChartIcon size={24} className="text-emerald-400" />
-                  {mode === 'VIDEO' && videoResult ? 'Video Analysis Results' : 'Detection Results'}
+                  {mode === 'VIDEO' && videoResult ? 'Video Analysis Results' : 'Analysis Results'}
                 </h3>
                 <p className="text-sm text-gray-400 mt-1">
                   {mode === 'VIDEO' && videoResult 
                     ? `${videoResult.analysisSummary?.frames_analyzed || 0} frames analyzed - ${videoResult.analysisSummary?.total_objects_detected || 0} objects detected`
                     : detection 
-                      ? `Analysis complete - ${detection.objects_count || 0} objects detected` 
+                      ? `Analysis complete - ${detection.objects_count || 0} objects identified` 
                       : 'Upload and analyze media to see results'}
                 </p>
               </div>
@@ -835,6 +877,44 @@ const ObjectDetector: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-4">
+                {/* Scene Brief - Most Prominent */}
+                {detection.scene_brief && (
+                  <div className="bg-gradient-to-r from-blue-900/40 to-purple-900/40 border border-blue-500/50 rounded-lg p-4">
+                    <h4 className="text-lg font-bold text-blue-400 mb-2 flex items-center gap-2">
+                      <FileTextIcon size={18} />
+                      Scene Overview
+                    </h4>
+                    <p className="text-white text-base leading-relaxed">{detection.scene_brief}</p>
+                    {detection.scene_classification && (
+                      <div className="mt-3">
+                        <span className="px-3 py-1 bg-purple-600/50 border border-purple-400/50 rounded-full text-sm text-purple-200">
+                          {formatSceneClassification(detection.scene_classification)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* High Confidence Counts (≥90%) */}
+                {detection.high_confidence_counts && Object.keys(detection.high_confidence_counts).length > 0 && (
+                  <div className="bg-gradient-to-r from-emerald-900/30 to-teal-900/30 border border-emerald-500/50 rounded-lg p-4">
+                    <h4 className="text-md font-bold text-emerald-400 mb-3 flex items-center gap-2">
+                      <TargetIcon size={16} />
+                      High Confidence Counts (≥90%)
+                    </h4>
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {Object.entries(detection.high_confidence_counts)
+                        .filter(([_, count]) => count && count > 0)
+                        .map(([name, count]) => (
+                          <div key={name} className="bg-gray-800/60 rounded-lg p-2 text-center">
+                            <div className="text-2xl font-bold text-white">{count}</div>
+                            <div className="text-xs text-gray-400 capitalize">{name.replace(/_/g, ' ')}</div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Detection Categories */}
                 {detection.detected_categories && detection.detected_categories.length > 0 && (
                   <div className="flex flex-wrap gap-2 mb-4">
@@ -846,10 +926,10 @@ const ObjectDetector: React.FC = () => {
                   </div>
                 )}
 
-                {/* Scene Summary */}
-                <div className="bg-gradient-to-r from-emerald-900/30 to-cyan-900/30 border border-emerald-500/50 rounded-lg p-4">
-                  <h4 className="text-lg font-bold text-emerald-400 mb-2">Scene Analysis</h4>
-                  <p className="text-gray-200 text-sm leading-relaxed">{detection.scene_summary}</p>
+                {/* Scene Summary / Detailed Analysis */}
+                <div className="bg-gradient-to-r from-gray-800/50 to-gray-900/50 border border-gray-700/50 rounded-lg p-4">
+                  <h4 className="text-lg font-bold text-gray-300 mb-2">Detailed Analysis</h4>
+                  <p className="text-gray-300 text-sm leading-relaxed">{detection.scene_summary}</p>
                   <div className="mt-3 flex items-center gap-4 text-xs text-gray-400">
                     <span>Confidence: <span className="text-white font-bold">{(detection.confidence * 100).toFixed(0)}%</span></span>
                     <span>Objects: <span className="text-white font-bold">{detection.objects_count || 0}</span></span>

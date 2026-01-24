@@ -1,0 +1,83 @@
+# Docker Compose for Local Development
+# Use: docker-compose -f docker-compose.local.yml up
+# This starts only infrastructure services, run app locally
+
+services:
+  # MySQL Database
+  # Note: Using port 3307 to avoid conflict with local MySQL on 3306
+  mysql:
+    image: mysql:8.0
+    platform: linux/arm64  # For Apple Silicon (M1/M2/M3/M4)
+    container_name: ecoscan-mysql-dev
+    ports:
+      - "3307:3306"  # Maps to 3307 on host to avoid conflicts
+    environment:
+      - MYSQL_ROOT_PASSWORD=root_password
+      - MYSQL_DATABASE=ecoscan_db
+      - MYSQL_USER=ecoscan
+      - MYSQL_PASSWORD=ecoscan_password
+    volumes:
+      - mysql-data-dev:/var/lib/mysql
+      - ./backend/database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_password"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - ecoscan-dev
+
+  # Redis for Celery queue
+  redis:
+    image: redis:7-alpine
+    platform: linux/arm64
+    container_name: ecoscan-redis-dev
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data-dev:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ecoscan-dev
+
+  # Redis Insight (Web UI for Redis) - ARM64 compatible alternative
+  redis-insight:
+    image: redis/redisinsight:latest
+    platform: linux/arm64
+    container_name: ecoscan-redis-ui
+    ports:
+      - "5540:5540"
+    volumes:
+      - redis-insight-data:/data
+    depends_on:
+      - redis
+    networks:
+      - ecoscan-dev
+
+  # Adminer (Lightweight DB UI - ARM64 compatible alternative to phpMyAdmin)
+  adminer:
+    image: adminer:latest
+    platform: linux/arm64
+    container_name: ecoscan-adminer
+    environment:
+      - ADMINER_DEFAULT_SERVER=mysql
+    ports:
+      - "8080:8080"
+    depends_on:
+      - mysql
+    networks:
+      - ecoscan-dev
+
+networks:
+  ecoscan-dev:
+    driver: bridge
+
+volumes:
+  mysql-data-dev:
+  redis-data-dev:
+  redis-insight-data:

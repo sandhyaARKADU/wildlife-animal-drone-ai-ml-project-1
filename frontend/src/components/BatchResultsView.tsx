@@ -1,11 +1,12 @@
 /**
  * Batch Results View Component
  * Displays analysis results from completed batch jobs
- * Grid/list view with thumbnails, filtering, and export
+ * Grid/list view with thumbnails, filtering, export, and real-time progress
  */
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import batchService from '../services/batchService';
 import type { Detection, JobResults } from '../services/batchService';
+import { BatchJobWebSocket, type JobProgressMessage } from '../services/websocketService';
 import {
   GridIcon,
   ListIcon,
@@ -20,19 +21,36 @@ import {
   CheckCircleIcon,
   SpinnerIcon,
   EyeIcon,
+  AlertCircleIcon,
+  XIcon,
 } from './icons/Icons';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api/v1';
 
 interface BatchResultsViewProps {
   jobId: string;
   onDetectionClick?: (detection: Detection) => void;
+  showProgress?: boolean;
 }
 
-type ViewMode = 'grid' | 'list';
+type ViewMode = 'grid' | 'list' | 'gallery';
 type SortBy = 'confidence' | 'species' | 'timestamp' | 'filename';
+type ExportFormat = 'csv' | 'json' | 'pdf';
+
+interface ProgressState {
+  status: string;
+  progress_percent: number;
+  current_file?: string;
+  total_files: number;
+  processed_files: number;
+  failed_files: number;
+  detection_count: number;
+}
 
 const BatchResultsView: React.FC<BatchResultsViewProps> = ({
   jobId,
   onDetectionClick,
+  showProgress = true,
 }) => {
   const [results, setResults] = useState<JobResults | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,6 +61,52 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
   const [sortAsc, setSortAsc] = useState(false);
   const [filterSpecies, setFilterSpecies] = useState<string>('');
   const [expandedDetection, setExpandedDetection] = useState<string | null>(null);
+  const [selectedDetection, setSelectedDetection] = useState<Detection | null>(null);
+  
+  // Progress tracking state
+  const [progress, setProgress] = useState<ProgressState | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
+  
+  // Export state
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  
+  // WebSocket connection
+  useEffect(() => {
+    if (!showProgress) return;
+    
+    const ws = new BatchJobWebSocket(jobId);
+    
+    ws.onMessage((message: JobProgressMessage) => {
+      if (message.type === 'job_update') {
+        setProgress({
+          status: message.status || 'unknown',
+          progress_percent: message.progress_percent || 0,
+          current_file: message.current_file,
+          total_files: message.total_files || 0,
+          processed_files: message.processed_files || 0,
+          failed_files: message.failed_files || 0,
+          detection_count: message.detection_count || 0,
+        });
+        
+        setIsProcessing(message.status === 'processing' || message.status === 'queued');
+      } else if (message.type === 'job_complete') {
+        setIsProcessing(false);
+        // Reload results when job completes
+        loadResults();
+      }
+    });
+    
+    ws.onConnect(() => setWsConnected(true));
+    ws.onDisconnect(() => setWsConnected(false));
+    
+    ws.connect();
+    
+    return () => {
+      ws.disconnect();
+    };
+  }, [jobId, showProgress]);
   
   // Load results
   useEffect(() => {
@@ -188,6 +252,62 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
     URL.revokeObjectURL(url);
   };
   
+  // Export to PDF via backend
+  const exportToPDF = async () => {
+    setExporting(true);
+    setExportError(null);
+    
+    try {
+      const response = await fetch(`${API_URL}/reports/batch/${jobId}/export?format=pdf`, {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/pdf',
+        },
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.detail || 'Failed to generate PDF');
+      }
+      
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `batch-report-${jobId.slice(0, 8)}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setExportError(err.message);
+    } finally {
+      setExporting(false);
+    }
+  };
+  
+  // Export handler
+  const handleExport = (format: ExportFormat) => {
+    switch (format) {
+      case 'csv':
+        exportToCSV();
+        break;
+      case 'json':
+        exportToJSON();
+        break;
+      case 'pdf':
+        exportToPDF();
+        break;
+    }
+  };
+  
+  // Handle detection click with gallery view
+  const handleDetectionClick = (detection: Detection) => {
+    if (viewMode === 'gallery') {
+      setSelectedDetection(detection);
+    } else {
+      onDetectionClick?.(detection);
+    }
+  };
+  
   const toggleSort = (field: SortBy) => {
     if (sortBy === field) {
       setSortAsc(!sortAsc);
@@ -243,6 +363,52 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
   
   return (
     <div className="space-y-6">
+      {/* Progress Bar (shown during processing) */}
+      {showProgress && isProcessing && progress && (
+        <div className="bg-blue-900/30 border border-blue-500/50 rounded-xl p-4">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <SpinnerIcon size={18} className="text-blue-400" />
+              <span className="text-blue-200 font-medium">Processing...</span>
+            </div>
+            <span className="text-blue-200 text-sm">
+              {progress.processed_files} / {progress.total_files} files
+            </span>
+          </div>
+          
+          {/* Progress bar */}
+          <div className="w-full bg-blue-900/50 rounded-full h-2.5 mb-2">
+            <div 
+              className="bg-gradient-to-r from-blue-500 to-cyan-500 h-2.5 rounded-full transition-all duration-300"
+              style={{ width: `${progress.progress_percent}%` }}
+            />
+          </div>
+          
+          <div className="flex justify-between text-xs text-blue-300">
+            <span>{progress.progress_percent.toFixed(1)}% complete</span>
+            {progress.current_file && (
+              <span className="truncate max-w-[300px]">
+                Processing: {progress.current_file}
+              </span>
+            )}
+            <span>{progress.detection_count} detections found</span>
+          </div>
+        </div>
+      )}
+      
+      {/* Export Error */}
+      {exportError && (
+        <div className="bg-red-900/30 border border-red-500/50 rounded-xl p-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircleIcon size={18} className="text-red-400" />
+            <span className="text-red-200">{exportError}</span>
+          </div>
+          <button onClick={() => setExportError(null)} className="text-red-400 hover:text-red-200">
+            <XIcon size={18} />
+          </button>
+        </div>
+      )}
+      
       {/* Statistics Summary */}
       {stats && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -341,35 +507,57 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
             <button
               onClick={() => setViewMode('grid')}
               className={`p-2 ${viewMode === 'grid' ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300'}`}
+              title="Grid View"
             >
               <GridIcon size={18} />
             </button>
             <button
               onClick={() => setViewMode('list')}
               className={`p-2 ${viewMode === 'list' ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300'}`}
+              title="List View"
             >
               <ListIcon size={18} />
+            </button>
+            <button
+              onClick={() => setViewMode('gallery')}
+              className={`p-2 ${viewMode === 'gallery' ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300'}`}
+              title="Gallery View"
+            >
+              <ImageIcon size={18} />
             </button>
           </div>
           
           {/* Export */}
           <div className="relative group">
-            <button className="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 flex items-center gap-2">
-              <DownloadIcon size={18} />
-              Export
+            <button 
+              className="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 flex items-center gap-2 disabled:opacity-50"
+              disabled={exporting}
+            >
+              {exporting ? <SpinnerIcon size={18} /> : <DownloadIcon size={18} />}
+              {exporting ? 'Exporting...' : 'Export'}
             </button>
-            <div className="absolute right-0 top-full mt-1 w-40 bg-gray-800 rounded-lg shadow-xl border border-gray-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10">
+            <div className="absolute right-0 top-full mt-1 w-48 bg-gray-800 rounded-lg shadow-xl border border-gray-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10">
               <button
-                onClick={exportToCSV}
-                className="w-full px-4 py-2 text-left text-sm text-gray-300 hover:bg-gray-700"
+                onClick={() => handleExport('csv')}
+                className="w-full px-4 py-2 text-left text-sm text-gray-300 hover:bg-gray-700 flex items-center gap-2"
               >
+                <DownloadIcon size={14} />
                 Export as CSV
               </button>
               <button
-                onClick={exportToJSON}
-                className="w-full px-4 py-2 text-left text-sm text-gray-300 hover:bg-gray-700"
+                onClick={() => handleExport('json')}
+                className="w-full px-4 py-2 text-left text-sm text-gray-300 hover:bg-gray-700 flex items-center gap-2"
               >
+                <DownloadIcon size={14} />
                 Export as JSON
+              </button>
+              <hr className="border-gray-700 my-1" />
+              <button
+                onClick={() => handleExport('pdf')}
+                className="w-full px-4 py-2 text-left text-sm text-emerald-300 hover:bg-gray-700 flex items-center gap-2"
+              >
+                <DownloadIcon size={14} />
+                Download PDF Report
               </button>
             </div>
           </div>
@@ -382,13 +570,88 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
         {filterSpecies && <span className="ml-2 text-emerald-400">(filtered by: {filterSpecies})</span>}
       </div>
       
+      {/* Gallery Modal */}
+      {selectedDetection && viewMode === 'gallery' && (
+        <div 
+          className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
+          onClick={() => setSelectedDetection(null)}
+        >
+          <div 
+            className="bg-gray-900 rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-xl font-bold text-white">
+                  {selectedDetection.species || 'Detection Details'}
+                </h3>
+                <button 
+                  onClick={() => setSelectedDetection(null)}
+                  className="text-gray-400 hover:text-white"
+                >
+                  <XIcon size={24} />
+                </button>
+              </div>
+              
+              {/* Image placeholder */}
+              <div className="aspect-video bg-gray-800 rounded-xl mb-4 flex items-center justify-center">
+                {selectedDetection.frame_number !== undefined ? (
+                  <VideoIcon size={64} className="text-purple-400 opacity-50" />
+                ) : (
+                  <ImageIcon size={64} className="text-blue-400 opacity-50" />
+                )}
+              </div>
+              
+              {/* Details grid */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                <div className="bg-gray-800 rounded-lg p-3">
+                  <div className="text-xs text-gray-400 mb-1">Confidence</div>
+                  <div className={`text-lg font-bold ${getConfidenceColor(selectedDetection.confidence)}`}>
+                    {(selectedDetection.confidence * 100).toFixed(1)}%
+                  </div>
+                </div>
+                <div className="bg-gray-800 rounded-lg p-3">
+                  <div className="text-xs text-gray-400 mb-1">Count</div>
+                  <div className="text-lg font-bold text-white">{selectedDetection.count || 0}</div>
+                </div>
+                <div className="bg-gray-800 rounded-lg p-3">
+                  <div className="text-xs text-gray-400 mb-1">File</div>
+                  <div className="text-sm text-white truncate">{selectedDetection.source_file || '-'}</div>
+                </div>
+                {selectedDetection.frame_number !== undefined && (
+                  <div className="bg-gray-800 rounded-lg p-3">
+                    <div className="text-xs text-gray-400 mb-1">Frame</div>
+                    <div className="text-lg font-bold text-purple-400">#{selectedDetection.frame_number}</div>
+                  </div>
+                )}
+              </div>
+              
+              {/* Description */}
+              {selectedDetection.scene_summary && (
+                <div className="bg-gray-800 rounded-lg p-4 mb-4">
+                  <h4 className="text-sm font-semibold text-gray-300 mb-2">Scene Summary</h4>
+                  <p className="text-gray-200 text-sm">{selectedDetection.scene_summary}</p>
+                </div>
+              )}
+              
+              {selectedDetection.ecological_assessment && (
+                <div className="bg-gray-800 rounded-lg p-4">
+                  <h4 className="text-sm font-semibold text-gray-300 mb-2">Ecological Assessment</h4>
+                  <p className="text-gray-200 text-sm">{selectedDetection.ecological_assessment}</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      
       {/* Results Grid */}
       {viewMode === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filteredDetections.map((detection) => (
             <div
               key={detection.id}
-              onClick={() => onDetectionClick?.(detection)}
+              onClick={() => handleDetectionClick(detection)}
               className="bg-gray-800/50 rounded-lg overflow-hidden hover:bg-gray-800 transition-colors cursor-pointer group"
             >
               {/* Thumbnail placeholder */}
@@ -427,6 +690,61 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
             </div>
           ))}
         </div>
+      ) : viewMode === 'gallery' ? (
+        /* Gallery View - Larger cards with more details */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredDetections.map((detection) => (
+            <div
+              key={detection.id}
+              onClick={() => handleDetectionClick(detection)}
+              className="bg-gray-800/50 rounded-xl overflow-hidden hover:bg-gray-800 transition-all cursor-pointer group hover:scale-[1.02] hover:shadow-xl"
+            >
+              {/* Large thumbnail */}
+              <div className="aspect-[4/3] bg-gray-700/50 flex items-center justify-center relative overflow-hidden">
+                {detection.frame_number !== undefined ? (
+                  <VideoIcon size={48} className="text-purple-400 opacity-50" />
+                ) : (
+                  <ImageIcon size={48} className="text-blue-400 opacity-50" />
+                )}
+                {/* Confidence badge */}
+                <div className={`absolute top-3 right-3 px-3 py-1.5 rounded-full text-sm font-semibold text-white shadow-lg ${getConfidenceBgColor(detection.confidence)}`}>
+                  {(detection.confidence * 100).toFixed(0)}%
+                </div>
+                {/* Type badge */}
+                {detection.frame_number !== undefined && (
+                  <div className="absolute top-3 left-3 px-2 py-1 bg-purple-600 rounded-full text-xs text-white">
+                    Frame #{detection.frame_number}
+                  </div>
+                )}
+                {/* Hover overlay */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-center pb-4">
+                  <span className="text-white text-sm font-medium">Click to view details</span>
+                </div>
+              </div>
+              
+              <div className="p-4">
+                <div className="flex items-start justify-between mb-2">
+                  <h4 className="font-bold text-lg text-white">
+                    {detection.species || 'Unknown'}
+                  </h4>
+                  {detection.count > 0 && (
+                    <span className="px-2 py-1 bg-emerald-600/50 text-emerald-200 text-xs rounded-full">
+                      Count: {detection.count}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-gray-400 mb-3 truncate">
+                  {detection.source_file || 'Unknown file'}
+                </p>
+                {detection.scene_summary && (
+                  <p className="text-sm text-gray-300 line-clamp-2">
+                    {detection.scene_summary}
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
         /* List View */
         <div className="bg-gray-800/50 rounded-lg overflow-hidden">
@@ -454,7 +772,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
               {filteredDetections.map((detection) => (
                 <tr
                   key={detection.id}
-                  onClick={() => onDetectionClick?.(detection)}
+                  onClick={() => handleDetectionClick(detection)}
                   className="hover:bg-gray-700/50 cursor-pointer transition-colors"
                 >
                   <td className="px-4 py-3">

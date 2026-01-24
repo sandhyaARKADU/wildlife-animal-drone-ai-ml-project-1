@@ -656,3 +656,243 @@ async def export_summary_report(
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# =============================================================================
+# BATCH JOB REPORTS
+# =============================================================================
+
+@router.get("/batch/{job_id}")
+async def get_batch_job_report(
+    job_id: str,
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get batch job report with statistics.
+    
+    Args:
+        job_id: Batch job ID
+    
+    Returns:
+        Batch job details with detection statistics
+    """
+    try:
+        from app.models.batch_job import BatchJob
+        from app.models.detection import Detection
+        
+        job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
+        if not job:
+            raise HTTPException(status_code=404, detail=f"Batch job {job_id} not found")
+        
+        # Get detections for this job
+        detections = db.query(Detection).filter(
+            Detection.batch_job_id == job_id
+        ).all()
+        
+        # Calculate statistics
+        species_counts = {}
+        confidence_sum = 0
+        total_objects = 0
+        analysis_modes = {}
+        
+        for det in detections:
+            species = det.species or 'Unknown'
+            species_counts[species] = species_counts.get(species, 0) + 1
+            confidence_sum += det.confidence or 0
+            total_objects += det.count or 0
+            
+            mode = det.analysis_mode or 'unknown'
+            analysis_modes[mode] = analysis_modes.get(mode, 0) + 1
+        
+        avg_confidence = confidence_sum / len(detections) if detections else 0
+        
+        return {
+            "success": True,
+            "job": job.to_dict(include_file_details=True),
+            "statistics": {
+                "total_detections": len(detections),
+                "unique_species": len(species_counts),
+                "total_objects": total_objects,
+                "avg_confidence": avg_confidence,
+                "species_distribution": species_counts,
+                "analysis_mode_distribution": analysis_modes
+            },
+            "top_detections": [
+                {
+                    "species": species,
+                    "count": count
+                }
+                for species, count in sorted(
+                    species_counts.items(), 
+                    key=lambda x: x[1], 
+                    reverse=True
+                )[:10]
+            ]
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/batch/{job_id}/export")
+async def export_batch_job_report(
+    job_id: str,
+    format: str = Query('pdf', description="Export format: pdf, csv, json"),
+    include_images: bool = Query(True, description="Include images in PDF"),
+    include_charts: bool = Query(True, description="Include charts in PDF"),
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Export batch job report in various formats.
+    
+    Args:
+        job_id: Batch job ID
+        format: Export format (pdf, csv, json)
+        include_images: Include annotated images in PDF
+        include_charts: Include statistics charts in PDF
+    
+    Returns:
+        Report file download
+    """
+    try:
+        from app.core.report_engine import get_report_engine
+        
+        report_engine = get_report_engine()
+        
+        # Generate report bytes
+        data, content_type, filename = report_engine.generate_report_bytes(
+            db=db,
+            job_id=job_id,
+            report_format=format,
+            include_images=include_images,
+            include_charts=include_charts
+        )
+        
+        return StreamingResponse(
+            iter([data]),
+            media_type=content_type,
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
+        
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/batch/{job_id}/generate")
+async def generate_batch_report_async(
+    job_id: str,
+    format: str = Query('pdf', description="Export format: pdf, csv, json"),
+    include_images: bool = Query(True),
+    include_charts: bool = Query(True),
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Generate batch report asynchronously via Celery (for large reports).
+    
+    Args:
+        job_id: Batch job ID
+        format: Export format
+    
+    Returns:
+        Task ID for tracking report generation
+    """
+    try:
+        from app.models.batch_job import BatchJob
+        
+        # Verify job exists
+        job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
+        if not job:
+            raise HTTPException(status_code=404, detail=f"Batch job {job_id} not found")
+        
+        # Check if Celery is available
+        try:
+            from workers.report_worker import generate_batch_report
+            
+            # Submit to Celery
+            task = generate_batch_report.delay(
+                job_id=job_id,
+                report_format=format,
+                include_images=include_images,
+                include_charts=include_charts
+            )
+            
+            return {
+                "success": True,
+                "message": "Report generation started",
+                "task_id": task.id,
+                "job_id": job_id,
+                "format": format
+            }
+        except ImportError:
+            # Celery not available, generate synchronously
+            from app.core.report_engine import get_report_engine
+            
+            report_engine = get_report_engine()
+            result = report_engine.generate_batch_report(
+                db=db,
+                job_id=job_id,
+                report_format=format,
+                include_images=include_images,
+                include_charts=include_charts
+            )
+            
+            return {
+                "success": True,
+                "message": "Report generated synchronously",
+                **result
+            }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/batch")
+async def list_batch_jobs_with_reports(
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    status: Optional[str] = Query(None, description="Filter by status"),
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    List batch jobs with report availability.
+    
+    Returns:
+        Paginated list of batch jobs
+    """
+    try:
+        from app.models.batch_job import BatchJob
+        
+        query = db.query(BatchJob)
+        
+        if status:
+            query = query.filter(BatchJob.status == status)
+        
+        total = query.count()
+        
+        jobs = query.order_by(
+            BatchJob.created_at.desc()
+        ).offset(offset).limit(limit).all()
+        
+        return {
+            "success": True,
+            "jobs": [job.to_dict() for job in jobs],
+            "pagination": {
+                "total": total,
+                "limit": limit,
+                "offset": offset,
+                "has_more": offset + limit < total
+            }
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

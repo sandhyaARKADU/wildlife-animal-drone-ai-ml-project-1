@@ -6,7 +6,7 @@
  */
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import batchService from '../services/batchService';
-import type { UploadOptions, S3ImportOptions } from '../services/batchService';
+import type { UploadOptions, S3ImportOptions, GoogleDriveImportOptions } from '../services/batchService';
 import storageService from '../services/storageService';
 import type { StorageConfig, StorageFile } from '../services/storageService';
 import {
@@ -41,7 +41,7 @@ interface QueuedFile {
   error?: string;
 }
 
-type SourceType = 'local' | 's3';
+type SourceType = 'local' | 's3' | 'gdrive';
 
 const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
   onJobSubmitted,
@@ -61,6 +61,13 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
   const [storageFiles, setStorageFiles] = useState<StorageFile[]>([]);
   const [selectedS3Files, setSelectedS3Files] = useState<Set<string>>(new Set());
   const [loadingFiles, setLoadingFiles] = useState(false);
+  
+  // Google Drive state
+  const [selectedGDriveConfigId, setSelectedGDriveConfigId] = useState<string>('');
+  const [gdriveFolderId, setGdriveFolderId] = useState<string>('');
+  const [gdriveFiles, setGdriveFiles] = useState<StorageFile[]>([]);
+  const [selectedGDriveFiles, setSelectedGDriveFiles] = useState<Set<string>>(new Set());
+  const [loadingGDriveFiles, setLoadingGDriveFiles] = useState(false);
   
   // Options
   const [showOptions, setShowOptions] = useState(false);
@@ -89,6 +96,13 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
     }
   }, [selectedConfigId, currentPath, sourceType]);
   
+  // Load Google Drive files when config or folder changes
+  useEffect(() => {
+    if (selectedGDriveConfigId && gdriveFolderId && sourceType === 'gdrive') {
+      loadGDriveFiles();
+    }
+  }, [selectedGDriveConfigId, gdriveFolderId, sourceType]);
+  
   const loadStorageConfigs = async () => {
     try {
       const configs = await storageService.listConfigs();
@@ -97,6 +111,11 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
       const s3Config = configs.find(c => c.provider === 's3');
       if (s3Config) {
         setSelectedConfigId(s3Config.id);
+      }
+      // Auto-select first Google Drive config
+      const gdriveConfig = configs.find(c => c.provider === 'google_drive');
+      if (gdriveConfig) {
+        setSelectedGDriveConfigId(gdriveConfig.id);
       }
     } catch (err) {
       console.error('Failed to load storage configs:', err);
@@ -118,6 +137,24 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
       onError?.(`Failed to load files: ${err.message}`);
     } finally {
       setLoadingFiles(false);
+    }
+  };
+  
+  const loadGDriveFiles = async () => {
+    if (!selectedGDriveConfigId || !gdriveFolderId) return;
+    
+    setLoadingGDriveFiles(true);
+    try {
+      const result = await storageService.listFiles(
+        selectedGDriveConfigId,
+        gdriveFolderId,
+        ['jpg', 'jpeg', 'png', 'gif', 'webp', 'mp4', 'mov', 'avi', 'webm', 'mkv']
+      );
+      setGdriveFiles(result.files);
+    } catch (err: any) {
+      onError?.(`Failed to load Google Drive files: ${err.message}`);
+    } finally {
+      setLoadingGDriveFiles(false);
     }
   };
   
@@ -206,6 +243,27 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
     setSelectedS3Files(new Set());
   };
   
+  // Google Drive file selection helpers
+  const toggleGDriveFileSelection = (path: string) => {
+    setSelectedGDriveFiles(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(path)) {
+        newSet.delete(path);
+      } else {
+        newSet.add(path);
+      }
+      return newSet;
+    });
+  };
+  
+  const selectAllGDriveFiles = () => {
+    setSelectedGDriveFiles(new Set(gdriveFiles.map(f => f.path)));
+  };
+  
+  const clearGDriveSelection = () => {
+    setSelectedGDriveFiles(new Set());
+  };
+  
   // Submit handlers
   const handleLocalUpload = async () => {
     if (fileQueue.length === 0) {
@@ -287,6 +345,44 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
     }
   };
   
+  const handleGDriveImport = async () => {
+    if (selectedGDriveFiles.size === 0 && !gdriveFolderId) {
+      onError?.('Please enter a folder ID or select files to import');
+      return;
+    }
+    
+    if (!selectedGDriveConfigId) {
+      onError?.('Please select a Google Drive configuration');
+      return;
+    }
+    
+    setIsUploading(true);
+    
+    try {
+      const options: GoogleDriveImportOptions = {
+        storageConfigId: selectedGDriveConfigId,
+        folderId: gdriveFolderId,
+        sensitivity,
+        frameInterval,
+        maxFrames,
+        maxFiles,
+        recursive,
+      };
+      
+      const result = await batchService.submitGoogleDriveImport(options);
+      
+      onJobSubmitted?.(result.job_id);
+      
+      // Clear selection
+      setSelectedGDriveFiles(new Set());
+      
+    } catch (err: any) {
+      onError?.(err.message);
+    } finally {
+      setIsUploading(false);
+    }
+  };
+  
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return '0 Bytes';
     const k = 1024;
@@ -311,13 +407,24 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
       {/* Full Page Loader for Batch Processing */}
       <FullPageLoader
         isVisible={isUploading}
-        title={sourceType === 's3' ? 'Importing from S3...' : 'Uploading & Analyzing...'}
-        subtitle={sourceType === 's3'
-          ? 'Importing files from AWS S3 and starting analysis.'
-          : 'Uploading your files and starting batch analysis.'
+        title={
+          sourceType === 's3' ? 'Importing from S3...' 
+          : sourceType === 'gdrive' ? 'Importing from Google Drive...'
+          : 'Uploading & Analyzing...'
+        }
+        subtitle={
+          sourceType === 's3'
+            ? 'Importing files from AWS S3 and starting analysis.'
+            : sourceType === 'gdrive'
+            ? 'Importing files from Google Drive and starting analysis.'
+            : 'Uploading your files and starting batch analysis.'
         }
         progress={uploadProgress}
-        totalCount={sourceType === 's3' ? selectedS3Files.size : fileQueue.length}
+        totalCount={
+          sourceType === 's3' ? selectedS3Files.size 
+          : sourceType === 'gdrive' ? selectedGDriveFiles.size || 1
+          : fileQueue.length
+        }
         mode="batch"
       />
 
@@ -344,6 +451,17 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
         >
           <CloudIcon size={20} />
           AWS S3
+        </button>
+        <button
+          onClick={() => setSourceType('gdrive')}
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg font-medium transition-all ${
+            sourceType === 'gdrive'
+              ? 'bg-blue-600 text-white'
+              : 'bg-gray-700/50 text-gray-300 hover:bg-gray-700'
+          }`}
+        >
+          <FolderIcon size={20} />
+          Google Drive
         </button>
       </div>
       
@@ -402,7 +520,7 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
               />
             </div>
             
-            {sourceType === 's3' && (
+            {(sourceType === 's3' || sourceType === 'gdrive') && (
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Max Files</label>
                 <input
@@ -417,7 +535,7 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
             )}
           </div>
           
-          {sourceType === 's3' && (
+          {(sourceType === 's3' || sourceType === 'gdrive') && (
             <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
               <input
                 type="checkbox"
@@ -689,6 +807,159 @@ const BulkUploadComponent: React.FC<BulkUploadComponentProps> = ({
                 <>
                   <CloudIcon size={20} />
                   Import {selectedS3Files.size} Files from S3
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      )}
+      
+      {/* Google Drive Browser */}
+      {sourceType === 'gdrive' && (
+        <div className="space-y-4">
+          {/* Config Selector */}
+          <div className="flex gap-2">
+            <select
+              value={selectedGDriveConfigId}
+              onChange={(e) => {
+                setSelectedGDriveConfigId(e.target.value);
+                setGdriveFolderId('');
+                setGdriveFiles([]);
+                setSelectedGDriveFiles(new Set());
+              }}
+              className="flex-1 bg-gray-700 text-white rounded-lg px-4 py-2.5 border border-gray-600 focus:border-blue-500 focus:outline-none"
+            >
+              <option value="">Select Google Drive Configuration...</option>
+              {storageConfigs
+                .filter((c) => c.provider === 'google_drive')
+                .map((config) => (
+                  <option key={config.id} value={config.id}>
+                    {config.name}
+                  </option>
+                ))}
+            </select>
+            
+            <button
+              onClick={loadGDriveFiles}
+              disabled={!selectedGDriveConfigId || !gdriveFolderId || loadingGDriveFiles}
+              className="px-4 py-2.5 bg-gray-600 hover:bg-gray-500 disabled:bg-gray-700 text-white rounded-lg transition-colors"
+            >
+              {loadingGDriveFiles ? <SpinnerIcon size={20} /> : <RefreshIcon size={20} />}
+            </button>
+          </div>
+          
+          {/* Folder ID Input */}
+          {selectedGDriveConfigId && (
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={gdriveFolderId}
+                  onChange={(e) => setGdriveFolderId(e.target.value)}
+                  placeholder="Enter Google Drive Folder ID"
+                  className="flex-1 bg-gray-700 text-white rounded-lg px-4 py-2 border border-gray-600 focus:border-blue-500 focus:outline-none text-sm"
+                />
+                <button
+                  onClick={() => loadGDriveFiles()}
+                  disabled={!gdriveFolderId}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 text-white rounded-lg transition-colors text-sm"
+                >
+                  Browse
+                </button>
+              </div>
+              <p className="text-xs text-gray-500">
+                Find the folder ID in Google Drive URL: drive.google.com/drive/folders/<span className="text-blue-400">FOLDER_ID</span>
+              </p>
+            </div>
+          )}
+          
+          {/* File List */}
+          {selectedGDriveConfigId && gdriveFolderId && (
+            <div className="bg-gray-800/50 rounded-lg overflow-hidden">
+              {loadingGDriveFiles ? (
+                <div className="text-center py-8">
+                  <SpinnerIcon size={32} className="text-blue-500 mx-auto" />
+                  <p className="text-gray-400 mt-2">Loading files from Google Drive...</p>
+                </div>
+              ) : gdriveFiles.length === 0 ? (
+                <div className="text-center py-8 text-gray-400">
+                  <FolderIcon size={32} className="mx-auto mb-2 opacity-50" />
+                  <p>No files found in this folder</p>
+                  <p className="text-xs mt-2">Make sure the folder contains images or videos</p>
+                </div>
+              ) : (
+                <>
+                  {/* Selection Controls */}
+                  <div className="flex items-center justify-between px-4 py-2 border-b border-gray-700">
+                    <span className="text-sm text-gray-400">
+                      {selectedGDriveFiles.size} of {gdriveFiles.length} selected
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={selectAllGDriveFiles}
+                        className="text-xs text-blue-400 hover:text-blue-300"
+                      >
+                        Select All
+                      </button>
+                      <button
+                        onClick={clearGDriveSelection}
+                        className="text-xs text-gray-400 hover:text-gray-300"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                  
+                  {/* File Grid */}
+                  <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+                    {gdriveFiles.map((file) => (
+                      <div
+                        key={file.path}
+                        onClick={() => toggleGDriveFileSelection(file.path)}
+                        className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all ${
+                          selectedGDriveFiles.has(file.path)
+                            ? 'bg-blue-900/30 border border-blue-500'
+                            : 'bg-gray-700/30 border border-transparent hover:border-gray-600'
+                        }`}
+                      >
+                        {getFileIcon(file.mime_type || 'image')}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-white truncate">{file.name}</p>
+                          <p className="text-xs text-gray-500 truncate">{file.path}</p>
+                        </div>
+                        <span className="text-xs text-gray-400 flex-shrink-0">
+                          {formatFileSize(file.size)}
+                        </span>
+                        {selectedGDriveFiles.has(file.path) && (
+                          <CheckCircleIcon size={18} className="text-blue-400 flex-shrink-0" />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          
+          {/* Import Button */}
+          {(selectedGDriveFiles.size > 0 || (selectedGDriveConfigId && gdriveFolderId)) && (
+            <button
+              onClick={handleGDriveImport}
+              disabled={isUploading}
+              className="w-full py-3 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-400 text-white font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
+            >
+              {isUploading ? (
+                <>
+                  <SpinnerIcon size={20} />
+                  Importing...
+                </>
+              ) : (
+                <>
+                  <FolderIcon size={20} />
+                  {selectedGDriveFiles.size > 0 
+                    ? `Import ${selectedGDriveFiles.size} Files from Google Drive`
+                    : 'Import All Files from Folder'
+                  }
                 </>
               )}
             </button>

@@ -30,7 +30,10 @@ class AnalysisOptions:
 class AnalysisResult:
     """Unified analysis result"""
     id: str
+    scene_brief: str
+    scene_classification: str
     scene_summary: str
+    high_confidence_counts: Dict
     primary_objects: Dict
     environment: Dict
     notable_features: list
@@ -86,7 +89,10 @@ class AnalysisResult:
         """Convert to dictionary for API response"""
         return {
             'id': self.id,
+            'scene_brief': self.scene_brief,
+            'scene_classification': self.scene_classification,
             'scene_summary': self.scene_summary,
+            'high_confidence_counts': self.high_confidence_counts,
             'primary_objects': self.primary_objects,
             'environment': self.environment,
             'notable_features': self.notable_features,
@@ -219,9 +225,22 @@ class AnalysisOrchestrator:
                 min_confidence=options.min_confidence
             )
             
+            # Generate scene brief from ML results
+            scene_brief = ml_result.get('scene_brief', '')
+            if not scene_brief:
+                objects_count = ml_result.get('objects_count', 0)
+                categories = ml_result.get('detected_categories', [])
+                scene_brief = f"ML analysis detected {objects_count} objects"
+                if categories:
+                    scene_brief += f" including {', '.join(categories[:3])}"
+                scene_brief += "."
+            
             return AnalysisResult(
                 id=str(uuid.uuid4()),
+                scene_brief=scene_brief,
+                scene_classification=ml_result.get('scene_classification', 'mixed_other'),
                 scene_summary=ml_result.get('scene_summary', ''),
+                high_confidence_counts=ml_result.get('high_confidence_counts', {}),
                 primary_objects=ml_result.get('primary_objects', {}),
                 environment=ml_result.get('environment', {}),
                 notable_features=ml_result.get('notable_features', []),
@@ -251,7 +270,10 @@ class AnalysisOrchestrator:
             
             return AnalysisResult(
                 id=str(uuid.uuid4()),
+                scene_brief=llm_result.get('scene_brief', ''),
+                scene_classification=llm_result.get('scene_classification', 'mixed_other'),
                 scene_summary=llm_result.get('scene_summary', ''),
+                high_confidence_counts=llm_result.get('high_confidence_counts', {}),
                 primary_objects=llm_result.get('primary_objects', {}),
                 environment=llm_result.get('environment', {}),
                 notable_features=llm_result.get('notable_features', []),
@@ -295,9 +317,15 @@ class AnalysisOrchestrator:
                 llm_result.get('primary_objects', {})
             )
             
+            # Merge high confidence counts
+            merged_counts = {**ml_result.get('high_confidence_counts', {}), **llm_result.get('high_confidence_counts', {})}
+            
             return AnalysisResult(
                 id=str(uuid.uuid4()),
+                scene_brief=llm_result.get('scene_brief', ''),
+                scene_classification=llm_result.get('scene_classification', 'mixed_other'),
                 scene_summary=llm_result.get('scene_summary', ml_result.get('scene_summary', '')),
+                high_confidence_counts=merged_counts,
                 primary_objects=merged_objects,
                 environment=llm_result.get('environment', ml_result.get('environment', {})),
                 notable_features=llm_result.get('notable_features', []),

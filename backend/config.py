@@ -34,7 +34,9 @@ class Settings(BaseSettings):
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     
     # Database
-    DATABASE_URL: str = "mysql+pymysql://root:password@localhost:3306/ecoscan_db"
+    # Default uses Docker MySQL on port 3307 (docker-compose.local.yml)
+    # For local MySQL on 3306, override via .env file
+    DATABASE_URL: str = "mysql+pymysql://ecoscan:ecoscan_password@localhost:3307/ecoscan_db"
     DATABASE_POOL_SIZE: int = 5
     DATABASE_MAX_OVERFLOW: int = 10
     DATABASE_POOL_RECYCLE: int = 300
@@ -42,6 +44,9 @@ class Settings(BaseSettings):
     
     # Async Database (for future use)
     ASYNC_DATABASE_URL: str = ""
+    
+    # Redis (for Celery background jobs)
+    REDIS_URL: str = "redis://localhost:6379/0"
     
     @property
     def sync_database_url(self) -> str:

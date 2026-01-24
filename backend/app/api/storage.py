@@ -302,11 +302,16 @@ async def import_from_storage(
         # Get or create mission
         mission = db.query(Mission).filter(Mission.id == mission_id).first()
         if not mission and current_user:
+            # Map storage provider to valid Mission ENUM values
+            # Mission ENUM: 'upload', 's3', 'gdrive', 'azure', 'local'
+            provider_map = {'google_drive': 'gdrive', 'gcs': 'local'}
+            mission_source_type = provider_map.get(config.provider, config.provider)
+            
             mission = Mission(
                 id=mission_id,
                 user_id=current_user.id,
                 name=f"Import from {config.name}",
-                source_type='storage',
+                source_type=mission_source_type,
                 status='processing'
             )
             db.add(mission)

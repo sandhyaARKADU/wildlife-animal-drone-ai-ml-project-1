@@ -1,0 +1,45 @@
+# Prometheus Configuration for EcoScan Drone AI
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# Alerting rules (optional)
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# Rule files (optional)
+rule_files: []
+
+# Scrape configurations
+scrape_configs:
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # FastAPI Backend
+  - job_name: 'ecoscan-api'
+    static_configs:
+      - targets: ['api:5001']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  # Celery Workers (if exposing metrics)
+  - job_name: 'ecoscan-workers'
+    static_configs:
+      - targets: ['worker:5555']
+    scrape_interval: 30s
+
+  # Redis
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis:6379']
+    scrape_interval: 30s
+
+  # MySQL (requires mysqld_exporter)
+  # - job_name: 'mysql'
+  #   static_configs:
+  #     - targets: ['mysql-exporter:9104']
+  #   scrape_interval: 30s

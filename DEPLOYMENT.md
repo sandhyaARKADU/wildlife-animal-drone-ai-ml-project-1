@@ -1,10 +1,30 @@
-# EcoScan Drone AI - Running & Deployment Guide
+# VisionAI Platform - Running & Deployment Guide
 
 Instructions for running the application after setup and deploying to production.
 
 ---
 
 ## Part 1: Running Locally
+
+### Prerequisites
+
+- MySQL 8.0+ running locally or via Docker
+- Python 3.9+ with virtual environment
+- Node.js 18+ for frontend
+- API keys (Gemini required, OpenAI/Anthropic optional)
+
+### Start MySQL (Docker)
+
+```bash
+docker run -d \
+  --name visionai-mysql \
+  -e MYSQL_ROOT_PASSWORD=root_password \
+  -e MYSQL_DATABASE=visionai_db \
+  -e MYSQL_USER=visionai \
+  -e MYSQL_PASSWORD=visionai_password \
+  -p 3306:3306 \
+  mysql:8.0
+```
 
 ### Start Backend
 
@@ -13,6 +33,7 @@ cd backend
 source venv/bin/activate    # macOS/Linux
 # .\venv\Scripts\activate   # Windows
 
+# Ensure .env is configured (see Environment Configuration below)
 python -m uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload
 ```
 
@@ -29,18 +50,150 @@ npm run dev
 |-----|---------|
 | http://localhost:5173 | Frontend Application |
 | http://localhost:5001/api/docs | Swagger API Docs |
-| http://localhost:5001/health | Health Check |
+| http://localhost:5001/health | Basic Health Check |
+| http://localhost:5001/health/detailed | Detailed Health Check |
 
 ---
 
-## Part 2: Production Build
+## Part 2: Environment Configuration
+
+### Development (.env)
+
+```bash
+# Application
+APP_NAME=VisionAI Platform
+VERSION=4.0.0
+DEBUG=true
+ENVIRONMENT=development
+
+# Security (use strong values in production!)
+SECRET_KEY=dev-secret-key-change-in-production
+JWT_SECRET_KEY=dev-jwt-secret-key-change-in-production
+
+# Database
+DATABASE_URL=mysql+pymysql://visionai:visionai_password@localhost:3306/visionai_db
+
+# LLM Providers (primary)
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_MODEL=gemini-2.0-flash-exp
+
+# LLM Providers (fallback - optional)
+# OPENAI_API_KEY=your-openai-api-key
+# OPENAI_MODEL=gpt-4-vision-preview
+# ANTHROPIC_API_KEY=your-anthropic-api-key
+# ANTHROPIC_MODEL=claude-3-opus-20240229
+
+# LLM Configuration
+LLM_PRIMARY_PROVIDER=gemini
+LLM_ENABLE_FALLBACK=true
+
+# CORS
+CORS_ORIGINS=http://localhost:5173,http://localhost:3000
+
+# Server
+HOST=0.0.0.0
+PORT=5001
+
+# Optional: Redis for caching
+# REDIS_URL=redis://localhost:6379
+
+# Optional: Sentry for error tracking
+# SENTRY_DSN=https://xxx@sentry.io/xxx
+
+# Optional: Stripe for billing
+# STRIPE_SECRET_KEY=sk_test_xxx
+# STRIPE_WEBHOOK_SECRET=whsec_xxx
+```
+
+### Production (.env.production)
+
+See `backend/env.production.example` for a complete template with all required production settings.
+
+**Critical Production Requirements:**
+- `SECRET_KEY`: Minimum 32 characters, randomly generated
+- `JWT_SECRET_KEY`: Minimum 32 characters, different from SECRET_KEY
+- `DEBUG`: Must be `false`
+- `CORS_ORIGINS`: Only your production domain(s)
+
+---
+
+## Part 3: System Architecture (v4.0)
+
+### Enhanced Architecture
+
+```
+                    ┌─────────────────────────────────────┐
+                    │           Frontend (React)          │
+                    │   - Upload Media                    │
+                    │   - View Results                    │
+                    │   - Organization Management         │
+                    └────────────────┬────────────────────┘
+                                     │
+                    ┌────────────────▼────────────────────┐
+                    │         API Layer (FastAPI)         │
+                    │   /api/v1/analyze/* (Analysis)      │
+                    │   /api/v1/organizations/* (Tenancy) │
+                    │   /api/v1/privacy/* (Compliance)    │
+                    └────────────────┬────────────────────┘
+                                     │
+         ┌───────────────────────────┼───────────────────────────┐
+         │                           │                           │
+┌────────▼────────┐       ┌──────────▼──────────┐     ┌─────────▼─────────┐
+│ Decision Engine │       │  Activity Detector  │     │  People Counter   │
+│                 │       │                     │     │                   │
+│ - Analyze Image │       │ - Zone Monitoring   │     │ - Person Tracking │
+│ - Select Method │       │ - Intrusion Detect  │     │ - Entry/Exit      │
+│ - ML/LLM/Hybrid │       │ - Crowd Analysis    │     │ - Heatmaps        │
+└────────┬────────┘       └─────────────────────┘     └───────────────────┘
+         │
+┌────────▼────────┐
+│ Analysis        │
+│ Orchestrator    │
+│                 │
+│ Coordinates:    │
+└───┬─────────┬───┘
+    │         │
+┌───▼───┐ ┌───▼──────────────────────────────┐
+│  ML   │ │      Multi-Provider LLM          │
+│Service│ │                                  │
+│(YOLO) │ │  ┌─────────┬─────────┬────────┐  │
+└───────┘ │  │ Gemini  │ OpenAI  │Anthropic│  │
+          │  │(Primary)│(Fallback│(Fallback│  │
+          │  └─────────┴─────────┴────────┘  │
+          └──────────────────────────────────┘
+                       │
+          ┌────────────▼────────────┐
+          │     MySQL Database      │
+          │                         │
+          │ - Detections            │
+          │ - Organizations         │
+          │ - API Keys              │
+          │ - Usage Records         │
+          │ - Audit Logs            │
+          └─────────────────────────┘
+```
+
+---
+
+## Part 4: Production Build
 
 ### Backend (with Gunicorn)
 
 ```bash
 cd backend
 pip install gunicorn
+
+# Single instance
 gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:5001
+
+# With timeout and logging
+gunicorn app.main:app \
+  -w 4 \
+  -k uvicorn.workers.UvicornWorker \
+  --bind 0.0.0.0:5001 \
+  --timeout 120 \
+  --access-logfile /var/log/visionai/access.log \
+  --error-logfile /var/log/visionai/error.log
 ```
 
 ### Frontend Build
@@ -54,60 +207,7 @@ This creates a `dist/` folder with optimized static files.
 
 ---
 
-## Part 3: System Architecture (v3.0)
-
-### New Smart Analysis Architecture
-
-```
-                    ┌─────────────────────────────────────┐
-                    │           Frontend (React)          │
-                    │   - Upload Media                    │
-                    │   - View Results                    │
-                    │   - No Mode Selection (Auto)        │
-                    └────────────────┬────────────────────┘
-                                     │
-                    ┌────────────────▼────────────────────┐
-                    │         API Layer (FastAPI)         │
-                    │   /api/v1/analyze/* (Unified)       │
-                    │   /api/v1/batch/* (Batch Jobs)      │
-                    │   /api/v1/reports/* (Analytics)     │
-                    └────────────────┬────────────────────┘
-                                     │
-              ┌──────────────────────┴──────────────────────┐
-              │                                             │
-    ┌─────────▼─────────┐                    ┌─────────────▼─────────────┐
-    │  Decision Engine  │                    │     Batch Processor       │
-    │                   │                    │                           │
-    │  - Analyze Image  │                    │  - Storage Polling        │
-    │  - Select Method  │                    │  - Job Queue              │
-    │  - ML/LLM/Hybrid  │                    │  - Scheduled Tasks        │
-    └─────────┬─────────┘                    └───────────────────────────┘
-              │
-    ┌─────────▼─────────┐
-    │  Analysis         │
-    │  Orchestrator     │
-    │                   │
-    │  Coordinates:     │
-    └────┬────────┬─────┘
-         │        │
-   ┌─────▼──┐  ┌──▼─────┐
-   │  ML    │  │  LLM   │
-   │Service │  │Service │
-   │(YOLO11)│  │(Gemini)│
-   └────────┘  └────────┘
-         │        │
-    ┌────▼────────▼─────┐
-    │   MySQL Database  │
-    │                   │
-    │  - Detections     │
-    │  - Batch Jobs     │
-    │  - Missions       │
-    └───────────────────┘
-```
-
----
-
-## Part 4: AWS Deployment
+## Part 5: AWS Deployment
 
 ### Architecture Overview
 
@@ -129,10 +229,12 @@ This creates a `dist/` folder with optimized static files.
                                 │   (Backend)         │
                                 └──────────┬──────────┘
                                            │
-                                ┌──────────▼──────────┐
-                                │   RDS MySQL         │
-                                │   (Database)        │
-                                └─────────────────────┘
+                     ┌─────────────────────┼─────────────────────┐
+                     │                     │                     │
+           ┌─────────▼─────────┐ ┌────────▼────────┐ ┌──────────▼──────────┐
+           │   RDS MySQL       │ │   ElastiCache   │ │   CloudWatch        │
+           │   (Database)      │ │   (Redis)       │ │   (Monitoring)      │
+           └───────────────────┘ └─────────────────┘ └─────────────────────┘
 ```
 
 ---
@@ -155,33 +257,29 @@ aws configure
 ```bash
 # Create security group
 aws ec2 create-security-group \
-  --group-name ecoscan-db-sg \
-  --description "EcoScan Database Security Group"
+  --group-name visionai-db-sg \
+  --description "VisionAI Database Security Group"
 
-# Allow MySQL port from your IP
+# Allow MySQL port from your VPC
 aws ec2 authorize-security-group-ingress \
-  --group-name ecoscan-db-sg \
+  --group-name visionai-db-sg \
   --protocol tcp \
   --port 3306 \
-  --cidr YOUR_IP/32
+  --source-group visionai-backend-sg
 
 # Create RDS instance
 aws rds create-db-instance \
-  --db-instance-identifier ecoscan-db \
-  --db-instance-class db.t3.small \
+  --db-instance-identifier visionai-db \
+  --db-instance-class db.t3.medium \
   --engine mysql \
   --engine-version 8.0 \
   --master-username admin \
   --master-user-password YOUR_SECURE_PASSWORD \
-  --allocated-storage 20 \
+  --allocated-storage 50 \
+  --storage-encrypted \
   --vpc-security-group-ids sg-xxxxxxxx \
-  --publicly-accessible
-```
-
-After creation, get the endpoint:
-```bash
-aws rds describe-db-instances --db-instance-identifier ecoscan-db \
-  --query 'DBInstances[0].Endpoint.Address'
+  --backup-retention-period 7 \
+  --multi-az
 ```
 
 ---
@@ -191,13 +289,12 @@ aws rds describe-db-instances --db-instance-identifier ecoscan-db \
 #### Launch EC2 Instance
 
 ```bash
-# Launch Ubuntu instance
 aws ec2 run-instances \
   --image-id ami-0c7217cdde317cfec \
-  --instance-type t3.medium \
+  --instance-type t3.large \
   --key-name your-key-pair \
   --security-group-ids sg-xxxxxxxx \
-  --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=ecoscan-backend}]'
+  --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=visionai-backend}]'
 ```
 
 #### Configure EC2
@@ -221,39 +318,54 @@ source venv/bin/activate
 pip install -r requirements.txt
 pip install gunicorn
 
-# Create .env file
+# Create production .env file
 cat > .env << EOF
-APP_NAME=EcoScan Drone AI
-VERSION=3.0.0
+APP_NAME=VisionAI Platform
+VERSION=4.0.0
 DEBUG=false
 ENVIRONMENT=production
 
-SECRET_KEY=your-production-secret-key
-JWT_SECRET_KEY=your-jwt-production-secret
+# Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"
+SECRET_KEY=your-production-secret-key-min-32-chars
+JWT_SECRET_KEY=your-jwt-production-secret-min-32-chars
 
-DATABASE_URL=mysql+pymysql://admin:password@your-rds-endpoint:3306/ecoscan_db
+DATABASE_URL=mysql+pymysql://admin:password@your-rds-endpoint:3306/visionai_db
 
+# LLM Providers
 GEMINI_API_KEY=your-gemini-api-key
 GEMINI_MODEL=gemini-2.0-flash-exp
+LLM_PRIMARY_PROVIDER=gemini
+LLM_ENABLE_FALLBACK=true
+
+# Optional fallback providers
+# OPENAI_API_KEY=your-openai-api-key
+# ANTHROPIC_API_KEY=your-anthropic-api-key
 
 CORS_ORIGINS=https://yourdomain.com
+
+# Monitoring
+SENTRY_DSN=https://xxx@sentry.io/xxx
+
+# Billing (if enabled)
+# STRIPE_SECRET_KEY=sk_live_xxx
+# STRIPE_WEBHOOK_SECRET=whsec_xxx
 
 HOST=0.0.0.0
 PORT=5001
 EOF
 
 # Run database migrations
-mysql -h your-rds-endpoint -u admin -p ecoscan_db < database/init.sql
-mysql -h your-rds-endpoint -u admin -p ecoscan_db < database/migrations/004_complete_schema.sql
-mysql -h your-rds-endpoint -u admin -p ecoscan_db < database/migrations/007_add_batch_jobs.sql
+mysql -h your-rds-endpoint -u admin -p visionai_db < database/init.sql
+mysql -h your-rds-endpoint -u admin -p visionai_db < database/migrations/004_complete_schema.sql
+mysql -h your-rds-endpoint -u admin -p visionai_db < database/migrations/007_add_batch_jobs.sql
 ```
 
 #### Create Systemd Service
 
 ```bash
-sudo cat > /etc/systemd/system/ecoscan.service << EOF
+sudo cat > /etc/systemd/system/visionai.service << EOF
 [Unit]
-Description=EcoScan Drone AI Backend
+Description=VisionAI Platform Backend
 After=network.target
 
 [Service]
@@ -261,27 +373,33 @@ User=ubuntu
 Group=ubuntu
 WorkingDirectory=/home/ubuntu/wildlife-animal-drone-ai-ml-project/backend
 Environment="PATH=/home/ubuntu/wildlife-animal-drone-ai-ml-project/backend/venv/bin"
-ExecStart=/home/ubuntu/wildlife-animal-drone-ai-ml-project/backend/venv/bin/gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:5001
+ExecStart=/home/ubuntu/wildlife-animal-drone-ai-ml-project/backend/venv/bin/gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:5001 --timeout 120
 Restart=always
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 EOF
 
 sudo systemctl daemon-reload
-sudo systemctl enable ecoscan
-sudo systemctl start ecoscan
+sudo systemctl enable visionai
+sudo systemctl start visionai
 ```
 
 #### Configure Nginx
 
 ```bash
-sudo cat > /etc/nginx/sites-available/ecoscan << EOF
+sudo cat > /etc/nginx/sites-available/visionai << EOF
 server {
     listen 80;
     server_name api.yourdomain.com;
 
-    client_max_body_size 100M;
+    client_max_body_size 500M;
+
+    # Security headers
+    add_header X-Content-Type-Options nosniff;
+    add_header X-Frame-Options DENY;
+    add_header X-XSS-Protection "1; mode=block";
 
     location / {
         proxy_pass http://localhost:5001;
@@ -290,12 +408,21 @@ server {
         proxy_set_header Connection 'upgrade';
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_cache_bypass \$http_upgrade;
+        proxy_read_timeout 120s;
+    }
+
+    # Health check endpoint
+    location /health {
+        proxy_pass http://localhost:5001/health;
+        access_log off;
     }
 }
 EOF
 
-sudo ln -s /etc/nginx/sites-available/ecoscan /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/visionai /etc/nginx/sites-enabled/
 sudo nginx -t
 sudo systemctl restart nginx
 ```
@@ -304,38 +431,19 @@ sudo systemctl restart nginx
 
 ### Step 4: Deploy Frontend to S3 + CloudFront
 
-#### Create S3 Bucket
-
 ```bash
 # Create bucket
-aws s3 mb s3://ecoscan-frontend --region us-east-1
+aws s3 mb s3://visionai-frontend --region us-east-1
 
-# Enable static website hosting
-aws s3 website s3://ecoscan-frontend \
-  --index-document index.html \
-  --error-document index.html
-```
-
-#### Build and Upload Frontend
-
-```bash
+# Build and upload
 cd frontend
-
-# Update API URL for production
 echo "VITE_API_URL=https://api.yourdomain.com" > .env.production
-
-# Build
 npm run build
+aws s3 sync dist/ s3://visionai-frontend --delete
 
-# Upload to S3
-aws s3 sync dist/ s3://ecoscan-frontend --delete
-```
-
-#### Create CloudFront Distribution
-
-```bash
+# Create CloudFront distribution
 aws cloudfront create-distribution \
-  --origin-domain-name ecoscan-frontend.s3.amazonaws.com \
+  --origin-domain-name visionai-frontend.s3.amazonaws.com \
   --default-root-object index.html
 ```
 
@@ -343,104 +451,172 @@ aws cloudfront create-distribution \
 
 ### Step 5: SSL/HTTPS Setup
 
-#### Request SSL Certificate
-
 ```bash
+# Request SSL certificate
 aws acm request-certificate \
   --domain-name yourdomain.com \
   --subject-alternative-names api.yourdomain.com \
   --validation-method DNS
-```
 
-#### Update CloudFront with SSL
-
-1. Go to AWS Console > CloudFront
-2. Edit distribution
-3. Add custom SSL certificate
-4. Update Alternate Domain Names (CNAMEs)
-
-#### Update EC2 Nginx for SSL
-
-```bash
+# On EC2, use Certbot for backend SSL
 sudo apt install certbot python3-certbot-nginx
 sudo certbot --nginx -d api.yourdomain.com
 ```
 
 ---
 
-### Step 6: DNS Configuration
+## Part 6: Docker Deployment
 
-Add DNS records in your domain registrar:
+### Docker Compose (Recommended for Small Deployments)
 
-| Type | Name | Value |
-|------|------|-------|
-| A | api | EC2 Elastic IP |
-| CNAME | www | CloudFront distribution domain |
-| CNAME | @ | CloudFront distribution domain |
+```yaml
+# docker-compose.yml
+version: '3.8'
+
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "5001:5001"
+    environment:
+      - DATABASE_URL=mysql+pymysql://visionai:password@db:3306/visionai_db
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - SECRET_KEY=${SECRET_KEY}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+    depends_on:
+      - db
+      - redis
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+  db:
+    image: mysql:8.0
+    environment:
+      - MYSQL_ROOT_PASSWORD=root_password
+      - MYSQL_DATABASE=visionai_db
+      - MYSQL_USER=visionai
+      - MYSQL_PASSWORD=password
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+
+volumes:
+  mysql_data:
+  redis_data:
+```
+
+Run with:
+```bash
+docker-compose up -d
+```
 
 ---
 
-## Production Checklist
+## Part 7: Monitoring & Observability
 
-- [ ] Changed all default passwords and secrets
-- [ ] Enabled HTTPS with valid SSL certificates
-- [ ] Set `DEBUG=false` in production
-- [ ] Configured CORS for production domains only
-- [ ] Set up database backups
-- [ ] Configured CloudWatch logging
-- [ ] Set up monitoring alerts
-- [ ] Run all database migrations (including 007_add_batch_jobs.sql)
-- [ ] Tested all endpoints
-- [ ] Verified Decision Engine is working
-
----
-
-## Monitoring
-
-### Health Check
+### Health Checks
 
 ```bash
+# Basic health
 curl https://api.yourdomain.com/health
+
+# Detailed health (requires auth)
+curl -H "Authorization: Bearer $TOKEN" https://api.yourdomain.com/health/detailed
 ```
 
-### Verify Smart Analysis
+### Sentry Error Tracking
 
-```bash
-curl https://api.yourdomain.com/api/v1/analyze/methods
-```
+1. Create account at https://sentry.io
+2. Create a new FastAPI project
+3. Add `SENTRY_DSN` to your environment
+4. Errors will be automatically captured
 
-### View Logs
+### Logging
 
 ```bash
 # EC2 backend logs
-sudo journalctl -u ecoscan -f
+sudo journalctl -u visionai -f
 
 # Nginx logs
 sudo tail -f /var/log/nginx/access.log
 sudo tail -f /var/log/nginx/error.log
 ```
 
-### Database Backup
+### CloudWatch Metrics (AWS)
 
 ```bash
-# Manual backup
-mysqldump -h your-rds-endpoint -u admin -p ecoscan_db > backup_$(date +%Y%m%d).sql
-
-# Enable automated backups in RDS console
+# Create CloudWatch agent config for custom metrics
+# Monitor: CPU, Memory, Disk, API response times
 ```
 
 ---
 
-## Cost Estimation (AWS)
+## Part 8: Production Checklist
 
-| Component | Specification | Monthly Cost |
-|-----------|---------------|--------------|
-| EC2 t3.medium | 2 vCPU, 4GB RAM | ~$30 |
-| RDS db.t3.small | 2 vCPU, 2GB RAM | ~$25 |
-| S3 + CloudFront | 100GB storage + CDN | ~$10 |
-| Data Transfer | 100GB/month | ~$9 |
-| Gemini API | 10K images/month | ~$20-50 |
-| **Total** | | **~$94-124/month** |
+### Security
+
+- [ ] Changed all default passwords and secrets (minimum 32 characters)
+- [ ] Enabled HTTPS with valid SSL certificates
+- [ ] Set `DEBUG=false` in production
+- [ ] Configured CORS for production domains only
+- [ ] File upload validation enabled (magic number checks)
+- [ ] Rate limiting configured
+- [ ] Audit logging enabled
+
+### Database
+
+- [ ] Set up automated backups
+- [ ] Run all database migrations
+- [ ] Created organization tables (for multi-tenancy)
+- [ ] Configured connection pooling
+
+### Monitoring
+
+- [ ] Sentry DSN configured
+- [ ] Health check endpoints accessible
+- [ ] CloudWatch/monitoring alerts configured
+- [ ] Log aggregation set up
+
+### API
+
+- [ ] API documentation accessible
+- [ ] Rate limits appropriate for expected load
+- [ ] API keys working for programmatic access
+
+### Billing (if enabled)
+
+- [ ] Stripe keys configured (live, not test)
+- [ ] Webhook endpoint configured
+- [ ] Pricing tiers verified
+
+---
+
+## Part 9: Scaling Considerations
+
+### Horizontal Scaling
+
+| Component | Scaling Strategy |
+|-----------|-----------------|
+| Backend | Add EC2 instances behind ALB |
+| Database | RDS Multi-AZ, Read Replicas |
+| Redis | ElastiCache cluster mode |
+| Storage | S3 (auto-scales) |
+
+### Performance Optimization
+
+- Enable Redis caching for repeated analyses
+- Use CDN for static assets
+- Configure database connection pooling
+- Use async processing for batch jobs
 
 ---
 
@@ -450,36 +626,59 @@ mysqldump -h your-rds-endpoint -u admin -p ecoscan_db > backup_$(date +%Y%m%d).s
 
 ```bash
 # Check service status
-sudo systemctl status ecoscan
+sudo systemctl status visionai
 
 # View logs
-sudo journalctl -u ecoscan -n 50
-```
+sudo journalctl -u visionai -n 100 --no-pager
 
-### Decision Engine Issues
-
-```bash
-# Check if ML models are loading
-curl http://localhost:5001/api/v1/ml/models
+# Test manually
+cd /home/ubuntu/wildlife-animal-drone-ai-ml-project/backend
+source venv/bin/activate
+python -c "from app.main import app; print('OK')"
 ```
 
 ### Database Connection Issues
 
 ```bash
-# Test connection from EC2
+# Test connection from backend server
 mysql -h your-rds-endpoint -u admin -p
 
 # Check security groups allow connection
+# Verify DATABASE_URL format
 ```
 
-### Frontend Not Loading
+### LLM Provider Errors
 
 ```bash
-# Check S3 bucket policy allows public read
-# Check CloudFront distribution status
-# Verify index.html exists in bucket
+# Test Gemini API
+curl "https://generativelanguage.googleapis.com/v1beta/models?key=$GEMINI_API_KEY"
+
+# Check fallback configuration
+curl http://localhost:5001/health/detailed
 ```
+
+### File Upload Failures
+
+- Check `client_max_body_size` in Nginx (should be 500M)
+- Verify file type is in allowed list
+- Check file magic number matches extension
+
+---
+
+## Cost Estimation (AWS)
+
+| Component | Specification | Monthly Cost |
+|-----------|---------------|--------------|
+| EC2 t3.large | 2 vCPU, 8GB RAM | ~$60 |
+| RDS db.t3.medium (Multi-AZ) | 2 vCPU, 4GB RAM | ~$70 |
+| ElastiCache t3.small | Redis | ~$25 |
+| S3 + CloudFront | 100GB + CDN | ~$15 |
+| Data Transfer | 200GB/month | ~$18 |
+| Gemini API | 20K images/month | ~$40-100 |
+| **Total** | | **~$228-288/month** |
 
 ---
 
 **Deployment Complete!**
+
+For on-premise deployment options (Docker Compose, Kubernetes), see [docs/ON_PREMISE_DEPLOYMENT.md](docs/ON_PREMISE_DEPLOYMENT.md).

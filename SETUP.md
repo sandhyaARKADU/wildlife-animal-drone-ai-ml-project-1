@@ -1,6 +1,8 @@
-# EcoScan Drone AI - Setup Guide
+# VisionAI Platform - Setup Guide
 
-Complete first-time setup instructions for the EcoScan platform.
+Complete first-time setup instructions for the VisionAI Platform (formerly EcoScan Drone AI).
+
+> **Quick Start**: For copy-paste commands to get running fast, see [QUICKSTART.md](QUICKSTART.md)
 
 ---
 
@@ -8,125 +10,113 @@ Complete first-time setup instructions for the EcoScan platform.
 
 | Software | Version | Download |
 |----------|---------|----------|
-| Python | 3.10+ | https://python.org |
+| Python | 3.9+ | https://python.org |
 | Node.js | 18+ | https://nodejs.org |
-| MySQL | 8.0+ | https://dev.mysql.com/downloads |
+| Docker | 20+ | https://docker.com |
 | Git | Latest | https://git-scm.com |
 
 ### Required API Keys
 
-1. **Google Gemini API Key** (Required)
-   - Get from: https://aistudio.google.com/app/apikey
-   
-2. **Google Maps API Key** (Optional)
-   - Get from: https://console.cloud.google.com
+| Service | Required | Purpose | Get From |
+|---------|----------|---------|----------|
+| **Google Gemini** | Yes | Primary LLM for analysis | https://aistudio.google.com/app/apikey |
+| **OpenAI** | No | Fallback LLM | https://platform.openai.com/api-keys |
+| **Anthropic** | No | Fallback LLM | https://console.anthropic.com/ |
+| **Stripe** | No | Billing (Enterprise) | https://dashboard.stripe.com/apikeys |
 
 ---
 
-## Step 1: Clone Repository
+## Choose Your Setup Method
+
+| Method | Best For | Time | Complexity |
+|--------|----------|------|------------|
+| **A. Docker Local** | Quick start, testing | 5 min | Easy |
+| **B. Manual Setup** | Development, debugging | 15 min | Medium |
+| **C. Docker Full Stack** | Production-like testing | 10 min | Easy |
+
+---
+
+## Method A: Docker Local (Recommended for Quick Start)
+
+Uses Docker for MySQL and Redis, runs backend/frontend locally for hot-reload.
+
+### Step 1: Clone Repository
 
 ```bash
 git clone <repository-url>
 cd wildlife-animal-drone-ai-ml-project
 ```
 
----
-
-## Step 2: Database Setup
-
-### Install MySQL
-
-**macOS:**
-```bash
-brew install mysql
-brew services start mysql
-```
-
-**Ubuntu/Debian:**
-```bash
-sudo apt update
-sudo apt install mysql-server
-sudo systemctl start mysql
-```
-
-**Windows:**
-Download installer from https://dev.mysql.com/downloads/installer/
-
-### Create Database
+### Step 2: Start Infrastructure
 
 ```bash
-mysql -u root -p
+# Start MySQL (port 3307) + Redis (port 6379)
+docker-compose -f docker-compose.local.yml up -d
+
+# Wait 30 seconds for MySQL to initialize
+sleep 30
+
+# Verify services are running
+docker ps
 ```
 
-```sql
-CREATE DATABASE ecoscan_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'ecoscan'@'localhost' IDENTIFIED BY 'your_secure_password';
-GRANT ALL PRIVILEGES ON ecoscan_db.* TO 'ecoscan'@'localhost';
-FLUSH PRIVILEGES;
-EXIT;
-```
+**Services started:**
+| Service | Port | Purpose |
+|---------|------|---------|
+| MySQL | 3307 | Database |
+| Redis | 6379 | Caching |
+| Adminer | 8080 | Database UI |
+| Redis Insight | 5540 | Redis UI |
 
-### Run Migrations
+### Step 3: Setup Backend
 
 ```bash
 cd backend
 
-# Run all migrations in order
-mysql -u ecoscan -p ecoscan_db < database/init.sql
-mysql -u ecoscan -p ecoscan_db < database/migrations/004_complete_schema.sql
-mysql -u ecoscan -p ecoscan_db < database/migrations/007_add_batch_jobs.sql
-```
+# Create virtual environment
+python3 -m venv venv
+source venv/bin/activate  # Windows: .\venv\Scripts\activate
 
----
-
-## Step 3: Backend Setup
-
-### Create Virtual Environment
-
-```bash
-cd backend
-python -m venv venv
-
-# Activate (macOS/Linux)
-source venv/bin/activate
-
-# Activate (Windows)
-.\venv\Scripts\activate
-```
-
-### Install Dependencies
-
-```bash
+# Install dependencies
 pip install --upgrade pip
 pip install -r requirements.txt
+
+# Create environment file
+cp env.example .env
 ```
 
-### Configure Environment
+### Step 4: Configure Environment
 
-Create `backend/.env` file:
+Edit `backend/.env`:
 
 ```env
 # Application
-APP_NAME=EcoScan Drone AI
-VERSION=3.0.0
+APP_NAME=VisionAI Platform
+VERSION=4.0.0
 DEBUG=true
 ENVIRONMENT=development
 
-# Security (generate secure keys)
-SECRET_KEY=your-secret-key-at-least-32-characters
-JWT_SECRET_KEY=your-jwt-secret-at-least-32-characters
+# Security (generate with: python -c "import secrets; print(secrets.token_urlsafe(32))")
+SECRET_KEY=your-dev-secret-key-minimum-32-characters-long
+JWT_SECRET_KEY=your-jwt-secret-key-minimum-32-characters-long
 JWT_ALGORITHM=HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=60
 
-# Database
-DATABASE_URL=mysql+pymysql://ecoscan:your_password@localhost:3306/ecoscan_db
+# Database (port 3307 for docker-compose.local.yml)
+DATABASE_URL=mysql+pymysql://ecoscan:ecoscan_password@localhost:3307/ecoscan_db
 
-# AI Services (Required)
-GEMINI_API_KEY=your-gemini-api-key
+# Redis
+REDIS_URL=redis://localhost:6379/0
+
+# LLM - Primary (Required)
+GEMINI_API_KEY=your-gemini-api-key-here
 GEMINI_MODEL=gemini-2.0-flash-exp
 
-# Google Maps (Optional)
-GOOGLE_MAPS_API_KEY=your-google-maps-api-key
+# LLM - Fallbacks (Optional)
+LLM_PRIMARY_PROVIDER=gemini
+LLM_ENABLE_FALLBACK=true
+# OPENAI_API_KEY=your-openai-api-key
+# ANTHROPIC_API_KEY=your-anthropic-api-key
 
 # CORS
 CORS_ORIGINS=http://localhost:5173,http://localhost:3000
@@ -136,35 +126,21 @@ HOST=0.0.0.0
 PORT=5001
 ```
 
-**Generate secure keys:**
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(32))"
-```
-
----
-
-## Step 4: Frontend Setup
-
-### Install Dependencies
+### Step 5: Initialize Database
 
 ```bash
-cd frontend
-npm install
+# Run migrations
+mysql -h 127.0.0.1 -P 3307 -u ecoscan -pecoscan_password ecoscan_db < database/init.sql
+mysql -h 127.0.0.1 -P 3307 -u ecoscan -pecoscan_password ecoscan_db < database/migrations/004_complete_schema.sql
+mysql -h 127.0.0.1 -P 3307 -u ecoscan -pecoscan_password ecoscan_db < database/migrations/007_add_batch_jobs.sql
 ```
 
-### Configure Environment (Optional)
+**Alternative: Use Adminer UI**
+1. Open http://localhost:8080
+2. Server: `mysql`, Username: `ecoscan`, Password: `ecoscan_password`, Database: `ecoscan_db`
+3. Click "Import" and upload the SQL files
 
-Create `frontend/.env` if needed:
-
-```env
-VITE_API_URL=http://localhost:5001/api/v1
-```
-
----
-
-## Step 5: Verify Setup
-
-### Start Backend
+### Step 6: Start Backend
 
 ```bash
 cd backend
@@ -172,50 +148,208 @@ source venv/bin/activate
 python -m uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload
 ```
 
-Expected output:
+**Expected output:**
 ```
 INFO:     Uvicorn running on http://0.0.0.0:5001
+[OK] Rate limiting enabled
+[OK] Request logging middleware enabled
+[OK] Structured logging enabled
 INFO:     Application startup complete.
-[OK] Database connected
-[OK] Analysis Engine: Decision Engine + ML/LLM Orchestrator
-[OK] Batch Processing: Available at /api/v1/batch
 ```
 
-### Start Frontend (New Terminal)
+### Step 7: Setup Frontend (New Terminal)
 
 ```bash
-cd frontend
+cd wildlife-animal-drone-ai-ml-project/frontend
+
+# Install dependencies
+npm install
+
+# Create environment file
+echo "VITE_API_URL=http://localhost:5001/api/v1" > .env
+
+# Start development server
 npm run dev
 ```
 
-Expected output:
+**Expected output:**
 ```
-VITE v5.x.x ready in xxx ms
-Local: http://localhost:5173/
+VITE v5.x.x  ready in xxx ms
+➜  Local:   http://localhost:5173/
 ```
 
-### Test Access
+### Step 8: Verify Installation
 
-| URL | Purpose |
-|-----|---------|
-| http://localhost:5173 | Frontend Application |
-| http://localhost:5001/api/docs | API Documentation (Swagger) |
-| http://localhost:5001/health | Health Check |
+| URL | Purpose | Expected |
+|-----|---------|----------|
+| http://localhost:5173 | Frontend App | React app loads |
+| http://localhost:5001/health | Health Check | `{"status": "healthy"}` |
+| http://localhost:5001/api/docs | API Docs | Swagger UI |
+| http://localhost:8080 | Database UI | Adminer login |
 
 ---
 
-## Step 6: Verify Smart Analysis Engine
+## Method B: Manual Setup (Without Docker)
+
+For development where you want full control over all services.
+
+### Step 1: Install MySQL Locally
+
+**macOS:**
+```bash
+brew install mysql
+brew services start mysql
+mysql_secure_installation
+```
+
+**Ubuntu/Debian:**
+```bash
+sudo apt update
+sudo apt install mysql-server
+sudo systemctl start mysql
+sudo mysql_secure_installation
+```
+
+**Windows:**
+Download from https://dev.mysql.com/downloads/installer/
+
+### Step 2: Create Database
+
+```bash
+mysql -u root -p
+```
+
+```sql
+CREATE DATABASE visionai_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'visionai'@'localhost' IDENTIFIED BY 'your_secure_password';
+GRANT ALL PRIVILEGES ON visionai_db.* TO 'visionai'@'localhost';
+FLUSH PRIVILEGES;
+EXIT;
+```
+
+### Step 3: Install Redis (Optional)
+
+**macOS:**
+```bash
+brew install redis
+brew services start redis
+```
+
+**Ubuntu/Debian:**
+```bash
+sudo apt install redis-server
+sudo systemctl start redis
+```
+
+### Step 4: Setup Backend
+
+```bash
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cp env.example .env
+```
+
+Edit `.env`:
+```env
+DATABASE_URL=mysql+pymysql://visionai:your_secure_password@localhost:3306/visionai_db
+REDIS_URL=redis://localhost:6379/0
+GEMINI_API_KEY=your-gemini-api-key
+# ... other settings
+```
+
+### Step 5: Run Migrations
+
+```bash
+mysql -u visionai -p visionai_db < database/init.sql
+mysql -u visionai -p visionai_db < database/migrations/004_complete_schema.sql
+mysql -u visionai -p visionai_db < database/migrations/007_add_batch_jobs.sql
+```
+
+### Step 6: Start Services
+
+```bash
+# Terminal 1: Backend
+cd backend && source venv/bin/activate
+python -m uvicorn app.main:app --port 5001 --reload
+
+# Terminal 2: Frontend
+cd frontend && npm install && npm run dev
+```
+
+---
+
+## Method C: Docker Full Stack
+
+Run everything in Docker containers.
+
+### Step 1: Configure Environment
+
+```bash
+cd wildlife-animal-drone-ai-ml-project
+
+# Create .env for docker-compose
+cat > .env << 'EOF'
+GEMINI_API_KEY=your-gemini-api-key-here
+SECRET_KEY=your-secret-key-minimum-32-characters-long
+JWT_SECRET_KEY=your-jwt-secret-minimum-32-characters-long
+EOF
+```
+
+### Step 2: Build and Start
+
+```bash
+# Build images
+docker-compose build
+
+# Start all services
+docker-compose up -d
+
+# Check status
+docker-compose ps
+
+# View logs
+docker-compose logs -f api
+```
+
+### Step 3: Initialize Database
+
+```bash
+# Wait 30 seconds for MySQL
+sleep 30
+
+# Run migrations
+docker exec -i ecoscan-mysql mysql -u ecoscan -pecoscan_password ecoscan_db < backend/database/init.sql
+docker exec -i ecoscan-mysql mysql -u ecoscan -pecoscan_password ecoscan_db < backend/database/migrations/004_complete_schema.sql
+docker exec -i ecoscan-mysql mysql -u ecoscan -pecoscan_password ecoscan_db < backend/database/migrations/007_add_batch_jobs.sql
+```
+
+### Step 4: Access Application
+
+| URL | Purpose |
+|-----|---------|
+| http://localhost:80 | Frontend |
+| http://localhost:5001 | Backend API |
+| http://localhost:5001/api/docs | API Docs |
+
+---
+
+## Verify Smart Analysis Engine
 
 Test the automatic analysis method selection:
 
 ```bash
-# Upload an image - method will be auto-selected
+# Check available methods
+curl http://localhost:5001/api/v1/analyze/methods
+
+# Test image analysis (auto method selection)
 curl -X POST http://localhost:5001/api/v1/analyze/image \
   -F "file=@test_image.jpg" \
   -F "mission_id=test-mission-001"
 ```
 
-Response will include:
+**Expected response:**
 ```json
 {
   "success": true,
@@ -224,118 +358,132 @@ Response will include:
     "complexity": 0.65,
     "scene_type": "nature",
     "estimated_objects": 5
-  }
+  },
+  "detections": [...]
 }
+```
+
+---
+
+## Backend Module Structure (v4.0)
+
+```
+backend/app/
+├── core/                        # Smart Analysis Engine
+│   ├── decision_engine.py       # Analyzes images, selects method
+│   ├── analysis_orchestrator.py # Coordinates ML/LLM
+│   └── exceptions.py
+├── services/
+│   ├── ml/                      # ML Services
+│   │   ├── detector.py          # YOLO object detection
+│   │   ├── scene_analyzer.py
+│   │   └── model_manager.py
+│   ├── llm/                     # LLM Services
+│   │   ├── gemini_service.py    # Primary LLM
+│   │   └── multi_provider.py    # Fallback support
+│   ├── analytics/               # Analytics Services
+│   │   └── people_counter.py    # People tracking, heatmaps
+│   ├── security/                # Security Services
+│   │   └── activity_detector.py # Zone monitoring, intrusion
+│   ├── billing/                 # Billing Services
+│   │   └── stripe_service.py    # Stripe integration
+│   ├── enterprise/              # Enterprise Services
+│   │   └── audit_logger.py      # Audit trail
+│   ├── batch/                   # Batch Processing
+│   │   ├── processor.py
+│   │   └── poller.py
+│   └── storage/                 # Cloud Storage
+│       ├── s3.py, gcs.py, azure.py
+│       └── google_drive.py
+├── models/
+│   ├── __init__.py              # User, Mission, Detection
+│   └── organization.py          # Multi-tenancy models
+├── observability/               # Monitoring
+│   ├── sentry.py                # Error tracking
+│   └── logging.py
+└── api/                         # API Routes
+    ├── analysis.py              # /analyze endpoints
+    ├── organizations.py         # Multi-tenancy
+    ├── privacy.py               # GDPR/CCPA
+    ├── batch.py                 # Batch processing
+    └── reports.py               # Analytics
 ```
 
 ---
 
 ## Troubleshooting
 
-### Database Connection Error
+### Docker Issues
 
-```
-Error: Can't connect to MySQL server
-```
+| Problem | Solution |
+|---------|----------|
+| MySQL not starting | Wait 30s after `docker-compose up`, check logs: `docker logs ecoscan-mysql` |
+| Port already in use | `docker-compose down`, then `lsof -i :PORT` to find process |
+| Container keeps restarting | Check logs: `docker-compose logs service-name` |
 
-**Solution:**
-1. Check MySQL is running: `sudo systemctl status mysql`
-2. Verify credentials in `.env` match database user
-3. Test connection: `mysql -u ecoscan -p ecoscan_db`
+### Backend Issues
 
-### Gemini API Error
+| Problem | Solution |
+|---------|----------|
+| ModuleNotFoundError | Activate venv: `source venv/bin/activate`, then `pip install -r requirements.txt` |
+| Database connection error | Check DATABASE_URL in .env, verify MySQL is running, check port (3307 for Docker) |
+| Gemini API error | Verify GEMINI_API_KEY is correct in .env |
+| CORS error | Add frontend URL to CORS_ORIGINS in .env |
 
-```
-API key not valid
-```
+### Frontend Issues
 
-**Solution:**
-1. Verify `GEMINI_API_KEY` in `.env` is correct
-2. Check API key has proper permissions at https://aistudio.google.com
+| Problem | Solution |
+|---------|----------|
+| npm install fails | Delete `node_modules` and `package-lock.json`, run `npm install` again |
+| API connection error | Check VITE_API_URL in .env, verify backend is running |
+| Build errors | Run `npm run build -- --debug` for details |
 
-### Module Not Found Errors
+### Quick Fixes
 
-```
-ModuleNotFoundError: No module named 'xyz'
-```
-
-**Solution:**
-1. Ensure virtual environment is activated
-2. Run: `pip install -r requirements.txt`
-
-### CORS Errors
-
-```
-Access-Control-Allow-Origin error
-```
-
-**Solution:**
-Add frontend URL to `CORS_ORIGINS` in `.env`:
-```env
-CORS_ORIGINS=http://localhost:5173
-```
-
-### ML Models Not Loading
-
-```
-ModuleNotFoundError: ultralytics
-```
-
-**Solution:**
 ```bash
-pip install ultralytics
-```
+# Reset everything
+docker-compose -f docker-compose.local.yml down -v
+docker-compose -f docker-compose.local.yml up -d
 
-### Decision Engine Errors
+# Reinstall Python dependencies
+cd backend && pip install -r requirements.txt --force-reinstall
 
-```
-Required imaging libraries not available
-```
+# Reinstall Node dependencies
+cd frontend && rm -rf node_modules package-lock.json && npm install
 
-**Solution:**
-```bash
-pip install numpy pillow opencv-python
-```
-
----
-
-## Backend Module Structure
-
-After setup, the backend has the following module structure:
-
-```
-backend/app/
-├── core/                    # Smart Analysis Engine
-│   ├── decision_engine.py   # Analyzes images, selects method
-│   ├── analysis_orchestrator.py  # Coordinates ML/LLM
-│   └── exceptions.py
-├── services/
-│   ├── ml/                  # ML Services
-│   │   ├── detector.py      # YOLO object detection
-│   │   ├── scene_analyzer.py
-│   │   └── model_manager.py
-│   ├── llm/                 # LLM Services
-│   │   └── gemini_service.py
-│   ├── batch/               # Batch Processing
-│   │   ├── processor.py
-│   │   ├── poller.py
-│   │   └── scheduler.py
-│   └── assets/              # Asset Management
-│       └── manager.py
-└── api/                     # API Routes
-    ├── analysis.py          # Unified /analyze endpoints
-    ├── batch.py             # /batch endpoints
-    └── reports.py           # /reports endpoints
+# Check what's using a port
+lsof -i :5001
 ```
 
 ---
 
 ## Next Steps
 
-Once setup is complete, see [DEPLOYMENT.md](DEPLOYMENT.md) for:
-- Running the application
-- Production deployment
-- AWS cloud deployment
+| Task | Documentation |
+|------|---------------|
+| Run the application | [QUICKSTART.md](QUICKSTART.md) |
+| Deploy to cloud | [DEPLOYMENT.md](DEPLOYMENT.md) |
+| API reference | [docs/API_GUIDE.md](docs/API_GUIDE.md) |
+| On-premise deployment | [docs/ON_PREMISE_DEPLOYMENT.md](docs/ON_PREMISE_DEPLOYMENT.md) |
+
+---
+
+## Environment Variables Reference
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `DATABASE_URL` | Yes | - | MySQL connection string |
+| `GEMINI_API_KEY` | Yes | - | Google Gemini API key |
+| `SECRET_KEY` | Yes | - | App secret (min 32 chars in prod) |
+| `JWT_SECRET_KEY` | Yes | - | JWT signing key (min 32 chars in prod) |
+| `ENVIRONMENT` | No | development | development, production, testing |
+| `DEBUG` | No | true | Enable debug mode |
+| `CORS_ORIGINS` | No | * | Allowed origins (comma-separated) |
+| `REDIS_URL` | No | - | Redis connection string |
+| `OPENAI_API_KEY` | No | - | OpenAI fallback |
+| `ANTHROPIC_API_KEY` | No | - | Anthropic fallback |
+| `SENTRY_DSN` | No | - | Sentry error tracking |
+| `STRIPE_SECRET_KEY` | No | - | Stripe billing |
 
 ---
 

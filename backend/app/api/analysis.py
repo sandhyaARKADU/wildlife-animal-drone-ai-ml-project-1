@@ -279,11 +279,16 @@ def save_detection_result(
         confidence=result.confidence,
         behavior=result.behavior,
         description=result.description,
+        scene_brief=result.scene_brief,
+        scene_classification=result.scene_classification,
         scene_summary=result.scene_summary,
         ecological_assessment=result.ecological_assessment,
         primary_objects=result.primary_objects,
         environment=result.environment,
         notable_features=result.notable_features,
+        high_confidence_counts=result.high_confidence_counts,
+        objects_count=result.objects_count,
+        detected_categories=result.detected_categories,
         analysis_mode=result.analysis_method.value,
         decision_method=result.analysis_method.value,
         image_complexity=result.image_info.complexity if result.image_info else None,
@@ -476,13 +481,20 @@ async def analyze_image(
         db.commit()
         db.refresh(detection)
         
-        # Merge database detection with enhanced result fields
+        # Get detection dict from database (now includes all fields)
         detection_dict = detection.to_dict(include_boxes=True, include_location=True)
         
-        # Add enhanced analysis fields from the result
-        detection_dict['scene_brief'] = result.scene_brief
-        detection_dict['scene_classification'] = result.scene_classification
-        detection_dict['high_confidence_counts'] = result.high_confidence_counts
+        # Ensure enhanced fields are included (in case DB doesn't have them yet)
+        if not detection_dict.get('scene_brief'):
+            detection_dict['scene_brief'] = result.scene_brief
+        if not detection_dict.get('scene_classification'):
+            detection_dict['scene_classification'] = result.scene_classification
+        if not detection_dict.get('high_confidence_counts'):
+            detection_dict['high_confidence_counts'] = result.high_confidence_counts
+        if not detection_dict.get('objects_count'):
+            detection_dict['objects_count'] = result.objects_count
+        if not detection_dict.get('detected_categories'):
+            detection_dict['detected_categories'] = result.detected_categories
         
         return {
             "success": True,

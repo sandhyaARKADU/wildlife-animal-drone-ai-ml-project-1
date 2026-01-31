@@ -6,7 +6,7 @@
 
 ## Overview
 
-VisionAI Platform (formerly EcoScan Drone AI) is a comprehensive platform for AI-powered image and video analysis. Originally designed for wildlife detection and environmental monitoring, it has evolved into a versatile platform supporting multiple use cases including security surveillance, retail analytics, traffic monitoring, and industrial inspection.
+VisionAI Platform is a comprehensive platform for AI-powered image and video analysis. Originally designed for wildlife detection and environmental monitoring, it has evolved into a versatile platform supporting multiple use cases including security surveillance, retail analytics, traffic monitoring, and industrial inspection.
 
 The platform features a **Smart Analysis Engine** that automatically selects the best analysis method (ML, LLM, or Hybrid) based on image characteristics, with **multi-provider LLM support** for reliability and **enterprise-grade features** for production deployments.
 
@@ -170,13 +170,13 @@ backend/app/
 
 ## Pricing Tiers
 
-| Tier | Monthly | Images | Video | Features |
-|------|---------|--------|-------|----------|
-| **Free** | $0 | 100 | 5 min | Basic analysis |
-| **Starter** | $49 | 2,000 | 30 min | Standard analysis |
-| **Professional** | $149 | 10,000 | 120 min | All analysis modes, API access |
-| **Business** | $399 | 50,000 | 500 min | Multi-user, priority support |
-| **Enterprise** | Custom | Unlimited | Unlimited | SSO, SLA, dedicated support |
+| Tier           | Monthly | Images    | Video      | Features                       |
+|------          |---------|--------   |-------     |----------                      |
+| **Free**       | $0      | 100       | 5 min      | Basic analysis                 |
+| **Starter**    | $49     | 2,000     | 30 min     | Standard analysis              |
+| **Professional** | $149  | 10,000    | 120 min    | All analysis modes, API access |
+| **Business**   | $399    | 50,000    | 500 min    | Multi-user, priority support   |
+| **Enterprise** | Custom  | Unlimited | Unlimited  | SSO, SLA, dedicated support    |
 
 ---
 

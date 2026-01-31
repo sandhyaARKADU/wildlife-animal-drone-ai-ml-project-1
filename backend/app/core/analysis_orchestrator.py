@@ -1,12 +1,12 @@
 """
-Analysis Orchestrator - Unified analysis pipeline
+Analysis Orchestrator - Unified analysis pipeline (Enhanced v2)
 
 Coordinates between the Decision Engine, ML services, and LLM services
-to provide a seamless analysis experience.
+to provide comprehensive analysis with intelligent fallback.
 """
 import uuid
 from datetime import datetime
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from dataclasses import dataclass
 
 from app.core.decision_engine import DecisionEngine, AnalysisMethod, ImageAnalysisInfo
@@ -16,8 +16,8 @@ from app.core.exceptions import AnalysisError, ServiceUnavailableError
 @dataclass
 class AnalysisOptions:
     """Options for analysis"""
-    min_confidence: float = 0.2
-    sensitivity: str = 'medium'  # low, medium, high
+    min_confidence: float = 0.15  # Lower default for better detection
+    sensitivity: str = 'high'  # Default to high for comprehensive detection
     extract_gps: bool = True
     detect_all_objects: bool = True
     include_text: bool = True
@@ -66,9 +66,15 @@ class AnalysisResult:
     @property
     def count(self) -> int:
         """Get primary object count for backward compatibility"""
+        # Try high confidence counts first
+        if self.high_confidence_counts:
+            total = sum(v for v in self.high_confidence_counts.values() if isinstance(v, int))
+            if total > 0:
+                return total
+        
         animals = self.primary_objects.get('animals', [])
         if animals:
-            return animals[0].get('count', 0)
+            return sum(a.get('count', 0) for a in animals)
         trees = self.primary_objects.get('trees', {})
         if trees.get('total_count', 0) > 0:
             return trees.get('total_count', 0)
@@ -103,6 +109,7 @@ class AnalysisResult:
             'objects_count': self.objects_count,
             'analysis_method': self.analysis_method.value,
             'image_complexity': self.image_info.complexity if self.image_info else None,
+            'scene_type': self.image_info.scene_type.value if self.image_info else None,
             'analysis_metadata': self.analysis_metadata,
             'timestamp': self.timestamp.isoformat() if self.timestamp else None,
             # Legacy fields
@@ -117,6 +124,11 @@ class AnalysisOrchestrator:
     """
     Orchestrates the analysis pipeline by coordinating between
     the Decision Engine, ML services, and LLM services.
+    
+    Key improvements in v2:
+    - Better hybrid logic that uses LLM when ML finds nothing
+    - Smart fallback between services
+    - Enhanced object counting from LLM
     """
     
     def __init__(self):
@@ -176,7 +188,7 @@ class AnalysisOrchestrator:
         
         # Step 2: Execute analysis based on decided method
         if method == AnalysisMethod.ML_ONLY:
-            result = self._analyze_ml(image_data, options)
+            result = self._analyze_ml_with_fallback(image_data, options)
         elif method == AnalysisMethod.LLM_ONLY:
             result = self._analyze_llm(image_data, options)
         else:  # HYBRID
@@ -208,7 +220,7 @@ class AnalysisOrchestrator:
         options = options or AnalysisOptions()
         
         if method == AnalysisMethod.ML_ONLY:
-            result = self._analyze_ml(image_data, options)
+            result = self._analyze_ml_with_fallback(image_data, options)
         elif method == AnalysisMethod.LLM_ONLY:
             result = self._analyze_llm(image_data, options)
         else:
@@ -217,6 +229,30 @@ class AnalysisOrchestrator:
         result.analysis_method = method
         return result
     
+    def _analyze_ml_with_fallback(self, image_data: bytes, options: AnalysisOptions) -> AnalysisResult:
+        """Perform ML analysis with LLM fallback if no objects found"""
+        try:
+            ml_result = self.ml_service.detect(
+                image_data,
+                min_confidence=options.min_confidence
+            )
+            
+            # If ML found nothing, try LLM
+            if ml_result.get('objects_count', 0) == 0:
+                try:
+                    return self._analyze_llm(image_data, options)
+                except Exception:
+                    pass  # Fall through to ML result
+            
+            return self._build_result_from_ml(ml_result)
+            
+        except Exception as e:
+            # Fallback to LLM
+            try:
+                return self._analyze_llm(image_data, options)
+            except Exception:
+                raise AnalysisError(f"Both ML and LLM analysis failed: {str(e)}")
+    
     def _analyze_ml(self, image_data: bytes, options: AnalysisOptions) -> AnalysisResult:
         """Perform ML-only analysis"""
         try:
@@ -224,38 +260,41 @@ class AnalysisOrchestrator:
                 image_data,
                 min_confidence=options.min_confidence
             )
-            
-            # Generate scene brief from ML results
-            scene_brief = ml_result.get('scene_brief', '')
-            if not scene_brief:
-                objects_count = ml_result.get('objects_count', 0)
-                categories = ml_result.get('detected_categories', [])
-                scene_brief = f"ML analysis detected {objects_count} objects"
-                if categories:
-                    scene_brief += f" including {', '.join(categories[:3])}"
-                scene_brief += "."
-            
-            return AnalysisResult(
-                id=str(uuid.uuid4()),
-                scene_brief=scene_brief,
-                scene_classification=ml_result.get('scene_classification', 'mixed_other'),
-                scene_summary=ml_result.get('scene_summary', ''),
-                high_confidence_counts=ml_result.get('high_confidence_counts', {}),
-                primary_objects=ml_result.get('primary_objects', {}),
-                environment=ml_result.get('environment', {}),
-                notable_features=ml_result.get('notable_features', []),
-                ecological_assessment=ml_result.get('ecological_assessment', ''),
-                confidence=ml_result.get('confidence', 0.0),
-                bounding_boxes=ml_result.get('bounding_boxes', []),
-                detected_categories=ml_result.get('detected_categories', []),
-                objects_count=ml_result.get('objects_count', 0),
-                analysis_method=AnalysisMethod.ML_ONLY,
-                image_info=None,
-                analysis_metadata={'model': 'yolo11m', 'mode': 'ml'},
-                timestamp=datetime.utcnow()
-            )
+            return self._build_result_from_ml(ml_result)
         except Exception as e:
             raise AnalysisError(f"ML analysis failed: {str(e)}")
+    
+    def _build_result_from_ml(self, ml_result: Dict) -> AnalysisResult:
+        """Build AnalysisResult from ML detection results"""
+        # Generate scene brief from ML results
+        scene_brief = ml_result.get('scene_brief', '')
+        if not scene_brief:
+            objects_count = ml_result.get('objects_count', 0)
+            categories = ml_result.get('detected_categories', [])
+            scene_brief = f"ML analysis detected {objects_count} objects"
+            if categories:
+                scene_brief += f" including {', '.join(categories[:3])}"
+            scene_brief += "."
+        
+        return AnalysisResult(
+            id=str(uuid.uuid4()),
+            scene_brief=scene_brief,
+            scene_classification=ml_result.get('scene_classification', 'mixed_other'),
+            scene_summary=ml_result.get('scene_summary', ''),
+            high_confidence_counts=ml_result.get('high_confidence_counts', {}),
+            primary_objects=ml_result.get('primary_objects', {}),
+            environment=ml_result.get('environment', {}),
+            notable_features=ml_result.get('notable_features', []),
+            ecological_assessment=ml_result.get('ecological_assessment', ''),
+            confidence=ml_result.get('confidence', 0.0),
+            bounding_boxes=ml_result.get('bounding_boxes', []),
+            detected_categories=ml_result.get('detected_categories', []),
+            objects_count=ml_result.get('objects_count', 0),
+            analysis_method=AnalysisMethod.ML_ONLY,
+            image_info=None,
+            analysis_metadata={'model': 'yolo11m', 'mode': 'ml'},
+            timestamp=datetime.utcnow()
+        )
     
     def _analyze_llm(self, image_data: bytes, options: AnalysisOptions) -> AnalysisResult:
         """Perform LLM-only analysis"""
@@ -268,12 +307,30 @@ class AnalysisOrchestrator:
                 detailed=options.detailed_analysis
             )
             
+            # Calculate objects count from high confidence counts
+            high_conf_counts = llm_result.get('high_confidence_counts', {})
+            total_objects = sum(
+                v for v in high_conf_counts.values() 
+                if isinstance(v, (int, float))
+            )
+            
+            # If no high conf counts, try bounding boxes
+            if total_objects == 0:
+                total_objects = len(llm_result.get('bounding_boxes', []))
+            
+            # Ensure we have a proper objects_count
+            objects_count = max(
+                llm_result.get('objects_count', 0),
+                total_objects,
+                len(llm_result.get('bounding_boxes', []))
+            )
+            
             return AnalysisResult(
                 id=str(uuid.uuid4()),
                 scene_brief=llm_result.get('scene_brief', ''),
                 scene_classification=llm_result.get('scene_classification', 'mixed_other'),
                 scene_summary=llm_result.get('scene_summary', ''),
-                high_confidence_counts=llm_result.get('high_confidence_counts', {}),
+                high_confidence_counts=high_conf_counts,
                 primary_objects=llm_result.get('primary_objects', {}),
                 environment=llm_result.get('environment', {}),
                 notable_features=llm_result.get('notable_features', []),
@@ -281,7 +338,7 @@ class AnalysisOrchestrator:
                 confidence=llm_result.get('confidence', 0.0),
                 bounding_boxes=llm_result.get('bounding_boxes', []),
                 detected_categories=llm_result.get('detected_categories', []),
-                objects_count=llm_result.get('objects_count', 0),
+                objects_count=objects_count,
                 analysis_method=AnalysisMethod.LLM_ONLY,
                 image_info=None,
                 analysis_metadata={'model': 'gemini-2.0-flash-exp', 'mode': 'llm'},
@@ -293,14 +350,19 @@ class AnalysisOrchestrator:
     def _analyze_hybrid(self, image_data: bytes, options: AnalysisOptions) -> AnalysisResult:
         """
         Perform hybrid ML+LLM analysis.
-        Uses ML for accurate bounding boxes and LLM for rich descriptions.
+        
+        Strategy:
+        1. Run both ML and LLM in parallel conceptually
+        2. If ML finds objects, use ML boxes + LLM descriptions
+        3. If ML finds nothing, use LLM completely (it understands scenes better)
         """
         try:
-            # Run ML detection first for bounding boxes
+            # Run ML detection first
             ml_result = self.ml_service.detect(
                 image_data,
                 min_confidence=options.min_confidence
             )
+            ml_found_objects = ml_result.get('objects_count', 0) > 0
             
             # Run LLM for detailed analysis
             llm_result = self.llm_service.analyze(
@@ -311,67 +373,127 @@ class AnalysisOrchestrator:
                 detailed=options.detailed_analysis
             )
             
-            # Merge results: ML bounding boxes + LLM descriptions
-            merged_objects = self._merge_objects(
-                ml_result.get('primary_objects', {}),
-                llm_result.get('primary_objects', {})
-            )
-            
-            # Merge high confidence counts
-            merged_counts = {**ml_result.get('high_confidence_counts', {}), **llm_result.get('high_confidence_counts', {})}
-            
-            return AnalysisResult(
-                id=str(uuid.uuid4()),
-                scene_brief=llm_result.get('scene_brief', ''),
-                scene_classification=llm_result.get('scene_classification', 'mixed_other'),
-                scene_summary=llm_result.get('scene_summary', ml_result.get('scene_summary', '')),
-                high_confidence_counts=merged_counts,
-                primary_objects=merged_objects,
-                environment=llm_result.get('environment', ml_result.get('environment', {})),
-                notable_features=llm_result.get('notable_features', []),
-                ecological_assessment=llm_result.get('ecological_assessment', ''),
-                confidence=max(
-                    ml_result.get('confidence', 0),
-                    llm_result.get('confidence', 0)
-                ),
-                bounding_boxes=ml_result.get('bounding_boxes', []),  # ML boxes are more accurate
-                detected_categories=list(set(
-                    ml_result.get('detected_categories', []) + 
-                    llm_result.get('detected_categories', [])
-                )),
-                objects_count=max(
-                    ml_result.get('objects_count', 0),
-                    llm_result.get('objects_count', 0)
-                ),
-                analysis_method=AnalysisMethod.HYBRID,
-                image_info=None,
-                analysis_metadata={
-                    'mode': 'hybrid',
-                    'ml_model': 'yolo11m',
-                    'llm_model': 'gemini-2.0-flash-exp',
-                    'ml_confidence': ml_result.get('confidence', 0),
-                    'llm_confidence': llm_result.get('confidence', 0),
-                },
-                timestamp=datetime.utcnow()
-            )
+            # Decide which source to prioritize based on results
+            if ml_found_objects:
+                # ML found objects - use ML boxes with LLM descriptions
+                return self._merge_ml_llm_results(ml_result, llm_result, ml_primary=True)
+            else:
+                # ML found nothing - use LLM as primary (it can detect buildings, etc.)
+                return self._merge_ml_llm_results(ml_result, llm_result, ml_primary=False)
             
         except Exception as e:
-            # Fallback to ML-only if hybrid fails
+            # Fallback: try each individually
             try:
-                return self._analyze_ml(image_data, options)
+                return self._analyze_llm(image_data, options)
             except Exception:
-                raise AnalysisError(f"Hybrid analysis failed: {str(e)}")
+                try:
+                    return self._analyze_ml(image_data, options)
+                except Exception:
+                    raise AnalysisError(f"Hybrid analysis failed: {str(e)}")
+    
+    def _merge_ml_llm_results(
+        self, 
+        ml_result: Dict, 
+        llm_result: Dict, 
+        ml_primary: bool = True
+    ) -> AnalysisResult:
+        """
+        Merge ML and LLM results intelligently.
+        
+        Args:
+            ml_result: ML detection results
+            llm_result: LLM analysis results  
+            ml_primary: If True, use ML bounding boxes. If False, use LLM as primary.
+        """
+        # Use LLM's rich descriptions always
+        scene_brief = llm_result.get('scene_brief', '')
+        scene_summary = llm_result.get('scene_summary', ml_result.get('scene_summary', ''))
+        scene_classification = llm_result.get('scene_classification', 'mixed_other')
+        
+        # High confidence counts - prefer LLM (more comprehensive)
+        llm_counts = llm_result.get('high_confidence_counts', {})
+        ml_counts = ml_result.get('high_confidence_counts', {})
+        merged_counts = {**ml_counts, **llm_counts}  # LLM overwrites ML
+        
+        # Calculate total objects from counts
+        total_from_counts = sum(
+            v for v in merged_counts.values() 
+            if isinstance(v, (int, float))
+        )
+        
+        # Bounding boxes: ML if available and ML is primary, else LLM
+        if ml_primary and ml_result.get('bounding_boxes'):
+            bounding_boxes = ml_result.get('bounding_boxes', [])
+        else:
+            bounding_boxes = llm_result.get('bounding_boxes', [])
+        
+        # Objects count: take maximum to ensure we report all found objects
+        objects_count = max(
+            ml_result.get('objects_count', 0),
+            llm_result.get('objects_count', 0),
+            total_from_counts,
+            len(bounding_boxes)
+        )
+        
+        # Merge primary_objects
+        merged_objects = self._merge_objects(
+            ml_result.get('primary_objects', {}),
+            llm_result.get('primary_objects', {})
+        )
+        
+        # Categories: combine both
+        categories = list(set(
+            ml_result.get('detected_categories', []) + 
+            llm_result.get('detected_categories', [])
+        ))
+        
+        # Confidence: weighted average favoring LLM for scene understanding
+        ml_conf = ml_result.get('confidence', 0)
+        llm_conf = llm_result.get('confidence', 0)
+        if ml_primary:
+            confidence = (ml_conf * 0.6 + llm_conf * 0.4) if ml_conf > 0 else llm_conf
+        else:
+            confidence = (llm_conf * 0.7 + ml_conf * 0.3) if llm_conf > 0 else ml_conf
+        
+        return AnalysisResult(
+            id=str(uuid.uuid4()),
+            scene_brief=scene_brief,
+            scene_classification=scene_classification,
+            scene_summary=scene_summary,
+            high_confidence_counts=merged_counts,
+            primary_objects=merged_objects,
+            environment=llm_result.get('environment', ml_result.get('environment', {})),
+            notable_features=llm_result.get('notable_features', []),
+            ecological_assessment=llm_result.get('ecological_assessment', ''),
+            confidence=confidence,
+            bounding_boxes=bounding_boxes,
+            detected_categories=categories,
+            objects_count=objects_count,
+            analysis_method=AnalysisMethod.HYBRID,
+            image_info=None,
+            analysis_metadata={
+                'mode': 'hybrid',
+                'ml_model': 'yolo11m',
+                'llm_model': 'gemini-2.0-flash-exp',
+                'ml_confidence': ml_conf,
+                'llm_confidence': llm_conf,
+                'ml_objects_found': ml_result.get('objects_count', 0),
+                'llm_objects_found': llm_result.get('objects_count', 0),
+                'primary_source': 'ml' if ml_primary else 'llm'
+            },
+            timestamp=datetime.utcnow()
+        )
     
     def _merge_objects(self, ml_objects: Dict, llm_objects: Dict) -> Dict:
-        """Merge ML and LLM detected objects, preferring LLM descriptions"""
+        """Merge ML and LLM detected objects, preferring LLM for richness"""
         merged = {}
         
-        # Animals: prefer LLM descriptions with ML counts
+        # Animals: prefer LLM (better species identification)
         ml_animals = ml_objects.get('animals', [])
         llm_animals = llm_objects.get('animals', [])
         merged['animals'] = llm_animals if llm_animals else ml_animals
         
-        # Trees: combine data
+        # Trees: prefer LLM (can identify tree types)
         ml_trees = ml_objects.get('trees', {})
         llm_trees = llm_objects.get('trees', {})
         merged['trees'] = {
@@ -383,11 +505,15 @@ class AnalysisOrchestrator:
             'density': llm_trees.get('density', ml_trees.get('density', 'unknown'))
         }
         
-        # Other objects: prefer LLM for richness
+        # Other objects: prefer LLM (more categories)
         merged['objects'] = llm_objects.get('objects', ml_objects.get('objects', []))
         merged['people'] = llm_objects.get('people', ml_objects.get('people', []))
         merged['plants'] = llm_objects.get('plants', ml_objects.get('plants', []))
         merged['text_detected'] = llm_objects.get('text_detected', [])
+        
+        # Buildings (LLM can detect, ML cannot)
+        merged['buildings'] = llm_objects.get('buildings', [])
+        merged['vehicles'] = llm_objects.get('vehicles', ml_objects.get('vehicles', []))
         
         return merged
 

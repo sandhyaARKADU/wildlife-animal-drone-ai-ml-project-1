@@ -1,5 +1,5 @@
 """
-Gemini Vision Service - Google Gemini-based image analysis
+Gemini Vision Service - Google Gemini-based image analysis (Enhanced v2)
 Provides detailed scene understanding with universal object detection
 """
 import os
@@ -12,6 +12,11 @@ class GeminiVisionService:
     """
     LLM-based image analysis using Google Gemini Vision.
     Provides comprehensive scene understanding and object detection.
+    
+    Enhanced v2:
+    - Better prompts for object detection with bounding boxes
+    - Improved counting for buildings, vehicles, people
+    - Better urban scene analysis
     """
     
     def __init__(self, api_key: str = None, model: str = None):
@@ -40,8 +45,8 @@ class GeminiVisionService:
     def analyze(
         self,
         image_data: bytes,
-        min_confidence: float = 0.3,
-        sensitivity: str = 'medium',
+        min_confidence: float = 0.2,
+        sensitivity: str = 'high',
         include_text: bool = True,
         detailed: bool = True
     ) -> Dict:
@@ -61,6 +66,9 @@ class GeminiVisionService:
         # Build prompt
         prompt = self._build_prompt(sensitivity, include_text, detailed)
         
+        # Detect image format
+        mime_type = self._detect_mime_type(image_data)
+        
         try:
             # Call Gemini API
             response = self.client.models.generate_content(
@@ -69,7 +77,7 @@ class GeminiVisionService:
                     prompt,
                     self.types.Part.from_bytes(
                         data=image_data,
-                        mime_type="image/jpeg"
+                        mime_type=mime_type
                     )
                 ],
                 config=self.types.GenerateContentConfig(
@@ -87,11 +95,25 @@ class GeminiVisionService:
                 if box.get('confidence', 0) >= min_confidence
             ]
             
+            # Calculate objects count from high confidence counts
+            high_conf_counts = result.get('high_confidence_counts', {})
+            total_counted = sum(
+                v for v in high_conf_counts.values() 
+                if isinstance(v, (int, float))
+            )
+            
+            # Use the higher of: reported count, counted objects, or bounding boxes
+            objects_count = max(
+                result.get('objects_count', 0),
+                total_counted,
+                len(filtered_boxes)
+            )
+            
             return {
                 'scene_brief': result.get('scene_brief', ''),
                 'scene_classification': result.get('scene_classification', 'mixed_other'),
                 'scene_summary': result.get('scene_summary', ''),
-                'high_confidence_counts': result.get('high_confidence_counts', {}),
+                'high_confidence_counts': high_conf_counts,
                 'primary_objects': result.get('primary_objects', {}),
                 'environment': result.get('environment', {}),
                 'notable_features': result.get('notable_features', []),
@@ -99,7 +121,7 @@ class GeminiVisionService:
                 'confidence': result.get('confidence', 0),
                 'bounding_boxes': filtered_boxes,
                 'detected_categories': result.get('detected_categories', []),
-                'objects_count': result.get('objects_count', 0),
+                'objects_count': objects_count,
                 'analysis_metadata': {
                     'model': self.model_name,
                     'sensitivity': sensitivity,
@@ -111,88 +133,108 @@ class GeminiVisionService:
         except Exception as e:
             raise Exception(f"Gemini analysis error: {e}")
     
+    def _detect_mime_type(self, image_data: bytes) -> str:
+        """Detect image MIME type from magic bytes"""
+        if image_data[:4] == b'\x89PNG':
+            return "image/png"
+        elif image_data[:2] == b'\xff\xd8':
+            return "image/jpeg"
+        elif image_data[:4] == b'RIFF' and image_data[8:12] == b'WEBP':
+            return "image/webp"
+        elif image_data[:3] == b'GIF':
+            return "image/gif"
+        else:
+            return "image/jpeg"  # Default fallback
+    
     def _build_prompt(self, sensitivity: str, include_text: bool, detailed: bool) -> str:
         """Build the analysis prompt based on options"""
         
-        base_prompt = """You are an advanced AI vision system for comprehensive image and video analysis.
+        base_prompt = """You are an advanced AI vision system specialized in comprehensive image analysis.
 
-## YOUR TASK: COMPREHENSIVE IMAGE/VIDEO ANALYSIS
+## YOUR TASK: DETAILED IMAGE ANALYSIS WITH OBJECT DETECTION
 
-### FIRST: PROVIDE A SCENE BRIEF (2-3 sentences)
-Start by describing WHAT this image/video shows overall. What is the main subject? What type of scene is this? Give a brief, informative summary that captures the essence of the visual content.
+### STEP 1: SCENE BRIEF (REQUIRED - 2-3 sentences)
+Describe what this image shows. What is the main subject? What type of scene is this?
+Example: "This is an aerial photograph of the New York City skyline, featuring the iconic Empire State Building prominently in the center. The image shows a dense urban landscape with numerous skyscrapers and buildings stretching to the horizon."
 
-### SCENE CLASSIFICATION
-Classify this scene into one of these categories:
-- **Urban City**: Skyscrapers, city streets, downtown areas, metropolitan scenes
-- **Suburban**: Residential neighborhoods, houses, suburbs
-- **Rural/Countryside**: Farmland, fields, countryside landscapes
-- **Forest/Woodland**: Dense trees, forest areas, woodland
-- **Coastal/Beach**: Ocean, beaches, shorelines, coastal areas
-- **Wetland/Mangrove**: Mangrove forests, swamps, marshes, wetlands
-- **Water Body**: Lakes, rivers, ponds, reservoirs
-- **Mountain/Highland**: Mountains, hills, elevated terrain
-- **Desert/Arid**: Desert landscapes, arid regions
-- **Indoor**: Interior spaces, buildings inside
-- **Mixed/Other**: Combination or other scene types
+### STEP 2: SCENE CLASSIFICATION
+Classify this scene into ONE of these categories:
+- urban_city (cities, downtown areas, skyscrapers)
+- suburban (residential areas, houses)
+- rural_countryside (farms, fields)
+- forest_woodland (dense trees, forests)
+- coastal_beach (beaches, oceans)
+- wetland_mangrove (wetlands, mangroves)
+- water_body (lakes, rivers)
+- mountain_highland (mountains, hills)
+- desert_arid (deserts)
+- indoor (interior spaces)
+- mixed_other (combination scenes)
 
-### COMPREHENSIVE OBJECT DETECTION
+### STEP 3: COUNT ALL VISIBLE OBJECTS (CRITICAL!)
+For each object type, provide an exact count. ONLY count objects you're 90%+ confident about.
 
-Detect and count ALL visible elements. **IMPORTANT: Only include counts for objects with ≥90% confidence.**
+**Buildings & Structures:**
+- skyscrapers: [count exactly]
+- buildings: [count exactly - all buildings including offices, apartments]
+- houses: [count exactly]
+- bridges: [count exactly]
+- towers: [count exactly]
 
-#### Natural Elements:
-- **Trees**: Count total trees, identify types (mangrove trees, palm trees, pine trees, oak, etc.)
-- **Vegetation**: Grass, shrubs, bushes, flowers, crops
-- **Water**: Rivers, lakes, ocean, ponds, streams, puddles
-- **Sky**: Clear, cloudy, sunset, sunrise
-- **Terrain**: Plain land, hills, mountains, beaches, soil
+**Vehicles:**
+- cars: [count exactly]
+- trucks: [count exactly]
+- boats: [count exactly]
+- planes: [count exactly]
+- buses: [count exactly]
 
-#### Wildlife & Animals:
-- **Birds**: Species and count (eagles, herons, pelicans, sparrows, etc.)
-- **Mammals**: Species and count (deer, elephants, dogs, cats, etc.)
-- **Marine Life**: Fish, dolphins, turtles, etc.
-- **Other Animals**: Reptiles, insects, etc.
+**Nature:**
+- trees: [count exactly]
+- palm_trees: [count exactly]
+- water_bodies: [count exactly - lakes, rivers, ocean areas]
 
-#### Human & Urban Elements:
-- **People**: Count and activities
-- **Buildings**: Houses, offices, skyscrapers, shops, warehouses
-- **Infrastructure**: Roads, bridges, power lines, poles
-- **Vehicles**: Cars, trucks, boats, planes
+**Living Things:**
+- people: [count exactly]
+- birds: [count exactly]
+- animals: [count exactly - specify type]
 
-#### Other Objects:
-- **Equipment**: Machinery, tools, furniture
-- **Signs & Text**: Read all visible text
+### STEP 4: PROVIDE BOUNDING BOXES
+For the most prominent objects (up to 20), provide normalized bounding box coordinates:
+- xmin, ymin: top-left corner (0.0 to 1.0)
+- xmax, ymax: bottom-right corner (0.0 to 1.0)
+- label: specific object name (e.g., "Empire State Building", "yellow taxi", "oak tree")
+- confidence: your confidence level (0.0 to 1.0)
+- category: general category (building, vehicle, person, animal, plant, infrastructure, object)
 
-### ENVIRONMENT ANALYSIS
-- Scene type (indoor/outdoor)
-- Location type (specific environment)
-- Weather conditions visible
-- Lighting conditions
-- Time of day estimate
+IMPORTANT: Actually draw mental bounding boxes around objects. Be specific!
 
-### HIGH CONFIDENCE COUNTS (≥90% confidence only)
-Provide a separate section listing ONLY objects you can count with ≥90% certainty:
-- Format: "object_name: count"
-- Example: "trees: 15", "birds: 3", "buildings: 2"
+### STEP 5: ENVIRONMENT ANALYSIS
+- scene_type: indoor/outdoor
+- location_type: specific location description
+- weather_visible: weather conditions if visible
+- lighting: lighting conditions
+- time_of_day: morning/afternoon/evening/night/unknown
 
-### BOUNDING BOXES
-For each significant object:
-- Normalized coordinates (0-1): xmin, ymin, xmax, ymax
-- Label, confidence score, category
+### STEP 6: NOTABLE FEATURES
+List 3-5 notable features or landmarks visible in the image.
 
-### GUIDELINES:
-1. **SCENE BRIEF FIRST** - Always start with 2-3 sentence overview
-2. **BE SPECIFIC** - Use precise names (mangrove tree vs just tree, skyscraper vs building)
-3. **HIGH CONFIDENCE COUNTS** - Only count objects you're ≥90% sure about
-4. **CLASSIFY THE SCENE** - What type of environment is this?
-5. **BE THOROUGH** - Detect everything visible"""
+### STEP 7: ASSESSMENT
+Provide an overall assessment of the scene - what's significant about it?
+
+### OUTPUT REQUIREMENTS:
+1. Be SPECIFIC - name exact objects, buildings, landmarks when recognizable
+2. COUNT accurately - don't estimate, count what you see
+3. BOUNDING BOXES must be provided for major objects
+4. objects_count should equal total number of distinct objects detected
+5. confidence should reflect your overall analysis confidence"""
 
         sensitivity_modifiers = {
             'low': """
 
 **Analysis Mode: CONSERVATIVE**
 - Only report clearly visible, high-confidence findings
-- Focus on major, obvious elements
-- Minimum confidence threshold: 0.7
+- Focus on major, prominent elements
+- Minimum confidence: 0.7
 - Prioritize accuracy over completeness""",
             
             'medium': """
@@ -200,42 +242,42 @@ For each significant object:
 **Analysis Mode: BALANCED**
 - Report all reasonably visible features
 - Include moderately confident observations
-- Minimum confidence threshold: 0.5
-- Balance between accuracy and completeness""",
+- Minimum confidence: 0.5
+- Balance accuracy and completeness""",
             
             'high': """
 
 **Analysis Mode: COMPREHENSIVE**
-- Report ALL potential features, even subtle ones
-- Include low-confidence observations with appropriate scores
-- Minimum confidence threshold: 0.3
-- Maximize detection - better to include uncertain findings
-- Look for hidden or partially visible objects
-- Detect fine details and small objects"""
+- Report ALL visible elements including small/distant objects
+- Include observations with lower confidence (mark accordingly)
+- Minimum confidence: 0.3
+- Count EVERYTHING you can identify
+- Look for partially visible or obscured objects
+- Detect fine details"""
         }
         
-        prompt = base_prompt + sensitivity_modifiers.get(sensitivity, sensitivity_modifiers['medium'])
+        prompt = base_prompt + sensitivity_modifiers.get(sensitivity, sensitivity_modifiers['high'])
         
         if include_text:
             prompt += """
 
 **TEXT DETECTION ENABLED**
-- Use OCR to read ALL visible text
-- Include signs, labels, logos, license plates, handwritten notes
-- Report text in original language and provide translation if not English"""
+- Read ALL visible text (signs, labels, billboards, etc.)
+- Include text in original language
+- Provide translation if not English"""
         
         if detailed:
             prompt += """
 
-**DETAILED ANALYSIS MODE**
-- Provide rich descriptions for each detected element
-- Include relationships between objects
-- Describe spatial arrangement and composition
-- Note colors, textures, patterns, and materials"""
+**DETAILED MODE**
+- Provide rich descriptions for detected objects
+- Note colors, materials, conditions
+- Describe spatial relationships
+- Include architectural styles for buildings"""
         
         prompt += """
 
-Return your analysis as structured JSON following the exact schema provided. Be as comprehensive and accurate as possible."""
+Return your analysis as structured JSON. Be thorough and accurate!"""
         
         return prompt
     
@@ -246,42 +288,61 @@ Return your analysis as structured JSON following the exact schema provided. Be 
             "properties": {
                 "scene_brief": {
                     "type": "string",
-                    "description": "2-3 sentence overview of what this image shows - the main subject and scene type"
+                    "description": "2-3 sentence overview of what this image shows"
                 },
                 "scene_classification": {
                     "type": "string",
-                    "enum": ["urban_city", "suburban", "rural_countryside", "forest_woodland", "coastal_beach", "wetland_mangrove", "water_body", "mountain_highland", "desert_arid", "indoor", "mixed_other"],
+                    "enum": ["urban_city", "suburban", "rural_countryside", "forest_woodland", 
+                             "coastal_beach", "wetland_mangrove", "water_body", "mountain_highland", 
+                             "desert_arid", "indoor", "mixed_other"],
                     "description": "Primary classification of the scene type"
                 },
                 "scene_summary": {
                     "type": "string",
-                    "description": "Comprehensive detailed summary of EVERYTHING visible in the image"
+                    "description": "Detailed summary of everything visible in the image"
                 },
                 "high_confidence_counts": {
                     "type": "object",
-                    "description": "Object counts with >=90% confidence only",
+                    "description": "Exact counts of objects with >=90% confidence",
                     "properties": {
                         "trees": {"type": "integer"},
                         "buildings": {"type": "integer"},
+                        "skyscrapers": {"type": "integer"},
+                        "houses": {"type": "integer"},
                         "people": {"type": "integer"},
                         "vehicles": {"type": "integer"},
+                        "cars": {"type": "integer"},
+                        "trucks": {"type": "integer"},
+                        "buses": {"type": "integer"},
                         "birds": {"type": "integer"},
                         "animals": {"type": "integer"},
                         "water_bodies": {"type": "integer"},
-                        "skyscrapers": {"type": "integer"},
-                        "houses": {"type": "integer"},
-                        "mangrove_trees": {"type": "integer"},
                         "palm_trees": {"type": "integer"},
                         "boats": {"type": "integer"},
-                        "roads": {"type": "integer"}
+                        "roads": {"type": "integer"},
+                        "bridges": {"type": "integer"},
+                        "towers": {"type": "integer"},
+                        "planes": {"type": "integer"}
                     }
                 },
                 "primary_objects": {
                     "type": "object",
                     "properties": {
+                        "buildings": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {"type": "string"},
+                                    "type": {"type": "string"},
+                                    "count": {"type": "integer"},
+                                    "style": {"type": "string"},
+                                    "height": {"type": "string"}
+                                }
+                            }
+                        },
                         "animals": {
                             "type": "array",
-                            "description": "ALL animals detected",
                             "items": {
                                 "type": "object",
                                 "properties": {
@@ -290,6 +351,18 @@ Return your analysis as structured JSON following the exact schema provided. Be 
                                     "behavior": {"type": "string"},
                                     "age_group": {"type": "string", "enum": ["juvenile", "adult", "unknown"]},
                                     "health_status": {"type": "string"}
+                                }
+                            }
+                        },
+                        "vehicles": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "type": {"type": "string"},
+                                    "count": {"type": "integer"},
+                                    "color": {"type": "string"},
+                                    "details": {"type": "string"}
                                 }
                             }
                         },
@@ -333,7 +406,6 @@ Return your analysis as structured JSON following the exact schema provided. Be 
                                     "count": {"type": "integer"},
                                     "color": {"type": "string"},
                                     "condition": {"type": "string"},
-                                    "brand": {"type": "string"},
                                     "details": {"type": "string"}
                                 }
                             }
@@ -394,46 +466,49 @@ Return your analysis as structured JSON following the exact schema provided. Be 
                                 "types": {"type": "array", "items": {"type": "string"}},
                                 "severity": {"type": "string", "enum": ["none", "low", "moderate", "high"]}
                             }
-                        },
-                        "ecosystem_health": {
-                            "type": "object",
-                            "properties": {
-                                "overall_score": {"type": "number"},
-                                "threats": {"type": "array", "items": {"type": "string"}},
-                                "positive_indicators": {"type": "array", "items": {"type": "string"}}
-                            }
                         }
                     }
                 },
                 "notable_features": {
                     "type": "array",
-                    "items": {"type": "string"}
+                    "items": {"type": "string"},
+                    "description": "3-5 notable features or landmarks visible"
                 },
                 "ecological_assessment": {"type": "string"},
                 "detected_categories": {
                     "type": "array",
-                    "items": {"type": "string"}
+                    "items": {"type": "string"},
+                    "description": "List of all detected object categories"
                 },
-                "objects_count": {"type": "integer"},
-                "confidence": {"type": "number"},
+                "objects_count": {
+                    "type": "integer",
+                    "description": "Total number of distinct objects detected"
+                },
+                "confidence": {
+                    "type": "number",
+                    "description": "Overall analysis confidence (0-1)"
+                },
                 "bounding_boxes": {
                     "type": "array",
+                    "description": "Bounding boxes for prominent objects",
                     "items": {
                         "type": "object",
                         "properties": {
-                            "ymin": {"type": "number"},
-                            "xmin": {"type": "number"},
-                            "ymax": {"type": "number"},
-                            "xmax": {"type": "number"},
-                            "label": {"type": "string"},
-                            "confidence": {"type": "number"},
-                            "category": {"type": "string"}
+                            "xmin": {"type": "number", "description": "Left edge (0-1)"},
+                            "ymin": {"type": "number", "description": "Top edge (0-1)"},
+                            "xmax": {"type": "number", "description": "Right edge (0-1)"},
+                            "ymax": {"type": "number", "description": "Bottom edge (0-1)"},
+                            "label": {"type": "string", "description": "Specific object label"},
+                            "confidence": {"type": "number", "description": "Detection confidence (0-1)"},
+                            "category": {"type": "string", "description": "Object category"}
                         },
-                        "required": ["ymin", "xmin", "ymax", "xmax", "label", "confidence"]
+                        "required": ["xmin", "ymin", "xmax", "ymax", "label", "confidence"]
                     }
                 }
             },
-            "required": ["scene_brief", "scene_classification", "scene_summary", "high_confidence_counts", "primary_objects", "environment", "confidence", "bounding_boxes", "detected_categories", "objects_count"]
+            "required": ["scene_brief", "scene_classification", "scene_summary", 
+                        "high_confidence_counts", "primary_objects", "environment", 
+                        "confidence", "bounding_boxes", "detected_categories", "objects_count"]
         }
 
 

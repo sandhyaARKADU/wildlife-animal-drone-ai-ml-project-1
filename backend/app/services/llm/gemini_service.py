@@ -25,13 +25,13 @@ class GeminiVisionService:
         
         Args:
             api_key: Gemini API key (defaults to GEMINI_API_KEY env var)
-            model: Model name (defaults to GEMINI_MODEL env var or gemini-2.0-flash-exp)
+            model: Model name (defaults to GEMINI_MODEL env var or gemini-1.5-flash)
         """
         from google import genai
         from google.genai import types
         
         self.api_key = api_key or os.getenv('GEMINI_API_KEY')
-        self.model_name = model or os.getenv('GEMINI_MODEL', 'gemini-2.0-flash-exp')
+        self.model_name = model or os.getenv('GEMINI_MODEL', 'gemini-1.5-flash')
         
         if not self.api_key:
             raise ValueError("GEMINI_API_KEY not set")

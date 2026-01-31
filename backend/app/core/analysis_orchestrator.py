@@ -341,7 +341,7 @@ class AnalysisOrchestrator:
                 objects_count=objects_count,
                 analysis_method=AnalysisMethod.LLM_ONLY,
                 image_info=None,
-                analysis_metadata={'model': 'gemini-2.0-flash-exp', 'mode': 'llm'},
+                analysis_metadata={'model': 'gemini-1.5-flash', 'mode': 'llm'},
                 timestamp=datetime.utcnow()
             )
         except Exception as e:
@@ -474,7 +474,7 @@ class AnalysisOrchestrator:
             analysis_metadata={
                 'mode': 'hybrid',
                 'ml_model': 'yolo11m',
-                'llm_model': 'gemini-2.0-flash-exp',
+                'llm_model': 'gemini-1.5-flash',
                 'ml_confidence': ml_conf,
                 'llm_confidence': llm_conf,
                 'ml_objects_found': ml_result.get('objects_count', 0),

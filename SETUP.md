@@ -110,7 +110,7 @@ REDIS_URL=redis://localhost:6379/0
 
 # LLM - Primary (Required)
 GEMINI_API_KEY=your-gemini-api-key-here
-GEMINI_MODEL=gemini-2.0-flash-exp
+GEMINI_MODEL=gemini-1.5-flash
 
 # LLM - Fallbacks (Optional)
 LLM_PRIMARY_PROVIDER=gemini

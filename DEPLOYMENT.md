@@ -75,7 +75,7 @@ DATABASE_URL=mysql+pymysql://visionai:visionai_password@localhost:3306/visionai_
 
 # LLM Providers (primary)
 GEMINI_API_KEY=your-gemini-api-key
-GEMINI_MODEL=gemini-2.0-flash-exp
+GEMINI_MODEL=gemini-1.5-flash
 
 # LLM Providers (fallback - optional)
 # OPENAI_API_KEY=your-openai-api-key
@@ -333,7 +333,7 @@ DATABASE_URL=mysql+pymysql://admin:password@your-rds-endpoint:3306/visionai_db
 
 # LLM Providers
 GEMINI_API_KEY=your-gemini-api-key
-GEMINI_MODEL=gemini-2.0-flash-exp
+GEMINI_MODEL=gemini-1.5-flash
 LLM_PRIMARY_PROVIDER=gemini
 LLM_ENABLE_FALLBACK=true
 

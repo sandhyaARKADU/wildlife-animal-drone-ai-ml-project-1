@@ -128,7 +128,7 @@ class AIService:
         from google.genai import types
         
         self.api_key = api_key or os.getenv('GEMINI_API_KEY')
-        self.model_name = model or os.getenv('GEMINI_MODEL', 'gemini-2.0-flash-exp')
+        self.model_name = model or os.getenv('GEMINI_MODEL', 'gemini-1.5-flash')
         
         self.client = genai.Client(api_key=self.api_key)
         self.types = types

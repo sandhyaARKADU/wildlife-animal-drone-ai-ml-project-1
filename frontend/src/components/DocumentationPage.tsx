@@ -311,7 +311,7 @@ const MLModelsSection: React.FC = () => (
         name="Gemini Vision AI"
         description="Google's multimodal AI for comprehensive scene analysis"
         specs={[
-          { label: 'Model', value: 'gemini-2.0-flash-exp' },
+          { label: 'Model', value: 'gemini-1.5-flash' },
           { label: 'Type', value: 'Cloud API' },
           { label: 'Features', value: 'Scene understanding, species ID' },
           { label: 'Cost', value: '~$0.002-0.003/image' },

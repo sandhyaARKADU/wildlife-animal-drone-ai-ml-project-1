@@ -46,16 +46,19 @@ async def analyze_environment_image(
     All analysis data is persisted to database.
     """
     try:
+        # Get user ID with guest fallback
+        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        
         # Get or create mission
         mission = db.query(Mission).filter(
             Mission.id == mission_id,
-            Mission.user_id == (current_user.id if current_user else None)
+            Mission.user_id == user_id
         ).first()
         
         if not mission:
             mission = Mission(
                 id=mission_id,
-                user_id=current_user.id if current_user else None,
+                user_id=user_id,
                 name=f"Environment Analysis {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
                 source_type='upload',
                 status='processing'
@@ -244,16 +247,19 @@ async def analyze_environment_video(
     All frame analyses are persisted to database.
     """
     try:
+        # Get user ID with guest fallback
+        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        
         # Verify mission
         mission = db.query(Mission).filter(
             Mission.id == mission_id,
-            Mission.user_id == (current_user.id if current_user else None)
+            Mission.user_id == user_id
         ).first()
         
         if not mission:
             mission = Mission(
                 id=mission_id,
-                user_id=current_user.id if current_user else None,
+                user_id=user_id,
                 name=f"Video Analysis {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
                 source_type='upload',
                 status='processing'

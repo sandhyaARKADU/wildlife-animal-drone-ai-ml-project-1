@@ -115,6 +115,23 @@ def create_anomalies_table(connection):
         print("  Table 'anomalies' already exists")
         return False
 
+def ensure_guest_user(connection):
+    """Ensure the guest user exists for unauthenticated operations"""
+    result = connection.execute(text("""
+        SELECT COUNT(*) FROM users WHERE id = 'guest-user-uuid-0001'
+    """))
+    count = result.scalar()
+    if count == 0:
+        print("  Creating guest user...")
+        connection.execute(text("""
+            INSERT INTO users (id, email, password_hash, name, role, is_active)
+            VALUES ('guest-user-uuid-0001', 'guest@ecoscan.local', 'no-password', 'Guest User', 'viewer', TRUE)
+        """))
+        return True
+    else:
+        print("  Guest user already exists")
+        return False
+
 def run_migration():
     """Run the migration to add missing columns"""
     print("Starting database migration...")
@@ -162,6 +179,10 @@ def run_migration():
             # Create anomalies table
             print("\n[5] Creating 'anomalies' table...")
             create_anomalies_table(connection)
+            
+            # Create guest user for unauthenticated access
+            print("\n[6] Ensuring guest user exists...")
+            ensure_guest_user(connection)
             
             trans.commit()
             print("\n✅ Migration completed successfully!")

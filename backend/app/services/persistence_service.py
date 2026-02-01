@@ -57,6 +57,7 @@ class PersistenceService:
             if not mission:
                 mission = Mission(
                     id=mission_id,
+                    user_id='guest-user-uuid-0001',  # Default guest user
                     name=f"Analysis {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
                     source_type='upload',
                     status='processing'

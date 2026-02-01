@@ -93,6 +93,18 @@ class EnvironmentComparisonService:
     
     def __init__(self, ai_service: Optional[AIService] = None):
         self.ai_service = ai_service or AIService()
+        self._init_gemini()
+    
+    def _init_gemini(self):
+        """Initialize Gemini client for direct comparison"""
+        import os
+        from google import genai
+        from google.genai import types
+        
+        self.api_key = os.getenv('GEMINI_API_KEY')
+        self.model_name = os.getenv('GEMINI_MODEL', 'gemini-2.0-flash')
+        self.client = genai.Client(api_key=self.api_key)
+        self.types = types
     
     def compare_images(
         self,
@@ -103,7 +115,7 @@ class EnvironmentComparisonService:
         options: Optional[AnalysisOptions] = None
     ) -> ComparisonResult:
         """
-        Compare two images and detect changes.
+        Compare two images and detect changes using AI.
         
         Args:
             image1_data: First image bytes (baseline/reference)
@@ -117,14 +129,180 @@ class EnvironmentComparisonService:
         """
         options = options or AnalysisOptions()
         
-        # Analyze both images
-        analysis1 = self.ai_service.analyze_image(image1_data, options)
-        analysis2 = self.ai_service.analyze_image(image2_data, options)
+        # Use direct AI comparison for better results
+        try:
+            comparison_result = self._direct_ai_comparison(
+                image1_data, image2_data, label1, label2
+            )
+            return comparison_result
+        except Exception as e:
+            print(f"Direct comparison failed: {e}, falling back to individual analysis")
+            # Fallback to individual analysis
+            analysis1 = self.ai_service.analyze_image(image1_data, options)
+            analysis2 = self.ai_service.analyze_image(image2_data, options)
+            return self._compare_analyses(analysis1, analysis2, label1, label2)
+    
+    def _detect_mime_type(self, image_data: bytes) -> str:
+        """Detect image MIME type from magic bytes"""
+        if image_data[:4] == b'\x89PNG':
+            return "image/png"
+        elif image_data[:2] == b'\xff\xd8':
+            return "image/jpeg"
+        elif image_data[:4] == b'RIFF' and image_data[8:12] == b'WEBP':
+            return "image/webp"
+        return "image/jpeg"
+    
+    def _direct_ai_comparison(
+        self,
+        image1_data: bytes,
+        image2_data: bytes,
+        label1: str,
+        label2: str
+    ) -> ComparisonResult:
+        """Use AI to directly compare two images"""
+        import json
+        import re
         
-        # Compare analyses
-        comparison = self._compare_analyses(analysis1, analysis2, label1, label2)
+        prompt = f"""You are an expert image analyst. Compare these two images and identify ALL differences.
+
+IMAGE 1 ({label1}): The first image
+IMAGE 2 ({label2}): The second image
+
+Analyze BOTH images carefully and provide a detailed comparison. Look for:
+1. Different animals/wildlife (species, counts)
+2. Different vegetation (trees, plants, grass, color)
+3. Different environment (terrain, weather, season, time of day)
+4. Different objects or structures
+5. Different colors, lighting, atmosphere
+
+Return your analysis as JSON with this structure:
+{{
+    "image1_summary": "Description of what's in the first image",
+    "image2_summary": "Description of what's in the second image",
+    "are_images_different": true/false,
+    "overall_change_score": 0.0 to 1.0 (1.0 means completely different),
+    "changes": [
+        {{
+            "type": "added|removed|modified",
+            "category": "wildlife|vegetation|environment|objects|lighting|other",
+            "description": "Clear description of the change",
+            "before_value": "What was in image 1",
+            "after_value": "What is in image 2",
+            "severity": "minor|moderate|major|critical",
+            "confidence": 0.0 to 1.0
+        }}
+    ],
+    "summary": "Overall summary of the differences"
+}}
+
+Be thorough - if the images show different animals, locations, or scenes, that's a MAJOR or CRITICAL change.
+If the images appear to be completely different scenes, the change score should be close to 1.0."""
+
+        mime1 = self._detect_mime_type(image1_data)
+        mime2 = self._detect_mime_type(image2_data)
         
-        return comparison
+        response = self.client.models.generate_content(
+            model=self.model_name,
+            contents=[
+                prompt,
+                self.types.Part.from_bytes(data=image1_data, mime_type=mime1),
+                self.types.Part.from_bytes(data=image2_data, mime_type=mime2)
+            ],
+            config=self.types.GenerateContentConfig(
+                response_mime_type="application/json"
+            )
+        )
+        
+        # Parse response
+        response_text = response.text.strip()
+        if response_text.startswith('```json'):
+            response_text = response_text[7:]
+        if response_text.startswith('```'):
+            response_text = response_text[3:]
+        if response_text.endswith('```'):
+            response_text = response_text[:-3]
+        response_text = response_text.strip()
+        
+        try:
+            result = json.loads(response_text)
+        except json.JSONDecodeError:
+            json_match = re.search(r'\{[\s\S]*\}', response_text)
+            if json_match:
+                result = json.loads(json_match.group())
+            else:
+                raise Exception("Failed to parse comparison result")
+        
+        # Build changes list
+        changes = []
+        for change_data in result.get('changes', []):
+            change_type = ChangeType.MODIFIED
+            if change_data.get('type') == 'added':
+                change_type = ChangeType.ADDED
+            elif change_data.get('type') == 'removed':
+                change_type = ChangeType.REMOVED
+            
+            severity = ChangeSeverity.MODERATE
+            sev_str = change_data.get('severity', 'moderate').lower()
+            if sev_str == 'minor':
+                severity = ChangeSeverity.MINOR
+            elif sev_str == 'major':
+                severity = ChangeSeverity.MAJOR
+            elif sev_str == 'critical':
+                severity = ChangeSeverity.CRITICAL
+            
+            changes.append(ChangeItem(
+                type=change_type,
+                category=change_data.get('category', 'other'),
+                description=change_data.get('description', ''),
+                before_value=change_data.get('before_value'),
+                after_value=change_data.get('after_value'),
+                severity=severity,
+                confidence=change_data.get('confidence', 0.8)
+            ))
+        
+        # Build analysis results for both images
+        analysis1 = DetectionResult(
+            scene_summary=result.get('image1_summary', ''),
+            primary_objects={},
+            environment={},
+            notable_features=[],
+            ecological_assessment='',
+            confidence=0.8,
+            bounding_boxes=[],
+            detected_categories=[],
+            objects_count=0,
+            analysis_metadata={'source': 'comparison'},
+            timestamp=datetime.utcnow()
+        )
+        
+        analysis2 = DetectionResult(
+            scene_summary=result.get('image2_summary', ''),
+            primary_objects={},
+            environment={},
+            notable_features=[],
+            ecological_assessment='',
+            confidence=0.8,
+            bounding_boxes=[],
+            detected_categories=[],
+            objects_count=0,
+            analysis_metadata={'source': 'comparison'},
+            timestamp=datetime.utcnow()
+        )
+        
+        # Count changes by category
+        change_categories = {}
+        for change in changes:
+            change_categories[change.category] = change_categories.get(change.category, 0) + 1
+        
+        return ComparisonResult(
+            image1_analysis=analysis1,
+            image2_analysis=analysis2,
+            changes=changes,
+            summary=result.get('summary', ''),
+            overall_change_score=result.get('overall_change_score', 0.0),
+            change_categories=change_categories,
+            timestamp=datetime.utcnow()
+        )
     
     def compare_analyses(
         self,

@@ -10,6 +10,16 @@ export { mlService } from './mlService';
 export { mangroveService } from './mangroveService';
 export { plantationService } from './plantationService';
 
+// Import comprehensive types
+import type { 
+  AnalysisResult, 
+  ImageAnalysisResponse, 
+  VideoAnalysisResponse,
+  AnalysisMode,
+  DetectedObjects,
+  DetectedAnomaly
+} from '../types/analysis';
+
 // Types
 export interface ApiResponse<T> {
   success: boolean;
@@ -22,11 +32,14 @@ export interface AnalysisOptions {
   minConfidence: number;
   sensitivity: 'low' | 'medium' | 'high';
   analysisMode: 'llm' | 'ml' | 'hybrid';
+  // New generalized options
+  analysisType: AnalysisMode;
+  enableAnomalyDetection: boolean;
 }
 
 export interface Detection {
   id: string;
-  species: string;
+  species?: string;
   count: number;
   confidence: number;
   behavior?: string;
@@ -38,7 +51,25 @@ export interface Detection {
   ecological_assessment?: string;
   bounding_boxes?: any[];
   timestamp: string;
+  // New generalized fields
+  scene_overview?: string;
+  time_of_day?: string;
+  lighting_conditions?: string;
+  scene_explanation?: string;
+  detected_objects?: DetectedObjects;
+  anomalies_detected?: DetectedAnomaly[];
+  analysis_mode?: AnalysisMode;
 }
+
+// Re-export types for convenience
+export type { 
+  AnalysisResult, 
+  ImageAnalysisResponse, 
+  VideoAnalysisResponse,
+  AnalysisMode,
+  DetectedObjects,
+  DetectedAnomaly
+};
 
 // API Service Class
 class ApiServiceClass {
@@ -68,19 +99,26 @@ class ApiServiceClass {
   // ===========================================================================
 
   /**
-   * Analyze an image for object detection
+   * Analyze an image for comprehensive object detection
+   * Supports general, survey, cctv, and environmental analysis modes
    */
   async analyzeImage(
     file: File,
     missionId: string,
     options: Partial<AnalysisOptions> = {}
-  ): Promise<{ detection: Detection }> {
+  ): Promise<ImageAnalysisResponse> {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('mission_id', missionId);
-    formData.append('min_confidence', (options.minConfidence || 0.3).toString());
     formData.append('sensitivity', options.sensitivity || 'medium');
-    formData.append('analysis_mode', options.analysisMode || 'llm');
+    
+    // New generalized options
+    formData.append('analysis_mode', options.analysisType || 'general');
+    formData.append('enable_anomaly_detection', (options.enableAnomalyDetection || false).toString());
+    
+    // Speed/detail preferences
+    formData.append('prefer_speed', 'false');
+    formData.append('prefer_detail', 'true');
 
     const response = await fetch(`${this.baseUrl}/analyze/image`, {
       method: 'POST',
@@ -96,20 +134,29 @@ class ApiServiceClass {
   }
 
   /**
-   * Analyze a video for object detection
+   * Analyze a video for comprehensive object detection
+   * Supports general, survey, cctv, and environmental analysis modes
    */
   async analyzeVideo(
     file: File,
     missionId: string,
-    frameInterval: number = 2.0,
-    options: Partial<AnalysisOptions> = {}
-  ): Promise<{ detections: Detection[] }> {
+    frameInterval: number = 0.5,
+    options: Partial<AnalysisOptions> & { 
+      maxFrames?: number;
+      analysisQuality?: 'fast' | 'balanced' | 'detailed';
+    } = {}
+  ): Promise<VideoAnalysisResponse> {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('mission_id', missionId);
     formData.append('frame_interval', frameInterval.toString());
-    formData.append('min_confidence', (options.minConfidence || 0.3).toString());
-    formData.append('analysis_mode', options.analysisMode || 'llm');
+    formData.append('max_frames', (options.maxFrames || 30).toString());
+    formData.append('sensitivity', options.sensitivity || 'medium');
+    formData.append('analysis_quality', options.analysisQuality || 'balanced');
+    
+    // New generalized options
+    formData.append('analysis_mode', options.analysisType || 'general');
+    formData.append('enable_anomaly_detection', (options.enableAnomalyDetection || false).toString());
 
     const response = await fetch(`${this.baseUrl}/analyze/video`, {
       method: 'POST',

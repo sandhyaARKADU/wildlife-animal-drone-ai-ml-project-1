@@ -2,6 +2,8 @@
  * Image/Video Analysis Component
  * Comprehensive scene analysis with automatic method selection
  * Detects objects, classifies scenes, and provides high-confidence counts
+ * 
+ * Updated v3.0: Generalized analysis with survey/CCTV modes and anomaly detection
  */
 import React, { useRef, useState } from 'react';
 import {
@@ -29,6 +31,7 @@ import {
   VideoIcon,
 } from './icons/Icons';
 import FullPageLoader from './FullPageLoader';
+import type { AnalysisMode, DetectedObjects, DetectedAnomaly } from '../types/analysis';
 
 interface HighConfidenceCounts {
   trees?: number;
@@ -49,6 +52,14 @@ interface HighConfidenceCounts {
 
 interface Detection {
   id: string;
+  // New generalized fields
+  scene_overview?: string;
+  time_of_day?: string;
+  lighting_conditions?: string;
+  scene_explanation?: string;
+  detected_objects?: DetectedObjects;
+  anomalies_detected?: DetectedAnomaly[];
+  // Existing fields
   scene_brief: string;
   scene_classification: string;
   scene_summary: string;
@@ -63,6 +74,7 @@ interface Detection {
     objects?: Array<{name: string; category: string; count: number}>;
     people?: Array<{count: number; activity: string}>;
     text_detected?: Array<{text: string; type: string}>;
+    infrastructure?: Array<{type: string; count: number; condition?: string}>;
   };
   environment: {
     scene_type?: string;
@@ -72,6 +84,7 @@ interface Detection {
     vegetation_coverage?: string;
     weather_visible?: string;
     lighting?: string;
+    time_of_day?: string;
   };
   notable_features: string[];
   ecological_assessment: string;
@@ -81,6 +94,7 @@ interface Detection {
   detected_categories?: string[];
   objects_count?: number;
   analysis_method?: string;
+  analysis_mode?: AnalysisMode;
   decision_method?: string;
   image_complexity?: number;
 }
@@ -157,10 +171,17 @@ const formatSceneClassification = (classification: string): string => {
     'rural_countryside': 'Rural / Countryside',
     'forest_woodland': 'Forest / Woodland',
     'coastal_beach': 'Coastal / Beach',
+    'coastal_harbor': 'Coastal Harbor',
     'wetland_mangrove': 'Wetland / Mangrove',
     'water_body': 'Water Body',
+    'ocean_sea': 'Ocean / Sea',
     'mountain_highland': 'Mountain / Highland',
     'desert_arid': 'Desert / Arid',
+    'agricultural': 'Agricultural',
+    'industrial': 'Industrial',
+    'infrastructure': 'Infrastructure',
+    'religious_cultural': 'Religious / Cultural',
+    'island': 'Island',
     'indoor': 'Indoor',
     'mixed_other': 'Mixed / Other',
   };
@@ -183,6 +204,10 @@ const ObjectDetector: React.FC = () => {
   const [detection, setDetection] = useState<Detection | null>(null);
   const [analysisInfo, setAnalysisInfo] = useState<{ method?: string; factors?: any } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  
+  // NEW: Analysis mode and anomaly detection
+  const [analysisMode, setAnalysisMode] = useState<AnalysisMode>('general');
+  const [enableAnomalyDetection, setEnableAnomalyDetection] = useState<boolean>(false);
   
   // Video-specific state
   const [videoResult, setVideoResult] = useState<VideoAnalysisResult | null>(null);
@@ -225,6 +250,10 @@ const ObjectDetector: React.FC = () => {
       formData.append('file', selectedFile);
       formData.append('mission_id', 'mission-' + Date.now());
       formData.append('sensitivity', 'medium');
+      
+      // NEW: Add analysis mode and anomaly detection
+      formData.append('analysis_mode', analysisMode);
+      formData.append('enable_anomaly_detection', enableAnomalyDetection.toString());
       
       // Video-specific parameters - 2 frames per second with balanced quality
       if (mode === 'VIDEO') {
@@ -309,9 +338,17 @@ const ObjectDetector: React.FC = () => {
 
   const parseDetection = (det: any, method?: string): FrameDetection => ({
     id: det.id || Date.now().toString(),
-    scene_brief: det.scene_brief || '',
+    // New generalized fields
+    scene_overview: det.scene_overview || det.scene_brief || '',
+    time_of_day: det.time_of_day || det.environment?.time_of_day || 'unknown',
+    lighting_conditions: det.lighting_conditions || 'unknown',
+    scene_explanation: det.scene_explanation || det.scene_summary || '',
+    detected_objects: det.detected_objects || {},
+    anomalies_detected: det.anomalies_detected || [],
+    // Existing fields
+    scene_brief: det.scene_brief || det.scene_overview || '',
     scene_classification: det.scene_classification || 'mixed_other',
-    scene_summary: det.description || det.scene_summary || 'No summary available',
+    scene_summary: det.description || det.scene_summary || det.scene_explanation || 'No summary available',
     high_confidence_counts: det.high_confidence_counts || {},
     primary_objects: det.primary_objects || {
       animals: det.species && det.species !== 'None' ? [{
@@ -322,7 +359,8 @@ const ObjectDetector: React.FC = () => {
       trees: { total_count: 0, types: [], density: 'unknown' },
       objects: [],
       people: [],
-      text_detected: []
+      text_detected: [],
+      infrastructure: []
     },
     environment: det.environment || {},
     notable_features: det.notable_features || [],
@@ -333,6 +371,7 @@ const ObjectDetector: React.FC = () => {
     detected_categories: det.detected_categories || [],
     objects_count: det.objects_count || 0,
     analysis_method: det.analysis_mode || det.decision_method || method,
+    analysis_mode: det.analysis_mode || analysisMode,
     decision_method: det.decision_method,
     image_complexity: det.image_complexity,
     // Frame-specific fields
@@ -466,6 +505,50 @@ const ObjectDetector: React.FC = () => {
                   }`}
                 >
                   VIDEO
+                </button>
+              </div>
+            </div>
+
+            {/* Analysis Mode Selector */}
+            <div className="mb-4 bg-gradient-to-r from-blue-900/30 to-purple-900/30 border border-blue-500/30 rounded-lg p-4">
+              <h4 className="text-sm font-bold text-blue-400 mb-3">Analysis Mode</h4>
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                {[
+                  { id: 'general', label: 'General', desc: 'All objects' },
+                  { id: 'survey', label: 'Survey', desc: 'Infrastructure' },
+                  { id: 'cctv', label: 'CCTV', desc: 'Security' },
+                  { id: 'environmental', label: 'Environmental', desc: 'Ecology' },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => setAnalysisMode(m.id as AnalysisMode)}
+                    className={`p-2 rounded-lg text-left transition-all cursor-pointer ${
+                      analysisMode === m.id
+                        ? 'bg-blue-600/40 border-2 border-blue-400'
+                        : 'bg-gray-800/50 border border-gray-700 hover:border-blue-500/50'
+                    }`}
+                  >
+                    <div className="text-sm font-medium text-white">{m.label}</div>
+                    <div className="text-xs text-gray-400">{m.desc}</div>
+                  </button>
+                ))}
+              </div>
+              
+              {/* Anomaly Detection Toggle */}
+              <div className="flex items-center justify-between bg-gray-800/50 rounded-lg p-2">
+                <div>
+                  <span className="text-sm text-white">Anomaly Detection</span>
+                  <p className="text-xs text-gray-400">Detect unusual patterns</p>
+                </div>
+                <button
+                  onClick={() => setEnableAnomalyDetection(!enableAnomalyDetection)}
+                  className={`w-12 h-6 rounded-full transition-all cursor-pointer ${
+                    enableAnomalyDetection ? 'bg-emerald-600' : 'bg-gray-600'
+                  }`}
+                >
+                  <div className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-all ${
+                    enableAnomalyDetection ? 'translate-x-6' : 'translate-x-0.5'
+                  }`} />
                 </button>
               </div>
             </div>
@@ -877,26 +960,118 @@ const ObjectDetector: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-4">
-                {/* Scene Brief - Most Prominent */}
-                {detection.scene_brief && (
+                {/* Scene Overview - Most Prominent */}
+                {(detection.scene_overview || detection.scene_brief) && (
                   <div className="bg-gradient-to-r from-blue-900/40 to-purple-900/40 border border-blue-500/50 rounded-lg p-4">
                     <h4 className="text-lg font-bold text-blue-400 mb-2 flex items-center gap-2">
                       <FileTextIcon size={18} />
                       Scene Overview
                     </h4>
-                    <p className="text-white text-base leading-relaxed">{detection.scene_brief}</p>
-                    {detection.scene_classification && (
-                      <div className="mt-3">
+                    <p className="text-white text-base leading-relaxed">
+                      {detection.scene_overview || detection.scene_brief}
+                    </p>
+                    
+                    {/* Time of Day and Lighting */}
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {detection.scene_classification && (
                         <span className="px-3 py-1 bg-purple-600/50 border border-purple-400/50 rounded-full text-sm text-purple-200">
                           {formatSceneClassification(detection.scene_classification)}
                         </span>
-                      </div>
-                    )}
+                      )}
+                      {detection.time_of_day && detection.time_of_day !== 'unknown' && (
+                        <span className="px-3 py-1 bg-orange-600/50 border border-orange-400/50 rounded-full text-sm text-orange-200 flex items-center gap-1">
+                          <SunIcon size={14} />
+                          {detection.time_of_day.replace(/_/g, ' ')}
+                        </span>
+                      )}
+                      {detection.lighting_conditions && detection.lighting_conditions !== 'unknown' && (
+                        <span className="px-3 py-1 bg-yellow-600/40 border border-yellow-400/40 rounded-full text-sm text-yellow-200">
+                          {detection.lighting_conditions.replace(/_/g, ' ')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Detected Anomalies Alert (if any) */}
+                {detection.anomalies_detected && detection.anomalies_detected.length > 0 && (
+                  <div className="bg-gradient-to-r from-red-900/40 to-orange-900/40 border border-red-500/50 rounded-lg p-4">
+                    <h4 className="text-lg font-bold text-red-400 mb-3 flex items-center gap-2">
+                      <TargetIcon size={18} />
+                      Anomalies Detected ({detection.anomalies_detected.length})
+                    </h4>
+                    <div className="space-y-2">
+                      {detection.anomalies_detected.map((anomaly, idx) => (
+                        <div 
+                          key={idx} 
+                          className={`rounded-lg p-3 ${
+                            anomaly.severity === 'critical' ? 'bg-red-900/50 border border-red-500' :
+                            anomaly.severity === 'high' ? 'bg-orange-900/50 border border-orange-500' :
+                            anomaly.severity === 'medium' ? 'bg-yellow-900/50 border border-yellow-500' :
+                            'bg-blue-900/50 border border-blue-500'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-sm font-bold text-white capitalize">
+                              {anomaly.type.replace(/_/g, ' ')}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
+                              anomaly.severity === 'critical' ? 'bg-red-600 text-white' :
+                              anomaly.severity === 'high' ? 'bg-orange-600 text-white' :
+                              anomaly.severity === 'medium' ? 'bg-yellow-600 text-black' :
+                              'bg-blue-600 text-white'
+                            }`}>
+                              {anomaly.severity}
+                            </span>
+                          </div>
+                          <p className="text-sm text-gray-300">{anomaly.description}</p>
+                          <div className="mt-2 flex items-center gap-3 text-xs text-gray-400">
+                            <span>Location: {anomaly.location}</span>
+                            <span>Confidence: {(anomaly.confidence * 100).toFixed(0)}%</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
-                {/* High Confidence Counts (≥90%) */}
-                {detection.high_confidence_counts && Object.keys(detection.high_confidence_counts).length > 0 && (
+                {/* Detected Objects with Counts (New Format) */}
+                {detection.detected_objects && Object.keys(detection.detected_objects).length > 0 && (
+                  <div className="bg-gradient-to-r from-emerald-900/30 to-teal-900/30 border border-emerald-500/50 rounded-lg p-4">
+                    <h4 className="text-md font-bold text-emerald-400 mb-3 flex items-center gap-2">
+                      <TargetIcon size={16} />
+                      Detected Objects
+                    </h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {Object.entries(detection.detected_objects)
+                        .filter(([_, obj]) => obj && typeof obj === 'object' && obj.count > 0)
+                        .sort(([, a], [, b]) => (b?.count || 0) - (a?.count || 0))
+                        .slice(0, 12)
+                        .map(([name, obj]) => (
+                          <div key={name} className="bg-gray-800/60 rounded-lg p-2">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-xl font-bold text-white">{obj?.count}</span>
+                              <span className="text-xs text-emerald-400">
+                                {((obj?.confidence || 0) * 100).toFixed(0)}%
+                              </span>
+                            </div>
+                            <div className="text-xs text-gray-300 capitalize font-medium">
+                              {name.replace(/_/g, ' ')}
+                            </div>
+                            {obj?.types && obj.types.length > 0 && (
+                              <div className="text-[10px] text-gray-500 mt-1 truncate">
+                                {obj.types.slice(0, 2).join(', ')}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* High Confidence Counts (Legacy/Fallback) */}
+                {(!detection.detected_objects || Object.keys(detection.detected_objects).length === 0) && 
+                 detection.high_confidence_counts && Object.keys(detection.high_confidence_counts).length > 0 && (
                   <div className="bg-gradient-to-r from-emerald-900/30 to-teal-900/30 border border-emerald-500/50 rounded-lg p-4">
                     <h4 className="text-md font-bold text-emerald-400 mb-3 flex items-center gap-2">
                       <TargetIcon size={16} />
@@ -926,15 +1101,20 @@ const ObjectDetector: React.FC = () => {
                   </div>
                 )}
 
-                {/* Scene Summary / Detailed Analysis */}
+                {/* Scene Explanation / Detailed Analysis */}
                 <div className="bg-gradient-to-r from-gray-800/50 to-gray-900/50 border border-gray-700/50 rounded-lg p-4">
-                  <h4 className="text-lg font-bold text-gray-300 mb-2">Detailed Analysis</h4>
-                  <p className="text-gray-300 text-sm leading-relaxed">{detection.scene_summary}</p>
-                  <div className="mt-3 flex items-center gap-4 text-xs text-gray-400">
+                  <h4 className="text-lg font-bold text-gray-300 mb-2">Scene Explanation</h4>
+                  <p className="text-gray-300 text-sm leading-relaxed">
+                    {detection.scene_explanation || detection.scene_summary}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-gray-400">
                     <span>Confidence: <span className="text-white font-bold">{(detection.confidence * 100).toFixed(0)}%</span></span>
                     <span>Objects: <span className="text-white font-bold">{detection.objects_count || 0}</span></span>
                     {detection.image_complexity !== undefined && (
                       <span>Complexity: <span className="text-white font-bold">{(detection.image_complexity * 100).toFixed(0)}%</span></span>
+                    )}
+                    {detection.analysis_mode && (
+                      <span>Mode: <span className="text-emerald-400 font-bold capitalize">{detection.analysis_mode}</span></span>
                     )}
                   </div>
                 </div>

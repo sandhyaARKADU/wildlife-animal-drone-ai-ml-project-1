@@ -2,9 +2,11 @@
 Decision Engine - Intelligently selects the best analysis method based on image characteristics
 
 Analyzes image properties to determine whether to use:
-- ML only (fast, good for simple scenes)
-- LLM only (detailed descriptions, good for complex wildlife/nature)
-- Hybrid (combines ML detection with LLM descriptions)
+- ML only (fast, good for simple scenes with clear objects)
+- LLM only (detailed descriptions, good for complex scenes requiring understanding)
+- Hybrid (combines ML detection with LLM descriptions for comprehensive analysis)
+
+Enhanced v3: Generalized for any image/video analysis including survey and CCTV modes
 """
 import io
 from enum import Enum
@@ -30,15 +32,35 @@ class AnalysisMethod(Enum):
 
 
 class SceneType(Enum):
-    """Detected scene types"""
+    """Detected scene types - expanded for generalized analysis"""
+    # Natural scenes
     NATURE = "nature"
     WILDLIFE = "wildlife"
     FOREST = "forest"
+    COASTAL = "coastal"
+    AGRICULTURAL = "agricultural"
+    MOUNTAIN = "mountain"
+    WATER_BODY = "water_body"
+    
+    # Built environment
     URBAN = "urban"
-    INDOOR = "indoor"
+    SUBURBAN = "suburban"
     INDUSTRIAL = "industrial"
+    INFRASTRUCTURE = "infrastructure"
+    RELIGIOUS = "religious"
+    
+    # Special scenes
+    INDOOR = "indoor"
     AERIAL = "aerial"
     UNDERWATER = "underwater"
+    
+    # Specialized analysis modes
+    SURVEY = "survey"  # Power lines, roads, infrastructure surveys
+    CCTV = "cctv"  # Security/surveillance footage
+    DOCUMENT = "document"  # Documents, text-heavy images
+    
+    # Default
+    GENERAL = "general"  # General scene, no specific classification
     UNKNOWN = "unknown"
 
 
@@ -145,7 +167,8 @@ class DecisionEngine:
         self, 
         image_info: ImageAnalysisInfo,
         prefer_speed: bool = False,
-        prefer_detail: bool = False
+        prefer_detail: bool = False,
+        analysis_mode: str = 'general'
     ) -> AnalysisMethod:
         """
         Decide the best analysis method based on image characteristics.
@@ -154,6 +177,7 @@ class DecisionEngine:
             image_info: Analyzed image characteristics
             prefer_speed: If True, bias towards faster ML-only analysis
             prefer_detail: If True, bias towards detailed LLM analysis
+            analysis_mode: 'general', 'survey', 'cctv', 'environmental'
             
         Returns:
             AnalysisMethod enum value
@@ -164,56 +188,88 @@ class DecisionEngine:
         if prefer_detail:
             return AnalysisMethod.LLM_ONLY
         
-        # Decision logic based on image characteristics
-        # NOTE: Prefer LLM/Hybrid for comprehensive scene understanding
+        # Analysis mode specific logic
+        if analysis_mode == 'survey':
+            # Survey mode: LLM for infrastructure analysis and anomaly detection
+            return AnalysisMethod.LLM_ONLY
         
-        # 1. Images with text -> LLM for OCR capabilities
-        if image_info.has_text_indicators:
+        if analysis_mode == 'cctv':
+            # CCTV mode: Hybrid for quick detection + detailed analysis
+            return AnalysisMethod.HYBRID
+        
+        if analysis_mode == 'environmental':
+            # Environmental mode: LLM for ecological assessment
+            return AnalysisMethod.LLM_ONLY
+        
+        if analysis_mode == 'general':
+            # General mode: LLM for comprehensive scene understanding
+            # LLM is better at detecting trees, sky, nature, buildings, etc.
+            # ML (YOLO) is limited to COCO classes which don't include trees, sky, etc.
+            return AnalysisMethod.LLM_ONLY
+        
+        # Decision logic based on image characteristics
+        # Balanced approach for general image analysis
+        
+        # 1. Documents/text-heavy images -> LLM for OCR capabilities
+        if image_info.has_text_indicators or image_info.scene_type == SceneType.DOCUMENT:
             return AnalysisMethod.LLM_ONLY
         
         # 2. Complex scenes (high complexity OR many objects) -> Hybrid
+        #    Benefit from ML detection + LLM scene understanding
         if (image_info.complexity > self.HIGH_COMPLEXITY_THRESHOLD or 
             image_info.estimated_objects > self.MANY_OBJECTS_THRESHOLD):
             return AnalysisMethod.HYBRID
         
-        # 3. Medium complexity scenes -> LLM for better scene understanding
+        # 3. Medium to high complexity scenes -> LLM for comprehensive understanding
         if image_info.complexity > self.LOW_COMPLEXITY_THRESHOLD:
             return AnalysisMethod.LLM_ONLY
         
-        # 4. Wildlife/nature/forest scenes -> LLM for better species identification
-        if image_info.scene_type in [SceneType.NATURE, SceneType.WILDLIFE, SceneType.FOREST]:
+        # 4. Scene types that benefit from LLM understanding
+        llm_preferred_scenes = [
+            SceneType.NATURE, SceneType.WILDLIFE, SceneType.FOREST,
+            SceneType.COASTAL, SceneType.AGRICULTURAL, SceneType.RELIGIOUS,
+            SceneType.WATER_BODY, SceneType.MOUNTAIN,
+            SceneType.INFRASTRUCTURE, SceneType.SURVEY
+        ]
+        if image_info.scene_type in llm_preferred_scenes:
             return AnalysisMethod.LLM_ONLY
         
-        # 5. Urban scenes with moderate complexity -> LLM for building/landmark recognition
-        if image_info.scene_type == SceneType.URBAN:
+        # 5. Urban/suburban scenes -> LLM for building and landmark recognition
+        if image_info.scene_type in [SceneType.URBAN, SceneType.SUBURBAN]:
             return AnalysisMethod.LLM_ONLY
         
-        # 6. Aerial/underwater -> Hybrid for specialized analysis
-        if image_info.scene_type in [SceneType.AERIAL, SceneType.UNDERWATER]:
+        # 6. Aerial/underwater/CCTV -> Hybrid for specialized analysis
+        hybrid_preferred_scenes = [
+            SceneType.AERIAL, SceneType.UNDERWATER, SceneType.CCTV
+        ]
+        if image_info.scene_type in hybrid_preferred_scenes:
             return AnalysisMethod.HYBRID
         
         # 7. Low contrast or grayscale -> LLM handles better
         if image_info.is_grayscale or image_info.contrast < 30:
             return AnalysisMethod.LLM_ONLY
         
-        # 8. Indoor scenes -> LLM for object identification
-        if image_info.scene_type == SceneType.INDOOR:
+        # 8. Indoor/industrial scenes -> LLM for object identification
+        if image_info.scene_type in [SceneType.INDOOR, SceneType.INDUSTRIAL]:
             return AnalysisMethod.LLM_ONLY
         
-        # 9. ONLY use ML for very simple, small images
+        # 9. ONLY use ML for very simple scenes with clear objects
+        #    Simple = small file, low complexity, few detected objects
         if (image_info.size < self.SMALL_IMAGE_SIZE and 
             image_info.complexity < self.LOW_COMPLEXITY_THRESHOLD and
-            image_info.estimated_objects <= 3):
+            image_info.estimated_objects <= 3 and
+            image_info.estimated_objects > 0):
             return AnalysisMethod.ML_ONLY
         
-        # Default: LLM for best scene understanding
+        # Default: LLM for comprehensive scene understanding and explanation
         return AnalysisMethod.LLM_ONLY
     
     def decide(
         self, 
         image_data: bytes,
         prefer_speed: bool = False,
-        prefer_detail: bool = False
+        prefer_detail: bool = False,
+        analysis_mode: str = 'general'
     ) -> Tuple[AnalysisMethod, ImageAnalysisInfo]:
         """
         Full decision pipeline: analyze image and decide method.
@@ -222,12 +278,18 @@ class DecisionEngine:
             image_data: Raw image bytes
             prefer_speed: Bias towards faster analysis
             prefer_detail: Bias towards detailed analysis
+            analysis_mode: 'general', 'survey', 'cctv', 'environmental'
             
         Returns:
             Tuple of (AnalysisMethod, ImageAnalysisInfo)
         """
         image_info = self.analyze_image_characteristics(image_data)
-        method = self.decide_analysis_method(image_info, prefer_speed, prefer_detail)
+        method = self.decide_analysis_method(
+            image_info, 
+            prefer_speed, 
+            prefer_detail,
+            analysis_mode
+        )
         return method, image_info
     
     def _calculate_complexity(self, img_array: np.ndarray) -> Tuple[float, float]:
@@ -301,7 +363,7 @@ class DecisionEngine:
         color_variance: float,
         edge_density: float
     ) -> SceneType:
-        """Infer scene type from color and texture analysis"""
+        """Infer scene type from color and texture analysis - expanded for generalized analysis"""
         # Convert to HSV for color analysis
         hsv = cv2.cvtColor(img_array, cv2.COLOR_RGB2HSV)
         
@@ -315,11 +377,12 @@ class DecisionEngine:
         s_hist = s_hist.flatten() / s_hist.sum()
         v_hist = v_hist.flatten() / v_hist.sum()
         
-        # Green dominance (nature/forest)
-        green_range = h_hist[35:85].sum()  # Green hue range
-        
-        # Blue dominance (sky/water)
-        blue_range = h_hist[90:130].sum()
+        # Color range analysis
+        green_range = h_hist[35:85].sum()  # Green hue range (vegetation)
+        blue_range = h_hist[90:130].sum()  # Blue hue range (sky/water)
+        yellow_brown_range = h_hist[15:35].sum()  # Yellow/brown (agriculture, desert)
+        cyan_range = h_hist[80:100].sum()  # Cyan (coastal water)
+        orange_range = h_hist[5:25].sum()  # Orange/warm (sunset, religious buildings)
         
         # Gray/low saturation 
         low_saturation = s_hist[:50].sum()
@@ -332,51 +395,90 @@ class DecisionEngine:
         value_variance = np.var(hsv[:, :, 2])
         has_high_value_variance = value_variance > 2000
         
-        # Check for presence of both dark and bright regions (city at night/dusk)
-        dark_pixels = v_hist[:80].sum()  # Dark regions
-        bright_pixels = v_hist[180:].sum()  # Bright regions
+        # Check for presence of both dark and bright regions
+        dark_pixels = v_hist[:80].sum()
+        bright_pixels = v_hist[180:].sum()
         has_contrast_regions = dark_pixels > 0.2 and bright_pixels > 0.1
         
-        # Decision rules - improved for urban detection
+        # Calculate horizontal and vertical edge distribution for infrastructure detection
+        gray = cv2.cvtColor(img_array, cv2.COLOR_RGB2GRAY)
+        edges_h = cv2.Sobel(gray, cv2.CV_64F, 1, 0, ksize=3)
+        edges_v = cv2.Sobel(gray, cv2.CV_64F, 0, 1, ksize=3)
+        h_edge_sum = np.sum(np.abs(edges_h))
+        v_edge_sum = np.sum(np.abs(edges_v))
+        edge_ratio = h_edge_sum / (v_edge_sum + 1e-6)  # Horizontal to vertical edge ratio
         
-        # Nature/Forest: High green, good saturation
-        if green_range > 0.3 and avg_saturation > 80:
-            if edge_density < 0.05:
+        # Line detection for infrastructure/survey scenes
+        has_strong_lines = edge_ratio > 2.0 or edge_ratio < 0.5
+        
+        # Decision rules - generalized for all scene types
+        
+        # 1. Coastal: Combination of blue (water) and sand/beach tones
+        if blue_range > 0.2 and cyan_range > 0.1 and edge_density < 0.06:
+            if yellow_brown_range > 0.1:
+                return SceneType.COASTAL
+            return SceneType.WATER_BODY
+        
+        # 2. Agricultural: Green with regular patterns, moderate edges
+        if green_range > 0.2 and yellow_brown_range > 0.15:
+            if edge_density > 0.02 and edge_density < 0.08:
+                return SceneType.AGRICULTURAL
+        
+        # 3. Forest: Dense green, low edge density
+        if green_range > 0.35 and avg_saturation > 80:
+            if edge_density < 0.04:
                 return SceneType.FOREST
             return SceneType.NATURE
         
-        # Aerial: High blue (sky), low edge density
+        # 4. Mountain: Blue sky + low saturation gray/brown at bottom
+        if blue_range > 0.3 and low_saturation > 0.3:
+            if edge_density < 0.05:
+                return SceneType.MOUNTAIN
+        
+        # 5. Infrastructure/Survey: Strong linear patterns
+        if has_strong_lines and edge_density > 0.04:
+            if low_saturation > 0.4:
+                return SceneType.INFRASTRUCTURE
+            return SceneType.SURVEY
+        
+        # 6. Aerial: High blue (sky), very low edge density
         if blue_range > 0.4 and edge_density < 0.03:
             return SceneType.AERIAL
         
-        # Urban: Detect by edge density, structure, or night cityscape characteristics
-        # - High edge density suggests buildings/structures
-        # - High contrast with dark/bright regions suggests city lights
-        # - High value variance suggests mixed lighting (buildings with lights)
-        if edge_density > 0.05:
-            return SceneType.URBAN
+        # 7. Urban: High edge density with structured patterns
+        if edge_density > 0.06:
+            if low_saturation > 0.5:
+                return SceneType.URBAN
+            if has_high_value_variance:
+                return SceneType.URBAN
+            return SceneType.SUBURBAN
         
+        # 8. Urban at night: High value variance with contrast regions
         if has_high_value_variance and has_contrast_regions:
             return SceneType.URBAN
         
-        # Industrial: Very high edge density with low color variance
+        # 9. Industrial: Very high edge density with low color variance
         if edge_density > 0.12 and color_variance < 0.3:
             return SceneType.INDUSTRIAL
         
-        # Blue dominance with some edges -> could be waterfront
-        if blue_range > 0.2 and edge_density > 0.03:
-            return SceneType.URBAN  # Likely urban waterfront
-        
-        # Indoor: Low saturation AND low edge density AND uniform lighting
+        # 10. Indoor: Low saturation AND low edge density AND uniform lighting
         if low_saturation > 0.6 and edge_density < 0.04 and not has_high_value_variance:
             return SceneType.INDOOR
         
-        # Underwater: High blue, very low edge density
+        # 11. Underwater: Very high blue, very low edge density
         if blue_range > 0.5 and edge_density < 0.02:
             return SceneType.UNDERWATER
         
-        # Default to UNKNOWN - will trigger LLM analysis
-        return SceneType.UNKNOWN
+        # 12. Water body: High blue with some structure
+        if blue_range > 0.3 and edge_density < 0.05:
+            return SceneType.WATER_BODY
+        
+        # 13. Nature: Moderate green, moderate complexity
+        if green_range > 0.2 and avg_saturation > 60:
+            return SceneType.NATURE
+        
+        # Default to GENERAL - will use comprehensive LLM analysis
+        return SceneType.GENERAL
     
     def _quick_object_count(self, image_data: bytes) -> int:
         """Quick object count using fast ML model"""

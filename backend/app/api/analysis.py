@@ -144,7 +144,9 @@ def _get_key_frame_indices(total_frames: int, analysis_quality: str) -> set:
 def _get_frame_analysis_options(
     sensitivity: str,
     analysis_quality: str,
-    is_key_frame: bool
+    is_key_frame: bool,
+    analysis_mode: str = 'general',
+    enable_anomaly_detection: bool = False
 ) -> AnalysisOptions:
     """
     Get analysis options for a video frame based on quality mode and key frame status.
@@ -153,6 +155,8 @@ def _get_frame_analysis_options(
         sensitivity: Detection sensitivity (low, medium, high)
         analysis_quality: 'fast', 'balanced', or 'detailed'
         is_key_frame: Whether this is a key frame requiring detailed analysis
+        analysis_mode: 'general', 'survey', 'cctv', 'environmental'
+        enable_anomaly_detection: Whether to detect anomalies
     
     Returns:
         AnalysisOptions configured for this frame
@@ -164,7 +168,9 @@ def _get_frame_analysis_options(
             prefer_speed=not is_key_frame,  # Key frames don't prefer speed
             prefer_detail=False,
             detect_all_objects=True,
-            detailed_analysis=is_key_frame
+            detailed_analysis=is_key_frame,
+            analysis_mode=analysis_mode,
+            enable_anomaly_detection=enable_anomaly_detection and is_key_frame
         )
     
     elif analysis_quality == 'detailed':
@@ -174,7 +180,9 @@ def _get_frame_analysis_options(
             prefer_speed=False,
             prefer_detail=True,  # Always prefer detail
             detect_all_objects=True,
-            detailed_analysis=True
+            detailed_analysis=True,
+            analysis_mode=analysis_mode,
+            enable_anomaly_detection=enable_anomaly_detection
         )
     
     else:  # 'balanced' - default
@@ -184,7 +192,9 @@ def _get_frame_analysis_options(
             prefer_speed=False,  # Don't force speed mode
             prefer_detail=is_key_frame,  # Key frames prefer detail
             detect_all_objects=True,
-            detailed_analysis=is_key_frame
+            detailed_analysis=is_key_frame,
+            analysis_mode=analysis_mode,
+            enable_anomaly_detection=enable_anomaly_detection and is_key_frame
         )
 
 
@@ -255,7 +265,8 @@ def save_detection_result(
     result: AnalysisResult,
     mission_id: str,
     filename: str,
-    frame_number: Optional[int] = None
+    frame_number: Optional[int] = None,
+    analysis_mode: str = 'general'
 ) -> Detection:
     """
     Save detection result to database.
@@ -266,36 +277,51 @@ def save_detection_result(
         mission_id: Mission ID
         filename: Source filename
         frame_number: Frame number for video
+        analysis_mode: Analysis mode used
     
     Returns:
         Saved Detection object
     """
-    # Create detection record with extended fields
-    detection = Detection(
-        id=str(uuid.uuid4()),
-        mission_id=mission_id,
-        species=result.species,
-        count=result.count,
-        confidence=result.confidence,
-        behavior=result.behavior,
-        description=result.description,
-        scene_brief=result.scene_brief,
-        scene_classification=result.scene_classification,
-        scene_summary=result.scene_summary,
-        ecological_assessment=result.ecological_assessment,
-        primary_objects=result.primary_objects,
-        environment=result.environment,
-        notable_features=result.notable_features,
-        high_confidence_counts=result.high_confidence_counts,
-        objects_count=result.objects_count,
-        detected_categories=result.detected_categories,
-        analysis_mode=result.analysis_method.value,
-        decision_method=result.analysis_method.value,
-        image_complexity=result.image_info.complexity if result.image_info else None,
-        source_file=filename,
-        frame_number=frame_number,
-        timestamp=datetime.utcnow()
-    )
+    # Create detection record with extended fields including new generalized fields
+    detection_data = {
+        'id': str(uuid.uuid4()),
+        'mission_id': mission_id,
+        'species': result.species,
+        'count': result.count,
+        'confidence': result.confidence,
+        'behavior': result.behavior,
+        'description': result.description,
+        'scene_brief': result.scene_brief,
+        'scene_classification': result.scene_classification,
+        'scene_summary': result.scene_summary,
+        'ecological_assessment': result.ecological_assessment,
+        'primary_objects': result.primary_objects,
+        'environment': result.environment,
+        'notable_features': result.notable_features,
+        'high_confidence_counts': result.high_confidence_counts,
+        'objects_count': result.objects_count,
+        'detected_categories': result.detected_categories,
+        'analysis_mode': analysis_mode,
+        'decision_method': result.analysis_method.value,
+        'image_complexity': result.image_info.complexity if result.image_info else None,
+        'source_file': filename,
+        'frame_number': frame_number,
+        'timestamp': datetime.utcnow()
+    }
+    
+    # Add new generalized fields if Detection model supports them
+    # These fields are added conditionally to maintain backward compatibility
+    try:
+        detection_data['scene_overview'] = result.scene_overview
+        detection_data['time_of_day'] = result.time_of_day
+        detection_data['lighting_conditions'] = result.lighting_conditions
+        detection_data['scene_explanation'] = result.scene_explanation
+        detection_data['detected_objects'] = result.detected_objects
+        detection_data['anomalies'] = result.anomalies_detected
+    except AttributeError:
+        pass  # New fields not yet in AnalysisResult, skip
+    
+    detection = Detection(**detection_data)
     
     db.add(detection)
     db.flush()  # Get detection ID
@@ -367,14 +393,16 @@ async def analyze_image(
     sensitivity: str = Form('medium'),
     prefer_speed: bool = Form(False),
     prefer_detail: bool = Form(False),
+    analysis_mode: str = Form('general'),
+    enable_anomaly_detection: bool = Form(False),
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
     """
-    Analyze an image for universal object detection.
+    Analyze an image for comprehensive object detection.
     
     The analysis method (ML, LLM, or Hybrid) is automatically selected
-    by the Decision Engine based on image characteristics.
+    by the Decision Engine based on image characteristics and analysis mode.
     
     Args:
         file: Image file (JPEG/PNG)
@@ -382,9 +410,15 @@ async def analyze_image(
         sensitivity: Detection sensitivity (low, medium, high)
         prefer_speed: If True, prioritize faster ML analysis
         prefer_detail: If True, prioritize detailed LLM analysis
+        analysis_mode: Analysis mode - 'general', 'survey', 'cctv', 'environmental'
+        enable_anomaly_detection: If True, enable anomaly detection
     
     Returns:
-        Detection results with comprehensive object detection
+        Detection results with comprehensive object detection including:
+        - Scene overview and explanation
+        - Time of day and lighting analysis
+        - Detected objects with counts and confidence
+        - Anomalies (if detection enabled)
     """
     try:
         # Validate and read the uploaded file
@@ -412,13 +446,15 @@ async def analyze_image(
             db.add(mission)
             db.flush()
         
-        # Create analysis options
+        # Create analysis options with new parameters
         options = AnalysisOptions(
             sensitivity=sensitivity,
             prefer_speed=prefer_speed,
             prefer_detail=prefer_detail,
             extract_gps=True,
-            detect_all_objects=True
+            detect_all_objects=True,
+            analysis_mode=analysis_mode,
+            enable_anomaly_detection=enable_anomaly_detection
         )
         
         # Use orchestrator - it will automatically decide the best method
@@ -427,7 +463,8 @@ async def analyze_image(
         
         # Save detection to database
         detection = save_detection_result(
-            db, result, mission_id, safe_filename
+            db, result, mission_id, safe_filename, 
+            analysis_mode=analysis_mode
         )
         
         # Save environment analysis
@@ -496,17 +533,27 @@ async def analyze_image(
         if not detection_dict.get('detected_categories'):
             detection_dict['detected_categories'] = result.detected_categories
         
+        # Add new generalized fields from result
+        detection_dict['scene_overview'] = result.scene_overview
+        detection_dict['time_of_day'] = result.time_of_day
+        detection_dict['lighting_conditions'] = result.lighting_conditions
+        detection_dict['scene_explanation'] = result.scene_explanation
+        detection_dict['detected_objects'] = result.detected_objects
+        detection_dict['anomalies_detected'] = result.anomalies_detected
+        
         return {
             "success": True,
             "detection": detection_dict,
             "environment_analysis_id": env_analysis.id,
             "analysis_method": result.analysis_method.value,
+            "analysis_mode": analysis_mode,
+            "anomaly_detection_enabled": enable_anomaly_detection,
             "decision_factors": result.analysis_metadata.get('decision_factors', {}),
             "images": {
                 "original": original_image_base64,
                 "annotated": annotated_image_base64,
             },
-            "message": f"Image analysis completed using {result.analysis_method.value.upper()} mode (auto-selected)"
+            "message": f"Image analysis completed using {result.analysis_method.value.upper()} mode ({analysis_mode} analysis)"
         }
         
     except Exception as e:
@@ -522,11 +569,13 @@ async def analyze_video(
     max_frames: int = Form(30),
     sensitivity: str = Form('medium'),
     analysis_quality: str = Form('balanced'),
+    analysis_mode: str = Form('general'),
+    enable_anomaly_detection: bool = Form(False),
     current_user: User = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
     """
-    Analyze a video for object detection (extracts frames and analyzes each).
+    Analyze a video for comprehensive object detection (extracts frames and analyzes each).
     
     The analysis method is automatically selected for each frame, with key frames
     receiving more detailed LLM analysis.
@@ -538,9 +587,11 @@ async def analyze_video(
         max_frames: Maximum frames to analyze (default 30)
         sensitivity: Detection sensitivity
         analysis_quality: Quality mode - 'fast' (ML only), 'balanced' (smart hybrid), 'detailed' (LLM on key frames)
+        analysis_mode: Analysis mode - 'general', 'survey', 'cctv', 'environmental'
+        enable_anomaly_detection: If True, enable anomaly detection for each frame
     
     Returns:
-        Video analysis with detections, summary, and metadata
+        Video analysis with detections, summary, anomalies, and metadata
     """
     try:
         # Validate and read the uploaded video file
@@ -604,7 +655,9 @@ async def analyze_video(
             options = _get_frame_analysis_options(
                 sensitivity=sensitivity,
                 analysis_quality=analysis_quality,
-                is_key_frame=is_key_frame
+                is_key_frame=is_key_frame,
+                analysis_mode=analysis_mode,
+                enable_anomaly_detection=enable_anomaly_detection
             )
             
             try:
@@ -616,7 +669,8 @@ async def analyze_video(
                 
                 # Save detection to database
                 detection = save_detection_result(
-                    db, result, mission_id, safe_filename, frame_number
+                    db, result, mission_id, safe_filename, frame_number,
+                    analysis_mode=analysis_mode
                 )
                 
                 # Generate annotated frame image with bounding boxes
@@ -650,6 +704,14 @@ async def analyze_video(
                     'scene_brief': result.scene_brief,
                     'scene_classification': result.scene_classification,
                     'high_confidence_counts': result.high_confidence_counts,
+                    # New generalized fields
+                    'scene_overview': result.scene_overview,
+                    'time_of_day': result.time_of_day,
+                    'lighting_conditions': result.lighting_conditions,
+                    'scene_explanation': result.scene_explanation,
+                    'detected_objects': result.detected_objects,
+                    'anomalies_detected': result.anomalies_detected,
+                    # Frame metadata
                     'frame_timestamp': timestamp,
                     'frame_timestamp_formatted': timestamp_formatted,
                     'extraction_index': extraction_index,
@@ -710,6 +772,16 @@ async def analyze_video(
         # Count key frames that received detailed analysis
         key_frames_analyzed = sum(1 for f in frame_results if f.get('is_key_frame', False))
         
+        # Collect anomalies from all frames
+        all_anomalies = []
+        for fr in frame_results:
+            frame_anomalies = fr.get('anomalies_detected', [])
+            if frame_anomalies:
+                for anomaly in frame_anomalies:
+                    anomaly['frame_index'] = fr.get('extraction_index', 0)
+                    anomaly['frame_timestamp'] = fr.get('frame_timestamp', 0)
+                    all_anomalies.append(anomaly)
+        
         return {
             "success": True,
             "video_metadata": {
@@ -727,11 +799,15 @@ async def analyze_video(
                 "unique_categories": list(all_categories),
                 "primary_analysis_method": primary_method,
                 "analysis_quality": analysis_quality,
+                "analysis_mode": analysis_mode,
+                "anomaly_detection_enabled": enable_anomaly_detection,
+                "total_anomalies_detected": len(all_anomalies),
             },
             "video_summary": video_summary,
             "aggregated_objects": _deduplicate_objects(all_objects),
+            "anomalies": all_anomalies if all_anomalies else None,
             "detections": frame_results,
-            "message": f"Analyzed {len(frame_results)} frames ({key_frames_analyzed} with detailed AI analysis) from {video_metadata.get('duration', 0):.1f}s video"
+            "message": f"Analyzed {len(frame_results)} frames ({key_frames_analyzed} with detailed AI analysis) from {video_metadata.get('duration', 0):.1f}s video using {analysis_mode} mode"
         }
         
     except Exception as e:
@@ -882,10 +958,10 @@ async def get_analysis_history(
 @router.get("/methods")
 async def get_analysis_methods():
     """
-    Get information about available analysis methods.
+    Get information about available analysis methods and modes.
     
     Returns:
-        List of analysis methods and their characteristics
+        List of analysis methods, modes, and their characteristics
     """
     return {
         "methods": [
@@ -903,7 +979,7 @@ async def get_analysis_methods():
                 "description": "Detailed analysis using Google Gemini Vision. Best for complex scenes requiring rich descriptions.",
                 "speed": "slower",
                 "detail_level": "comprehensive",
-                "auto_selected_when": "Wildlife/nature scenes, images with text, or when detail is preferred"
+                "auto_selected_when": "Complex scenes, images with text, or when detail is preferred"
             },
             {
                 "id": "hybrid",
@@ -914,5 +990,33 @@ async def get_analysis_methods():
                 "auto_selected_when": "Complex scenes with many objects, or unknown scene types"
             }
         ],
-        "auto_selection": "The Decision Engine automatically selects the best method based on image characteristics including size, complexity, color distribution, and scene type."
+        "analysis_modes": [
+            {
+                "id": "general",
+                "name": "General Analysis",
+                "description": "Comprehensive image analysis detecting all object types including buildings, vehicles, nature, people, infrastructure, and more.",
+                "categories_detected": ["buildings", "vehicles", "people", "trees", "water_bodies", "roads", "traffic_lights", "animals", "birds", "agriculture", "religious_structures", "coastal_features"]
+            },
+            {
+                "id": "survey",
+                "name": "Survey Analysis",
+                "description": "Specialized for infrastructure surveys - power lines, roads, bridges. Includes anomaly detection for damage, obstructions, and maintenance issues.",
+                "categories_detected": ["power_lines", "roads", "bridges", "towers", "vegetation_encroachment", "structural_damage", "obstructions"],
+                "anomaly_detection": True
+            },
+            {
+                "id": "cctv",
+                "name": "CCTV/Security Analysis",
+                "description": "Optimized for security footage - people detection, activity analysis, crowd monitoring, and anomaly detection.",
+                "categories_detected": ["people", "vehicles", "crowd_density", "activities", "access_points", "unusual_objects"],
+                "anomaly_detection": True
+            },
+            {
+                "id": "environmental",
+                "name": "Environmental Analysis",
+                "description": "Focus on ecological and environmental assessment - wildlife, vegetation health, water quality, and ecosystem indicators.",
+                "categories_detected": ["wildlife", "vegetation", "water_bodies", "ecosystem_health", "human_impact", "conservation_concerns"]
+            }
+        ],
+        "auto_selection": "The Decision Engine automatically selects the best method based on image characteristics and analysis mode. Analysis mode affects the depth and focus of detection."
     }

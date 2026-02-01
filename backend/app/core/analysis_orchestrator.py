@@ -24,12 +24,23 @@ class AnalysisOptions:
     detailed_analysis: bool = True
     prefer_speed: bool = False
     prefer_detail: bool = False
+    analysis_mode: str = 'general'  # 'general', 'survey', 'cctv', 'environmental'
+    enable_anomaly_detection: bool = False
 
 
 @dataclass
 class AnalysisResult:
-    """Unified analysis result"""
+    """Unified analysis result with comprehensive object detection"""
     id: str
+    # New generalized fields
+    scene_overview: str  # Comprehensive scene overview
+    time_of_day: str  # dawn, morning, midday, afternoon, golden_hour, evening, dusk, night
+    lighting_conditions: str  # Lighting analysis
+    scene_explanation: str  # Detailed scene explanation paragraph
+    detected_objects: Dict  # New structure with counts and confidence per category
+    anomalies_detected: list  # Detected anomalies for survey/CCTV
+    
+    # Existing fields for compatibility
     scene_brief: str
     scene_classification: str
     scene_summary: str
@@ -66,7 +77,16 @@ class AnalysisResult:
     @property
     def count(self) -> int:
         """Get primary object count for backward compatibility"""
-        # Try high confidence counts first
+        # Try detected_objects first (new format)
+        if self.detected_objects:
+            total = sum(
+                obj.get('count', 0) for obj in self.detected_objects.values()
+                if isinstance(obj, dict)
+            )
+            if total > 0:
+                return total
+        
+        # Try high confidence counts
         if self.high_confidence_counts:
             total = sum(v for v in self.high_confidence_counts.values() if isinstance(v, int))
             if total > 0:
@@ -89,12 +109,20 @@ class AnalysisResult:
     @property
     def description(self) -> str:
         """Get description for backward compatibility"""
-        return self.scene_summary
+        return self.scene_explanation or self.scene_summary
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for API response"""
         return {
             'id': self.id,
+            # New generalized fields
+            'scene_overview': self.scene_overview,
+            'time_of_day': self.time_of_day,
+            'lighting_conditions': self.lighting_conditions,
+            'scene_explanation': self.scene_explanation,
+            'detected_objects': self.detected_objects,
+            'anomalies_detected': self.anomalies_detected,
+            # Existing fields
             'scene_brief': self.scene_brief,
             'scene_classification': self.scene_classification,
             'scene_summary': self.scene_summary,
@@ -183,7 +211,8 @@ class AnalysisOrchestrator:
         method, image_info = self.decision_engine.decide(
             image_data,
             prefer_speed=options.prefer_speed,
-            prefer_detail=options.prefer_detail
+            prefer_detail=options.prefer_detail,
+            analysis_mode=options.analysis_mode
         )
         
         # Step 2: Execute analysis based on decided method
@@ -202,6 +231,7 @@ class AnalysisOrchestrator:
             'complexity': image_info.complexity,
             'scene_type': image_info.scene_type.value,
             'estimated_objects': image_info.estimated_objects,
+            'analysis_mode': options.analysis_mode,
         }
         
         return result
@@ -276,8 +306,25 @@ class AnalysisOrchestrator:
                 scene_brief += f" including {', '.join(categories[:3])}"
             scene_brief += "."
         
+        # Build detected_objects from ML results for new format
+        detected_objects = ml_result.get('detected_objects', {})
+        if not detected_objects:
+            # Convert from high_confidence_counts if available
+            high_conf = ml_result.get('high_confidence_counts', {})
+            for key, count in high_conf.items():
+                if isinstance(count, int) and count > 0:
+                    detected_objects[key] = {'count': count, 'confidence': 0.9, 'types': []}
+        
         return AnalysisResult(
             id=str(uuid.uuid4()),
+            # New generalized fields
+            scene_overview=ml_result.get('scene_overview', scene_brief),
+            time_of_day=ml_result.get('time_of_day', 'unknown'),
+            lighting_conditions=ml_result.get('lighting_conditions', 'unknown'),
+            scene_explanation=ml_result.get('scene_explanation', ml_result.get('scene_summary', '')),
+            detected_objects=detected_objects,
+            anomalies_detected=ml_result.get('anomalies_detected', []),
+            # Existing fields
             scene_brief=scene_brief,
             scene_classification=ml_result.get('scene_classification', 'mixed_other'),
             scene_summary=ml_result.get('scene_summary', ''),
@@ -304,32 +351,50 @@ class AnalysisOrchestrator:
                 min_confidence=options.min_confidence,
                 sensitivity=options.sensitivity,
                 include_text=options.include_text,
-                detailed=options.detailed_analysis
+                detailed=options.detailed_analysis,
+                analysis_mode=options.analysis_mode,
+                enable_anomaly_detection=options.enable_anomaly_detection
             )
             
-            # Calculate objects count from high confidence counts
+            # Calculate objects count from detected_objects (new format)
+            detected_objects = llm_result.get('detected_objects', {})
+            total_from_detected = sum(
+                obj.get('count', 0) for obj in detected_objects.values()
+                if isinstance(obj, dict)
+            )
+            
+            # Also check high confidence counts for backward compatibility
             high_conf_counts = llm_result.get('high_confidence_counts', {})
             total_objects = sum(
                 v for v in high_conf_counts.values() 
                 if isinstance(v, (int, float))
             )
             
-            # If no high conf counts, try bounding boxes
-            if total_objects == 0:
+            # If no counts, try bounding boxes
+            if total_from_detected == 0 and total_objects == 0:
                 total_objects = len(llm_result.get('bounding_boxes', []))
             
             # Ensure we have a proper objects_count
             objects_count = max(
                 llm_result.get('objects_count', 0),
+                total_from_detected,
                 total_objects,
                 len(llm_result.get('bounding_boxes', []))
             )
             
             return AnalysisResult(
                 id=str(uuid.uuid4()),
-                scene_brief=llm_result.get('scene_brief', ''),
+                # New generalized fields
+                scene_overview=llm_result.get('scene_overview', llm_result.get('scene_brief', '')),
+                time_of_day=llm_result.get('time_of_day', 'unknown'),
+                lighting_conditions=llm_result.get('lighting_conditions', 'unknown'),
+                scene_explanation=llm_result.get('scene_explanation', llm_result.get('scene_summary', '')),
+                detected_objects=detected_objects,
+                anomalies_detected=llm_result.get('anomalies_detected', []),
+                # Existing fields
+                scene_brief=llm_result.get('scene_brief', llm_result.get('scene_overview', '')),
                 scene_classification=llm_result.get('scene_classification', 'mixed_other'),
-                scene_summary=llm_result.get('scene_summary', ''),
+                scene_summary=llm_result.get('scene_summary', llm_result.get('scene_explanation', '')),
                 high_confidence_counts=high_conf_counts,
                 primary_objects=llm_result.get('primary_objects', {}),
                 environment=llm_result.get('environment', {}),
@@ -341,7 +406,12 @@ class AnalysisOrchestrator:
                 objects_count=objects_count,
                 analysis_method=AnalysisMethod.LLM_ONLY,
                 image_info=None,
-                analysis_metadata={'model': 'gemini-1.5-flash', 'mode': 'llm'},
+                analysis_metadata={
+                    'model': 'gemini-1.5-flash', 
+                    'mode': 'llm',
+                    'analysis_mode': options.analysis_mode,
+                    'anomaly_detection_enabled': options.enable_anomaly_detection
+                },
                 timestamp=datetime.utcnow()
             )
         except Exception as e:
@@ -364,22 +434,24 @@ class AnalysisOrchestrator:
             )
             ml_found_objects = ml_result.get('objects_count', 0) > 0
             
-            # Run LLM for detailed analysis
+            # Run LLM for detailed analysis with analysis mode and anomaly detection
             llm_result = self.llm_service.analyze(
                 image_data,
                 min_confidence=options.min_confidence,
                 sensitivity=options.sensitivity,
                 include_text=options.include_text,
-                detailed=options.detailed_analysis
+                detailed=options.detailed_analysis,
+                analysis_mode=options.analysis_mode,
+                enable_anomaly_detection=options.enable_anomaly_detection
             )
             
             # Decide which source to prioritize based on results
             if ml_found_objects:
                 # ML found objects - use ML boxes with LLM descriptions
-                return self._merge_ml_llm_results(ml_result, llm_result, ml_primary=True)
+                return self._merge_ml_llm_results(ml_result, llm_result, ml_primary=True, options=options)
             else:
                 # ML found nothing - use LLM as primary (it can detect buildings, etc.)
-                return self._merge_ml_llm_results(ml_result, llm_result, ml_primary=False)
+                return self._merge_ml_llm_results(ml_result, llm_result, ml_primary=False, options=options)
             
         except Exception as e:
             # Fallback: try each individually
@@ -395,7 +467,8 @@ class AnalysisOrchestrator:
         self, 
         ml_result: Dict, 
         llm_result: Dict, 
-        ml_primary: bool = True
+        ml_primary: bool = True,
+        options: AnalysisOptions = None
     ) -> AnalysisResult:
         """
         Merge ML and LLM results intelligently.
@@ -404,16 +477,45 @@ class AnalysisOrchestrator:
             ml_result: ML detection results
             llm_result: LLM analysis results  
             ml_primary: If True, use ML bounding boxes. If False, use LLM as primary.
+            options: Analysis options for metadata
         """
+        options = options or AnalysisOptions()
+        
         # Use LLM's rich descriptions always
         scene_brief = llm_result.get('scene_brief', '')
         scene_summary = llm_result.get('scene_summary', ml_result.get('scene_summary', ''))
         scene_classification = llm_result.get('scene_classification', 'mixed_other')
         
+        # New generalized fields from LLM
+        scene_overview = llm_result.get('scene_overview', scene_brief)
+        time_of_day = llm_result.get('time_of_day', 'unknown')
+        lighting_conditions = llm_result.get('lighting_conditions', 'unknown')
+        scene_explanation = llm_result.get('scene_explanation', scene_summary)
+        anomalies_detected = llm_result.get('anomalies_detected', [])
+        
+        # Merge detected_objects from both sources (prefer LLM for comprehensiveness)
+        ml_detected = ml_result.get('detected_objects', {})
+        llm_detected = llm_result.get('detected_objects', {})
+        merged_detected_objects = {**ml_detected}
+        for key, value in llm_detected.items():
+            if key in merged_detected_objects:
+                # Take higher count between ML and LLM
+                ml_count = merged_detected_objects[key].get('count', 0) if isinstance(merged_detected_objects[key], dict) else 0
+                llm_count = value.get('count', 0) if isinstance(value, dict) else 0
+                merged_detected_objects[key] = value if llm_count >= ml_count else merged_detected_objects[key]
+            else:
+                merged_detected_objects[key] = value
+        
         # High confidence counts - prefer LLM (more comprehensive)
         llm_counts = llm_result.get('high_confidence_counts', {})
         ml_counts = ml_result.get('high_confidence_counts', {})
         merged_counts = {**ml_counts, **llm_counts}  # LLM overwrites ML
+        
+        # Calculate total objects from detected_objects
+        total_from_detected = sum(
+            obj.get('count', 0) for obj in merged_detected_objects.values()
+            if isinstance(obj, dict)
+        )
         
         # Calculate total objects from counts
         total_from_counts = sum(
@@ -431,6 +533,7 @@ class AnalysisOrchestrator:
         objects_count = max(
             ml_result.get('objects_count', 0),
             llm_result.get('objects_count', 0),
+            total_from_detected,
             total_from_counts,
             len(bounding_boxes)
         )
@@ -457,6 +560,14 @@ class AnalysisOrchestrator:
         
         return AnalysisResult(
             id=str(uuid.uuid4()),
+            # New generalized fields
+            scene_overview=scene_overview,
+            time_of_day=time_of_day,
+            lighting_conditions=lighting_conditions,
+            scene_explanation=scene_explanation,
+            detected_objects=merged_detected_objects,
+            anomalies_detected=anomalies_detected,
+            # Existing fields
             scene_brief=scene_brief,
             scene_classification=scene_classification,
             scene_summary=scene_summary,
@@ -479,7 +590,9 @@ class AnalysisOrchestrator:
                 'llm_confidence': llm_conf,
                 'ml_objects_found': ml_result.get('objects_count', 0),
                 'llm_objects_found': llm_result.get('objects_count', 0),
-                'primary_source': 'ml' if ml_primary else 'llm'
+                'primary_source': 'ml' if ml_primary else 'llm',
+                'analysis_mode': options.analysis_mode,
+                'anomaly_detection_enabled': options.enable_anomaly_detection
             },
             timestamp=datetime.utcnow()
         )
@@ -514,6 +627,9 @@ class AnalysisOrchestrator:
         # Buildings (LLM can detect, ML cannot)
         merged['buildings'] = llm_objects.get('buildings', [])
         merged['vehicles'] = llm_objects.get('vehicles', ml_objects.get('vehicles', []))
+        
+        # Infrastructure (new category for survey mode)
+        merged['infrastructure'] = llm_objects.get('infrastructure', ml_objects.get('infrastructure', []))
         
         return merged
 

@@ -193,7 +193,7 @@ const ReportsModule: React.FC = () => {
   ];
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="w-[92%] mx-auto space-y-6">
       {/* Header */}
       <div className="glass-panel rounded-xl p-6">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">

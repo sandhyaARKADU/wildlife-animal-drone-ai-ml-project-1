@@ -25,7 +25,7 @@ const TrainingPage: React.FC = () => {
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Header */}
         <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800/50">
-          <div className="max-w-[1400px] mx-auto px-6 py-4">
+          <div className="w-[92%] mx-auto py-4">
             <div className="flex flex-wrap justify-between items-center gap-4">
               <div className="flex items-center gap-4">
                 <Link to="/" className="flex items-center gap-3 group">
@@ -56,7 +56,7 @@ const TrainingPage: React.FC = () => {
 
         {/* Main Content */}
         <main className="flex-1 p-6">
-          <div className="max-w-[1400px] mx-auto">
+          <div className="w-[92%] mx-auto">
             {/* Header Card */}
             <div className="bg-slate-900/60 backdrop-blur-sm border border-slate-800/50 rounded-2xl p-6 mb-6 shadow-xl">
               <h1 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">

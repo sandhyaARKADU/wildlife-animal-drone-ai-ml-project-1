@@ -107,7 +107,7 @@ const BatchUploadPage: React.FC = () => {
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Header */}
         <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800/50">
-          <div className="max-w-7xl mx-auto px-6 py-4">
+          <div className="w-[92%] mx-auto py-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
                 <Link 
@@ -145,7 +145,7 @@ const BatchUploadPage: React.FC = () => {
 
         {/* Tabs */}
         <div className="sticky top-[73px] z-40 backdrop-blur-xl bg-slate-900/60 border-b border-slate-800/50">
-          <div className="max-w-7xl mx-auto px-6">
+          <div className="w-[92%] mx-auto">
             <nav className="flex gap-1 -mb-px">
               {tabs.map((tab) => (
                 <button
@@ -174,7 +174,7 @@ const BatchUploadPage: React.FC = () => {
 
         {/* Main Content */}
         <main className="flex-1 py-6">
-          <div className="max-w-7xl mx-auto px-6">
+          <div className="w-[92%] mx-auto">
             {/* Error Banner */}
             {error && (
               <div className="mb-6 flex items-center gap-3 bg-red-900/30 border border-red-500/50 rounded-lg p-4 text-red-200">
@@ -425,7 +425,7 @@ const BatchUploadPage: React.FC = () => {
 
         {/* Footer */}
         <footer className="border-t border-slate-800/50 bg-slate-900/50 backdrop-blur-sm">
-          <div className="max-w-7xl mx-auto px-6 py-4">
+          <div className="w-[92%] mx-auto py-4">
             <div className="flex flex-wrap justify-between items-center gap-4">
               <p className="text-slate-500 text-sm">
                 Image/Video Analysis AI - Batch Processing Module

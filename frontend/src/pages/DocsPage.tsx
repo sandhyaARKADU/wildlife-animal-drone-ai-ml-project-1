@@ -45,7 +45,7 @@ const DocsPage: React.FC = () => {
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Header */}
         <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800/50">
-          <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+          <div className="w-[92%] mx-auto py-4 flex justify-between items-center">
             <div className="flex items-center gap-4">
               <Link to="/" className="flex items-center gap-3 group">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:shadow-emerald-500/40 transition-shadow">
@@ -68,7 +68,7 @@ const DocsPage: React.FC = () => {
           </div>
         </header>
 
-        <div className="flex-1 flex max-w-7xl mx-auto w-full">
+        <div className="flex-1 flex w-[92%] mx-auto">
           {/* Sidebar Navigation */}
           <aside className="hidden md:block w-72 border-r border-slate-800/50 bg-slate-900/30 p-6 overflow-y-auto">
             <div className="mb-6">

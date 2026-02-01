@@ -86,7 +86,7 @@ const HomePage: React.FC = () => {
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Header */}
         <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800/50">
-          <div className="max-w-[1800px] mx-auto px-6 py-4">
+          <div className="w-[92%] mx-auto py-4">
             <div className="flex flex-wrap justify-between items-center gap-4">
               {/* Logo */}
               <Link to="/" className="flex items-center gap-3 group">
@@ -94,8 +94,8 @@ const HomePage: React.FC = () => {
                   <LeafIcon size={22} />
                 </div>
                 <div>
-                  <h1 className="text-xl font-bold text-white tracking-tight">Image/Video Analysis</h1>
-                  <p className="text-[10px] text-emerald-400 font-medium tracking-wider uppercase">AI-Powered Detection</p>
+                  <h1 className="text-xl font-bold text-white tracking-tight">VisionAI</h1>
+                  <p className="text-[10px] text-emerald-400 font-medium tracking-wider uppercase">Unified Visual Intelligence</p>
                 </div>
               </Link>
 
@@ -168,7 +168,7 @@ const HomePage: React.FC = () => {
 
         {/* Main Content */}
         <main className="flex-1 p-6">
-          <div className="max-w-[1800px] mx-auto animate-fade-in">
+          <div className="w-[92%] mx-auto animate-fade-in">
             {currentView === 'detection' && <ObjectDetector />}
             {currentView === 'compare' && <EnvironmentComparison />}
             {currentView === 'reports' && <ReportsModule />}
@@ -245,19 +245,13 @@ const HomePage: React.FC = () => {
 
         {/* Footer */}
         <footer className="border-t border-slate-800/50 bg-slate-900/50 backdrop-blur-sm">
-          <div className="max-w-[1800px] mx-auto px-6 py-4">
+          <div className="w-[92%] mx-auto py-4">
             <div className="flex flex-wrap justify-between items-center gap-4">
               <p className="text-slate-500 text-sm">
-                Image/Video Analysis AI - Detection & Analysis Platform
+                VisionAI - Unified Visual Intelligence Platform
               </p>
-              <div className="flex items-center gap-6">
-                <Link to="/docs" className="text-slate-500 hover:text-emerald-400 text-sm transition-colors">
-                  Documentation
-                </Link>
-                <Link to="/docs/api" className="text-slate-500 hover:text-emerald-400 text-sm transition-colors">
-                  API Reference
-                </Link>
-                <span className="text-slate-600 text-sm">v2.0.0</span>
+              <div className="flex items-center gap-4">
+                <span className="text-emerald-500 text-sm font-medium">v3.0.0</span>
               </div>
             </div>
           </div>

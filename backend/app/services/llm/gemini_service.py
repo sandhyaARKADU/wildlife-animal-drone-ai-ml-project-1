@@ -202,9 +202,16 @@ class GeminiVisionService:
 ## YOUR TASK: COMPREHENSIVE IMAGE ANALYSIS WITH UNIVERSAL OBJECT DETECTION
 
 ### STEP 1: SCENE OVERVIEW (REQUIRED - 2-3 sentences)
-Provide a comprehensive overview of the image. What is the main subject? What type of scene is this?
-Describe the overall setting, atmosphere, and key visual elements.
-Example: "This is a scenic coastal photograph captured during golden hour, showing a serene beach with gentle waves lapping against the shore. The warm sunset colors paint the sky in shades of orange and pink, with silhouettes of palm trees framing the scene."
+Provide a natural, descriptive overview of the image as if describing it to someone who cannot see it.
+Include: image source context (drone/camera/satellite if identifiable), environment type (forest, urban, coastal, etc.), 
+time of day, weather conditions, and the most prominent subjects or activities.
+
+EXAMPLES of good scene overviews:
+- "A dense forest area captured from a drone during late afternoon, showing a herd of elephants walking through thick vegetation along a narrow clearing. The golden sunlight filters through the tree canopy."
+- "An urban intersection photographed from street level during morning rush hour, with moderate traffic including cars, buses, and pedestrians crossing at the crosswalk. Clear weather conditions with slight haze."
+- "A coastal fishing village viewed from above, featuring colorful boats moored along a wooden pier. The calm blue waters reflect the early morning light, with several fishing nets visible on the shore."
+
+Be specific about what you SEE, not what you assume. Count objects when relevant.
 
 ### STEP 2: TIME OF DAY AND LIGHTING ANALYSIS (REQUIRED)
 Analyze the lighting conditions to determine:

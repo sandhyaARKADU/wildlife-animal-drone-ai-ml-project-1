@@ -635,10 +635,15 @@ async def analyze_video(
         frames_to_analyze = list(processing_service.extract_frames_from_video(
             video_data, 
             frame_interval,  # float interval for sub-second extraction (0.5 = 2fps)
-            max_frames
+            max_frames,
+            enable_dedup=True,  # Enable frame deduplication
+            similarity_threshold=0.92  # Skip frames >92% similar
         ))
         
         total_frames = len(frames_to_analyze)
+        
+        # Get dedup stats from last frame (contains cumulative skipped count)
+        skipped_similar_frames = frames_to_analyze[-1].get('skipped_similar', 0) if frames_to_analyze else 0
         
         # Determine key frames for detailed analysis (first, last, and evenly distributed middle frames)
         key_frame_indices = _get_key_frame_indices(total_frames, analysis_quality)
@@ -793,6 +798,8 @@ async def analyze_video(
             },
             "analysis_summary": {
                 "frames_analyzed": len(frame_results),
+                "unique_frames": len(frame_results),
+                "similar_frames_skipped": skipped_similar_frames,
                 "key_frames_analyzed": key_frames_analyzed,
                 "frame_interval_seconds": frame_interval,
                 "total_objects_detected": total_object_count,
@@ -802,12 +809,13 @@ async def analyze_video(
                 "analysis_mode": analysis_mode,
                 "anomaly_detection_enabled": enable_anomaly_detection,
                 "total_anomalies_detected": len(all_anomalies),
+                "deduplication_enabled": True,
             },
             "video_summary": video_summary,
             "aggregated_objects": _deduplicate_objects(all_objects),
             "anomalies": all_anomalies if all_anomalies else None,
             "detections": frame_results,
-            "message": f"Analyzed {len(frame_results)} frames ({key_frames_analyzed} with detailed AI analysis) from {video_metadata.get('duration', 0):.1f}s video using {analysis_mode} mode"
+            "message": f"Analyzed {len(frame_results)} unique frames ({skipped_similar_frames} similar frames skipped, {key_frames_analyzed} with detailed AI analysis) from {video_metadata.get('duration', 0):.1f}s video using {analysis_mode} mode"
         }
         
     except Exception as e:

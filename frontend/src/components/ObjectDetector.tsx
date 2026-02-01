@@ -17,8 +17,6 @@ import {
   PawPrintIcon,
   UserIcon,
   TreeIcon,
-  BoxIcon,
-  TypeIcon,
   DropletIcon,
   SunIcon,
   MountainIcon,
@@ -31,7 +29,9 @@ import {
   VideoIcon,
 } from './icons/Icons';
 import FullPageLoader from './FullPageLoader';
+import ImageViewer from './ImageViewer';
 import type { AnalysisMode, DetectedObjects, DetectedAnomaly } from '../types/analysis';
+import { getFriendlyName, groupDetections, formatTimeOfDay, generateObjectSummary } from '../utils/nameMapper';
 
 interface HighConfidenceCounts {
   trees?: number;
@@ -126,12 +126,15 @@ interface AnalysisResponse {
   };
   analysis_summary?: {
     frames_analyzed: number;
+    unique_frames: number;
+    similar_frames_skipped: number;
     key_frames_analyzed: number;
     frame_interval_seconds: number;
     total_objects_detected: number;
     unique_categories: string[];
     primary_analysis_method: string;
     analysis_quality: string;
+    deduplication_enabled: boolean;
   };
   video_summary?: {
     overall_description: string;
@@ -336,6 +339,29 @@ const ObjectDetector: React.FC = () => {
     }
   };
 
+  // Calculate fallback confidence from bounding boxes or detected objects
+  const calculateFallbackConfidence = (det: any): number => {
+    // Try to get average confidence from bounding boxes
+    if (det.bounding_boxes && det.bounding_boxes.length > 0) {
+      const avgConfidence = det.bounding_boxes.reduce(
+        (sum: number, box: any) => sum + (box.confidence || 0), 0
+      ) / det.bounding_boxes.length;
+      if (avgConfidence > 0) return avgConfidence;
+    }
+    
+    // Try to get average confidence from detected objects
+    if (det.detected_objects && Object.keys(det.detected_objects).length > 0) {
+      const values = Object.values(det.detected_objects) as any[];
+      const confidences = values.filter(v => v && v.confidence).map(v => v.confidence);
+      if (confidences.length > 0) {
+        return confidences.reduce((sum, c) => sum + c, 0) / confidences.length;
+      }
+    }
+    
+    // Default fallback
+    return 0.85;
+  };
+
   const parseDetection = (det: any, method?: string): FrameDetection => ({
     id: det.id || Date.now().toString(),
     // New generalized fields
@@ -365,7 +391,7 @@ const ObjectDetector: React.FC = () => {
     environment: det.environment || {},
     notable_features: det.notable_features || [],
     ecological_assessment: det.ecological_assessment || '',
-    confidence: det.confidence || 0,
+    confidence: det.confidence || calculateFallbackConfidence(det),
     timestamp: det.timestamp || new Date().toISOString(),
     bounding_boxes: det.bounding_boxes || [],
     detected_categories: det.detected_categories || [],
@@ -449,7 +475,7 @@ const ObjectDetector: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto">
+    <div className="w-[92%] mx-auto">
       {/* Full Page Loader */}
       <FullPageLoader
         isVisible={isAnalyzing}
@@ -643,48 +669,58 @@ const ObjectDetector: React.FC = () => {
             
             {/* Fixed Height Preview Container */}
             <div 
-              className="relative bg-gray-900 rounded-lg overflow-hidden flex items-center justify-center"
+              className="relative bg-gray-900 rounded-lg overflow-hidden"
               style={{ height: '400px' }}
             >
-              {/* Image Analysis - Show annotated or original based on toggle */}
+              {/* Image Analysis - Show annotated or original with pan/zoom */}
               {mode === 'IMAGE' && (annotatedImage || originalImage) && (
-                <img 
+                <ImageViewer 
                   src={showAnnotated && annotatedImage ? annotatedImage : (originalImage || previewUrl || '')} 
                   alt="Analysis Result" 
-                  className="max-w-full max-h-full object-contain"
+                  className="w-full h-full"
+                  showControls={true}
+                  minZoom={0.5}
+                  maxZoom={5}
                 />
               )}
-              {/* Image Analysis - Show preview if no annotated image yet */}
+              {/* Image Analysis - Show preview if no annotated image yet (no pan/zoom needed) */}
               {mode === 'IMAGE' && !annotatedImage && !originalImage && previewUrl && (
-                <img 
-                  src={previewUrl} 
-                  alt="Preview" 
-                  className="max-w-full max-h-full object-contain"
-                />
+                <div className="w-full h-full flex items-center justify-center">
+                  <img 
+                    src={previewUrl} 
+                    alt="Preview" 
+                    className="max-w-full max-h-full object-contain"
+                  />
+                </div>
               )}
-              {/* Video Analysis - Show frame with annotations */}
+              {/* Video Analysis - Show frame with pan/zoom */}
               {mode === 'VIDEO' && videoResult?.frameDetections[selectedFrameIndex]?.images && (
-                <img 
+                <ImageViewer 
                   src={
                     showAnnotated && videoResult.frameDetections[selectedFrameIndex].images?.annotated 
                       ? videoResult.frameDetections[selectedFrameIndex].images!.annotated 
                       : videoResult.frameDetections[selectedFrameIndex].images?.original || ''
                   } 
                   alt={`Frame ${selectedFrameIndex + 1}`} 
-                  className="max-w-full max-h-full object-contain"
+                  className="w-full h-full"
+                  showControls={true}
+                  minZoom={0.5}
+                  maxZoom={5}
                 />
               )}
               {/* Video - Show video player before analysis */}
               {mode === 'VIDEO' && !videoResult && previewUrl && (
-                <video 
-                  ref={videoRef} 
-                  src={previewUrl} 
-                  controls 
-                  className="max-w-full max-h-full object-contain"
-                />
+                <div className="w-full h-full flex items-center justify-center">
+                  <video 
+                    ref={videoRef} 
+                    src={previewUrl} 
+                    controls 
+                    className="max-w-full max-h-full object-contain"
+                  />
+                </div>
               )}
               {!previewUrl && (
-                <div className="text-center text-gray-500 p-8">
+                <div className="w-full h-full flex flex-col items-center justify-center text-gray-500 p-8">
                   <div className="mx-auto mb-4 opacity-50 w-16 h-16 flex items-center justify-center">
                     <ImageIcon size={64} className="text-gray-600" />
                   </div>
@@ -695,7 +731,7 @@ const ObjectDetector: React.FC = () => {
               
               {/* Overlay badge showing if annotated */}
               {((mode === 'IMAGE' && annotatedImage) || (mode === 'VIDEO' && videoResult?.frameDetections[selectedFrameIndex]?.images?.annotated)) && showAnnotated && (
-                <div className="absolute top-2 left-2 bg-emerald-600/90 text-white text-xs font-bold px-2 py-1 rounded flex items-center gap-1">
+                <div className="absolute top-2 right-2 bg-emerald-600/90 text-white text-xs font-bold px-2 py-1 rounded flex items-center gap-1 z-10 pointer-events-none">
                   <TargetIcon size={12} />
                   Objects Marked
                 </div>
@@ -749,7 +785,7 @@ const ObjectDetector: React.FC = () => {
                 </h3>
                 <p className="text-sm text-gray-400 mt-1">
                   {mode === 'VIDEO' && videoResult 
-                    ? `${videoResult.analysisSummary?.frames_analyzed || 0} frames analyzed - ${videoResult.analysisSummary?.total_objects_detected || 0} objects detected`
+                    ? `${videoResult.analysisSummary?.frames_analyzed || 0} frames analyzed${videoResult.analysisSummary?.similar_frames_skipped ? ` (${videoResult.analysisSummary.similar_frames_skipped} similar skipped)` : ''} - ${videoResult.analysisSummary?.total_objects_detected || 0} objects detected`
                     : detection 
                       ? `Analysis complete - ${detection.objects_count || 0} objects identified` 
                       : 'Upload and analyze media to see results'}
@@ -781,30 +817,42 @@ const ObjectDetector: React.FC = () => {
                 </div>
                 <div className="text-center">
                   <span className="text-gray-500">Frames</span>
-                  <div className="text-white font-medium">{videoResult.analysisSummary?.frames_analyzed || 0}</div>
+                  <div className="text-white font-medium">
+                    {videoResult.analysisSummary?.frames_analyzed || 0}
+                    {videoResult.analysisSummary?.similar_frames_skipped ? (
+                      <span className="text-emerald-400 text-[10px] ml-1">
+                        (+{videoResult.analysisSummary.similar_frames_skipped} skipped)
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             )}
             
             {/* Image Decision Factors */}
-            {mode === 'IMAGE' && analysisInfo?.factors && (
+            {mode === 'IMAGE' && (analysisInfo?.factors || detection) && (
               <div className="mt-3 pt-3 border-t border-gray-700/50 grid grid-cols-3 gap-2 text-xs">
-                {analysisInfo.factors.complexity !== undefined && (
+                {analysisInfo?.factors?.complexity !== undefined && (
                   <div className="text-center">
                     <span className="text-gray-500">Complexity</span>
                     <div className="text-white font-medium">{(analysisInfo.factors.complexity * 100).toFixed(0)}%</div>
                   </div>
                 )}
-                {analysisInfo.factors.scene_type && (
+                {(detection?.scene_classification || analysisInfo?.factors?.scene_type) && (
                   <div className="text-center">
                     <span className="text-gray-500">Scene</span>
-                    <div className="text-white font-medium capitalize">{analysisInfo.factors.scene_type}</div>
+                    <div className="text-white font-medium capitalize">
+                      {(detection?.scene_classification || analysisInfo?.factors?.scene_type || '').replace(/_/g, ' ')}
+                    </div>
                   </div>
                 )}
-                {analysisInfo.factors.estimated_objects !== undefined && (
+                {/* Show total detected objects count */}
+                {detection && (
                   <div className="text-center">
-                    <span className="text-gray-500">Est. Objects</span>
-                    <div className="text-white font-medium">{analysisInfo.factors.estimated_objects}</div>
+                    <span className="text-gray-500">Objects</span>
+                    <div className="text-white font-medium">
+                      {detection.objects_count || detection.bounding_boxes?.length || 0}
+                    </div>
                   </div>
                 )}
               </div>
@@ -981,7 +1029,7 @@ const ObjectDetector: React.FC = () => {
                       {detection.time_of_day && detection.time_of_day !== 'unknown' && (
                         <span className="px-3 py-1 bg-orange-600/50 border border-orange-400/50 rounded-full text-sm text-orange-200 flex items-center gap-1">
                           <SunIcon size={14} />
-                          {detection.time_of_day.replace(/_/g, ' ')}
+                          {formatTimeOfDay(detection.time_of_day)}
                         </span>
                       )}
                       {detection.lighting_conditions && detection.lighting_conditions !== 'unknown' && (
@@ -1035,34 +1083,84 @@ const ObjectDetector: React.FC = () => {
                   </div>
                 )}
 
-                {/* Detected Objects with Counts (New Format) */}
+                {/* Detected Objects with Counts - Grouped by Category */}
                 {detection.detected_objects && Object.keys(detection.detected_objects).length > 0 && (
                   <div className="bg-gradient-to-r from-emerald-900/30 to-teal-900/30 border border-emerald-500/50 rounded-lg p-4">
-                    <h4 className="text-md font-bold text-emerald-400 mb-3 flex items-center gap-2">
+                    <h4 className="text-md font-bold text-emerald-400 mb-2 flex items-center gap-2">
                       <TargetIcon size={16} />
-                      Detected Objects
+                      What We Found
                     </h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {Object.entries(detection.detected_objects)
-                        .filter(([_, obj]) => obj && typeof obj === 'object' && obj.count > 0)
-                        .sort(([, a], [, b]) => (b?.count || 0) - (a?.count || 0))
-                        .slice(0, 12)
-                        .map(([name, obj]) => (
-                          <div key={name} className="bg-gray-800/60 rounded-lg p-2">
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="text-xl font-bold text-white">{obj?.count}</span>
-                              <span className="text-xs text-emerald-400">
-                                {((obj?.confidence || 0) * 100).toFixed(0)}%
+                    {/* Quick Summary */}
+                    <p className="text-sm text-gray-300 mb-3">
+                      {generateObjectSummary(detection.detected_objects as Record<string, { count: number; confidence: number; types?: string[] }>)}
+                    </p>
+                    {/* Grouped Display */}
+                    <div className="space-y-3">
+                      {groupDetections(detection.detected_objects as Record<string, { count: number; confidence: number; types?: string[] }>)
+                        .slice(0, 6)
+                        .map((group) => (
+                          <div key={group.group} className="bg-gray-800/40 rounded-lg p-3">
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="text-sm font-bold text-white">{group.group}</span>
+                              <span className="text-xs bg-emerald-600/50 px-2 py-0.5 rounded-full text-emerald-200">
+                                {group.totalCount} total
                               </span>
                             </div>
-                            <div className="text-xs text-gray-300 capitalize font-medium">
-                              {name.replace(/_/g, ' ')}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                              {group.items.slice(0, 6).map((item) => (
+                                <div key={item.name} className="bg-gray-900/50 rounded px-2 py-1.5">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-lg font-bold text-white">{item.count}</span>
+                                    <span className="text-[10px] text-emerald-400">
+                                      {(item.confidence * 100).toFixed(0)}%
+                                    </span>
+                                  </div>
+                                  <div className="text-xs text-gray-300 font-medium">
+                                    {item.displayName}
+                                  </div>
+                                </div>
+                              ))}
                             </div>
-                            {obj?.types && obj.types.length > 0 && (
-                              <div className="text-[10px] text-gray-500 mt-1 truncate">
-                                {obj.types.slice(0, 2).join(', ')}
-                              </div>
-                            )}
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Fallback: Show objects from bounding_boxes when detected_objects is empty */}
+                {(!detection.detected_objects || Object.keys(detection.detected_objects).length === 0) && 
+                 detection.bounding_boxes && detection.bounding_boxes.length > 0 && (
+                  <div className="bg-gradient-to-r from-emerald-900/30 to-teal-900/30 border border-emerald-500/50 rounded-lg p-4">
+                    <h4 className="text-md font-bold text-emerald-400 mb-2 flex items-center gap-2">
+                      <TargetIcon size={16} />
+                      What We Found
+                    </h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {/* Group bounding boxes by label and count them */}
+                      {Object.entries(
+                        detection.bounding_boxes.reduce((acc: Record<string, {count: number, confidence: number}>, box: any) => {
+                          const label = box.label || 'object';
+                          if (!acc[label]) {
+                            acc[label] = { count: 0, confidence: box.confidence || 0 };
+                          }
+                          acc[label].count++;
+                          acc[label].confidence = Math.max(acc[label].confidence, box.confidence || 0);
+                          return acc;
+                        }, {})
+                      )
+                        .sort(([, a], [, b]) => b.count - a.count)
+                        .slice(0, 12)
+                        .map(([label, data]) => (
+                          <div key={label} className="bg-gray-800/60 rounded-lg p-2">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-xl font-bold text-white">{data.count}</span>
+                              <span className="text-xs text-emerald-400">
+                                {(data.confidence * 100).toFixed(0)}%
+                              </span>
+                            </div>
+                            <div className="text-xs text-gray-300 font-medium">
+                              {getFriendlyName(label)}
+                            </div>
                           </div>
                         ))}
                     </div>
@@ -1075,27 +1173,29 @@ const ObjectDetector: React.FC = () => {
                   <div className="bg-gradient-to-r from-emerald-900/30 to-teal-900/30 border border-emerald-500/50 rounded-lg p-4">
                     <h4 className="text-md font-bold text-emerald-400 mb-3 flex items-center gap-2">
                       <TargetIcon size={16} />
-                      High Confidence Counts (≥90%)
+                      What We Found
                     </h4>
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                       {Object.entries(detection.high_confidence_counts)
                         .filter(([_, count]) => count && count > 0)
+                        .sort(([, a], [, b]) => (b || 0) - (a || 0))
                         .map(([name, count]) => (
                           <div key={name} className="bg-gray-800/60 rounded-lg p-2 text-center">
                             <div className="text-2xl font-bold text-white">{count}</div>
-                            <div className="text-xs text-gray-400 capitalize">{name.replace(/_/g, ' ')}</div>
+                            <div className="text-xs text-gray-400">{getFriendlyName(name)}</div>
                           </div>
                         ))}
                     </div>
                   </div>
                 )}
 
-                {/* Detection Categories */}
-                {detection.detected_categories && detection.detected_categories.length > 0 && (
+                {/* Detection Categories - Only show if no detected_objects */}
+                {(!detection.detected_objects || Object.keys(detection.detected_objects).length === 0) &&
+                 detection.detected_categories && detection.detected_categories.length > 0 && (
                   <div className="flex flex-wrap gap-2 mb-4">
-                    {detection.detected_categories.map((cat, idx) => (
-                      <span key={idx} className="px-3 py-1 bg-emerald-900/40 border border-emerald-500/40 rounded-full text-xs text-emerald-300 capitalize">
-                        {cat}
+                    {detection.detected_categories.slice(0, 8).map((cat, idx) => (
+                      <span key={idx} className="px-3 py-1 bg-emerald-900/40 border border-emerald-500/40 rounded-full text-xs text-emerald-300">
+                        {getFriendlyName(cat)}
                       </span>
                     ))}
                   </div>
@@ -1119,174 +1219,118 @@ const ObjectDetector: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Detected Objects */}
-                <div className="bg-gray-800/50 rounded-lg p-4">
-                  <h4 className="text-md font-bold text-white mb-3">Detected Objects</h4>
-                  
-                  <div className="space-y-3">
-                    {/* Animals */}
-                    {detection.primary_objects?.animals && detection.primary_objects.animals.length > 0 && (
-                      <div className="bg-gray-900/50 rounded-lg p-3">
-                        <div className="text-sm font-bold text-emerald-400 mb-2 flex items-center gap-2">
-                          <PawPrintIcon size={16} /> Animals
-                        </div>
-                        {detection.primary_objects.animals.map((animal, idx) => (
-                          <div key={idx} className="mb-2 last:mb-0 pl-4 border-l-2 border-emerald-500/30">
-                            <div className="text-white font-medium text-sm">{animal.species}</div>
-                            <div className="text-xs text-gray-400">
-                              Count: {animal.count} {animal.behavior && `| ${animal.behavior}`}
-                            </div>
+                {/* Detailed Object Information - Only show if primary_objects has meaningful data AND no detected_objects */}
+                {(!detection.detected_objects || Object.keys(detection.detected_objects).length === 0) && 
+                 detection.primary_objects && (
+                  (detection.primary_objects.animals?.length ?? 0) > 0 || 
+                  (detection.primary_objects.people?.length ?? 0) > 0 ||
+                  (detection.primary_objects.trees?.total_count ?? 0) > 0
+                ) && (
+                  <div className="bg-gray-800/50 rounded-lg p-4">
+                    <h4 className="text-md font-bold text-white mb-3">Object Details</h4>
+                    
+                    <div className="space-y-3">
+                      {/* Animals with behavior info */}
+                      {detection.primary_objects?.animals && detection.primary_objects.animals.length > 0 && (
+                        <div className="bg-gray-900/50 rounded-lg p-3">
+                          <div className="text-sm font-bold text-emerald-400 mb-2 flex items-center gap-2">
+                            <PawPrintIcon size={16} /> Wildlife
                           </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* People */}
-                    {detection.primary_objects?.people && detection.primary_objects.people.length > 0 && (
-                      <div className="bg-gray-900/50 rounded-lg p-3">
-                        <div className="text-sm font-bold text-blue-400 mb-2 flex items-center gap-2">
-                          <UserIcon size={16} /> People
-                        </div>
-                        {detection.primary_objects.people.map((person, idx) => (
-                          <div key={idx} className="text-sm text-gray-300">
-                            {person.count} person(s) {person.activity && `- ${person.activity}`}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Trees */}
-                    {detection.primary_objects?.trees && detection.primary_objects.trees.total_count > 0 && (
-                      <div className="bg-gray-900/50 rounded-lg p-3">
-                        <div className="text-sm font-bold text-emerald-400 mb-2 flex items-center gap-2">
-                          <TreeIcon size={16} /> Trees
-                        </div>
-                        <div className="text-xl font-bold text-white mb-1">
-                          {detection.primary_objects.trees.total_count} Total
-                        </div>
-                        <div className="text-xs text-gray-400 mb-2">
-                          Density: <span className="text-white">{detection.primary_objects.trees.density}</span>
-                        </div>
-                        {detection.primary_objects.trees.types?.map((tree, idx) => (
-                          <div key={idx} className="text-xs text-gray-300 pl-2">
-                            - {tree.tree_type}: {tree.count}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Other Objects */}
-                    {detection.primary_objects?.objects && detection.primary_objects.objects.length > 0 && (
-                      <div className="bg-gray-900/50 rounded-lg p-3">
-                        <div className="text-sm font-bold text-yellow-400 mb-2 flex items-center gap-2">
-                          <BoxIcon size={16} /> Objects
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {detection.primary_objects.objects.map((obj, idx) => (
-                            <div key={idx} className="text-xs text-gray-300 bg-gray-800/50 rounded px-2 py-1">
-                              {obj.name} {obj.count > 1 && `(${obj.count})`}
+                          {detection.primary_objects.animals.map((animal, idx) => (
+                            <div key={idx} className="mb-2 last:mb-0 pl-4 border-l-2 border-emerald-500/30">
+                              <div className="text-white font-medium text-sm">{animal.species}</div>
+                              <div className="text-xs text-gray-400">
+                                Count: {animal.count} {animal.behavior && `• ${animal.behavior}`}
+                              </div>
                             </div>
                           ))}
                         </div>
-                      </div>
-                    )}
+                      )}
 
-                    {/* Detected Text */}
-                    {detection.primary_objects?.text_detected && detection.primary_objects.text_detected.length > 0 && (
-                      <div className="bg-gray-900/50 rounded-lg p-3">
-                        <div className="text-sm font-bold text-cyan-400 mb-2 flex items-center gap-2">
-                          <TypeIcon size={16} /> Detected Text
-                        </div>
-                        {detection.primary_objects.text_detected.map((text, idx) => (
-                          <div key={idx} className="text-sm text-gray-300 bg-gray-800/50 rounded px-2 py-1 mb-1">
-                            "{text.text}" <span className="text-xs text-gray-500">({text.type})</span>
+                      {/* People with activity */}
+                      {detection.primary_objects?.people && detection.primary_objects.people.length > 0 && (
+                        <div className="bg-gray-900/50 rounded-lg p-3">
+                          <div className="text-sm font-bold text-blue-400 mb-2 flex items-center gap-2">
+                            <UserIcon size={16} /> People
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Environment */}
-                {(detection.environment?.scene_type || detection.environment?.terrain_type || detection.environment?.weather_visible) && (
-                  <div className="bg-gray-800/50 rounded-lg p-4">
-                    <h4 className="text-md font-bold text-white mb-3">Environment</h4>
-                    
-                    <div className="grid grid-cols-2 gap-2">
-                      {detection.environment?.scene_type && (
-                        <div className="bg-gray-900/50 rounded-lg p-2">
-                          <div className="text-xs text-gray-400 flex items-center gap-1"><MapPinIcon size={12} /> Scene Type</div>
-                          <div className="text-sm text-white font-medium capitalize">{detection.environment.scene_type}</div>
+                          {detection.primary_objects.people.map((person, idx) => (
+                            <div key={idx} className="text-sm text-gray-300">
+                              {person.count} person(s) {person.activity && `• ${person.activity}`}
+                            </div>
+                          ))}
                         </div>
                       )}
-                      {detection.environment?.location_type && (
-                        <div className="bg-gray-900/50 rounded-lg p-2">
-                          <div className="text-xs text-gray-400">Location</div>
-                          <div className="text-sm text-white font-medium capitalize">{detection.environment.location_type}</div>
+
+                      {/* Trees with types */}
+                      {detection.primary_objects?.trees && detection.primary_objects.trees.total_count > 0 && (
+                        <div className="bg-gray-900/50 rounded-lg p-3">
+                          <div className="text-sm font-bold text-emerald-400 mb-2 flex items-center gap-2">
+                            <TreeIcon size={16} /> Vegetation
+                          </div>
+                          <div className="text-xl font-bold text-white mb-1">
+                            {detection.primary_objects.trees.total_count} Trees
+                          </div>
+                          {detection.primary_objects.trees.density && (
+                            <div className="text-xs text-gray-400 mb-2">
+                              Density: <span className="text-white capitalize">{detection.primary_objects.trees.density}</span>
+                            </div>
+                          )}
+                          {detection.primary_objects.trees.types?.slice(0, 3).map((tree, idx) => (
+                            <div key={idx} className="text-xs text-gray-300 pl-2">
+                              • {getFriendlyName(tree.tree_type)}: {tree.count}
+                            </div>
+                          ))}
                         </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Environment Summary - Compact Display */}
+                {(detection.environment?.scene_type || detection.environment?.terrain_type || 
+                  (detection.environment?.water_bodies?.length ?? 0) > 0) && (
+                  <div className="bg-gray-800/50 rounded-lg p-4">
+                    <h4 className="text-md font-bold text-white mb-3 flex items-center gap-2">
+                      <MapPinIcon size={16} />
+                      Environment
+                    </h4>
+                    
+                    {/* Quick Environment Tags */}
+                    <div className="flex flex-wrap gap-2">
+                      {detection.environment?.scene_type && (
+                        <span className="px-3 py-1 bg-emerald-900/40 border border-emerald-500/30 rounded-full text-sm text-emerald-300 capitalize">
+                          {getFriendlyName(detection.environment.scene_type)}
+                        </span>
                       )}
                       {detection.environment?.terrain_type && (
-                        <div className="bg-gray-900/50 rounded-lg p-2">
-                          <div className="text-xs text-gray-400 flex items-center gap-1"><MountainIcon size={12} /> Terrain</div>
-                          <div className="text-sm text-white font-medium">{detection.environment.terrain_type}</div>
-                        </div>
+                        <span className="px-3 py-1 bg-amber-900/40 border border-amber-500/30 rounded-full text-sm text-amber-300 capitalize flex items-center gap-1">
+                          <MountainIcon size={12} />
+                          {getFriendlyName(detection.environment.terrain_type)}
+                        </span>
                       )}
                       {detection.environment?.weather_visible && (
-                        <div className="bg-gray-900/50 rounded-lg p-2">
-                          <div className="text-xs text-gray-400 flex items-center gap-1"><SunIcon size={12} /> Weather</div>
-                          <div className="text-sm text-white font-medium">{detection.environment.weather_visible}</div>
-                        </div>
-                      )}
-                      {detection.environment?.lighting && (
-                        <div className="bg-gray-900/50 rounded-lg p-2">
-                          <div className="text-xs text-gray-400">Lighting</div>
-                          <div className="text-sm text-white font-medium capitalize">{detection.environment.lighting}</div>
-                        </div>
+                        <span className="px-3 py-1 bg-blue-900/40 border border-blue-500/30 rounded-full text-sm text-blue-300 capitalize flex items-center gap-1">
+                          <SunIcon size={12} />
+                          {detection.environment.weather_visible}
+                        </span>
                       )}
                       {detection.environment?.vegetation_coverage && (
-                        <div className="bg-gray-900/50 rounded-lg p-2">
-                          <div className="text-xs text-gray-400 flex items-center gap-1"><LeafIcon size={12} /> Vegetation</div>
-                          <div className="text-sm text-white font-medium">{detection.environment.vegetation_coverage}</div>
-                        </div>
+                        <span className="px-3 py-1 bg-green-900/40 border border-green-500/30 rounded-full text-sm text-green-300 capitalize flex items-center gap-1">
+                          <LeafIcon size={12} />
+                          {detection.environment.vegetation_coverage} vegetation
+                        </span>
                       )}
                     </div>
 
-                    {/* Water Bodies */}
+                    {/* Water Bodies - Only if present */}
                     {detection.environment?.water_bodies && detection.environment.water_bodies.length > 0 && (
-                      <div className="mt-3 bg-blue-900/20 border border-blue-500/30 rounded-lg p-3">
-                        <div className="text-sm font-bold text-blue-400 mb-2 flex items-center gap-2">
-                          <DropletIcon size={16} /> Water Bodies
-                        </div>
-                        {detection.environment.water_bodies.map((water, idx) => (
-                          <div key={idx} className="text-xs text-gray-300 mb-1">
-                            - {water.type} ({water.size})
-                            {water.condition && ` - ${water.condition}`}
-                          </div>
-                        ))}
+                      <div className="mt-3 flex items-center gap-2 text-sm text-blue-300">
+                        <DropletIcon size={14} />
+                        <span>
+                          Water: {detection.environment.water_bodies.map(w => `${w.type} (${w.size})`).join(', ')}
+                        </span>
                       </div>
                     )}
-                  </div>
-                )}
-
-                {/* Notable Features */}
-                {detection.notable_features && detection.notable_features.filter(Boolean).length > 0 && (
-                  <div className="bg-gray-800/50 rounded-lg p-4">
-                    <h4 className="text-md font-bold text-white mb-3">Notable Features</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {detection.notable_features.filter(Boolean).map((feature, idx) => (
-                        <span key={idx} className="px-2 py-1 bg-gray-700/50 rounded text-xs text-gray-300">
-                          {feature}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Ecological Assessment */}
-                {detection.ecological_assessment && (
-                  <div className="bg-gradient-to-r from-green-900/20 to-emerald-900/20 border border-green-500/30 rounded-lg p-4">
-                    <h4 className="text-md font-bold text-white mb-2">Assessment</h4>
-                    <p className="text-sm text-gray-200 leading-relaxed">{detection.ecological_assessment}</p>
                   </div>
                 )}
 

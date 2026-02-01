@@ -239,7 +239,7 @@ const ModelTrainingPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto">
+    <div className="w-[92%] mx-auto">
       {/* Header */}
       <div className="glass-panel rounded-xl p-6 mb-6">
         <h2 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">

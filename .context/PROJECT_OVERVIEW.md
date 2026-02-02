@@ -1,53 +1,85 @@
-# EcoScan Drone AI - Project Overview
+# VisionAI Platform - Project Overview
 
-## What is EcoScan?
+## What is VisionAI Platform?
 
-EcoScan Drone AI is an AI-powered wildlife detection and environmental monitoring platform. It analyzes drone footage (images and videos) to detect, classify, and track wildlife, vegetation, and environmental features.
+VisionAI Platform is an **enterprise-grade AI-powered image and video analysis platform**. Originally designed for wildlife detection (EcoScan Drone AI), it has evolved into a versatile platform supporting multiple use cases including security surveillance, retail analytics, traffic monitoring, and industrial inspection.
 
-## Primary Use Cases
+## Core Value Proposition
 
-1. **Wildlife Detection** - Identify animals, count populations, track behaviors
-2. **Environmental Monitoring** - Assess ecosystem health, vegetation coverage, terrain analysis
-3. **Conservation Research** - Track species over time, identify threats, monitor habitats
-4. **Batch Processing** - Analyze large datasets from cloud storage (S3, Azure, Google Cloud)
+**"The only video analytics platform with Hybrid AI (ML + LLM) and automatic method selection"**
 
-## Key Features
+Unlike traditional video analytics that rely solely on ML models limited to trained classes, VisionAI combines:
+- **YOLO11** for fast, accurate object detection with bounding boxes
+- **Multi-Provider LLM** (Gemini, OpenAI, Anthropic) for scene understanding, context, and natural language descriptions
+- **Smart Analysis Engine** that automatically selects the optimal method
 
-### Smart Analysis Engine (v3.0)
-- **Decision Engine** - Automatically selects optimal analysis method based on image characteristics
-- **Three Analysis Modes**:
-  - `ML_ONLY` - Fast YOLO11 object detection
-  - `LLM_ONLY` - Detailed Gemini Vision AI analysis
-  - `HYBRID` - Combines ML bounding boxes with LLM descriptions
+## Key Features (v4.0.0)
 
-### Core Modules
-1. **Detection** - Universal object detection (animals, people, vehicles, buildings, text)
-2. **Compare** - Side-by-side environment comparison
-3. **Reports** - Analytics dashboard with statistics and export
-4. **Cloud Storage** - Integration with S3, Azure Blob, Google Cloud, Google Drive
-5. **Training** - ML model management (separate route: /training)
-6. **Documentation** - API docs and guides
+| Feature | Description |
+|---------|-------------|
+| **Smart Analysis Engine** | Decision Engine auto-selects ML, LLM, or Hybrid mode |
+| **Universal Object Detection** | Detect animals, vehicles, buildings, people, text, and more |
+| **Video Analysis** | Process video streams with activity detection and people tracking |
+| **Multi-Provider LLM** | Gemini, OpenAI GPT-4V, Anthropic Claude with automatic fallback |
+| **Activity Detection** | Zone-based monitoring, intrusion alerts, crowd analysis |
+| **People Counting** | Unique tracking, entry/exit counting, heatmaps, dwell time |
+| **Multi-Tenancy** | Organizations, team management, API keys, usage quotas |
+| **Batch Processing** | Process multiple images from cloud storage automatically |
+| **Cloud Storage Integration** | AWS S3, Google Drive, Azure Blob, Google Cloud Storage |
+| **Enterprise Security** | JWT auth, API keys, audit logging, GDPR/CCPA compliance |
+| **Billing Integration** | Stripe integration, usage metering, tiered pricing |
+| **REST API & SDK** | Complete API with Python SDK for integration |
 
-### Video Analysis
-- Frame extraction at configurable rates (default: 2 frames/second)
-- Key frame detection with detailed AI analysis
-- Aggregated results across frames
-- Frame thumbnails and annotated images
+## Target Markets
 
-### Image Annotation
-- Bounding boxes drawn on detected objects
-- Labels with confidence percentages
-- Color-coded by category (animals=green, people=blue, vehicles=red)
+| Industry | Application |
+|----------|-------------|
+| **Wildlife Conservation** | Species detection, population monitoring, habitat analysis |
+| **Security & Surveillance** | Intrusion detection, perimeter monitoring, anomaly alerts |
+| **Retail Analytics** | Customer counting, traffic flow, heatmaps, dwell time |
+| **Smart Cities** | Traffic monitoring, crowd management, parking analysis |
+| **Industrial** | Equipment inspection, safety compliance, defect detection |
+| **Agriculture** | Crop health, pest detection, livestock monitoring |
+
+## Smart Analysis Engine
+
+The system automatically decides the best analysis approach:
+
+| Image Type | Auto-Selected Method | Reason |
+|------------|---------------------|--------|
+| Simple urban scenes | **ML** (YOLO11) | Fast, accurate object detection |
+| Wildlife/nature | **LLM** (Gemini) | Detailed species identification |
+| Complex scenes | **Hybrid** | Best of both: ML boxes + LLM descriptions |
+| Low complexity | **ML** | Quick processing |
+| Text-heavy images | **LLM** | OCR capabilities |
+
+## Pricing Tiers
+
+| Tier | Monthly | Images | Video | Features |
+|------|---------|--------|-------|----------|
+| **Free** | $0 | 100 | 5 min | Basic analysis |
+| **Starter** | $49 | 2,000 | 30 min | Standard analysis |
+| **Professional** | $149 | 10,000 | 120 min | All modes, API access |
+| **Business** | $399 | 50,000 | 500 min | Multi-user, priority support |
+| **Enterprise** | Custom | Unlimited | Unlimited | SSO, SLA, dedicated support |
 
 ## Version History
 
 - **v1.0** - Basic detection with manual mode selection
 - **v2.0** - Added mangrove health analysis, environment comparison
-- **v3.0** - Smart Analysis Engine, removed mangrove modules, added batch processing
+- **v3.0** - Smart Analysis Engine, batch processing, cloud storage
+- **v4.0** - Multi-provider LLM, activity detection, people counting, multi-tenancy, billing, enterprise features
 
 ## Target Users
 
+### Primary
+- Security operations teams
+- Retail analytics managers
+- Smart city administrators
+- Industrial operations managers
+
+### Secondary
 - Wildlife researchers and conservationists
 - Drone operators for environmental surveys
-- Government agencies for habitat monitoring
+- Government agencies
 - Research institutions

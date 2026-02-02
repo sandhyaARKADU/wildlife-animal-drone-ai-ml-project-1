@@ -1,12 +1,33 @@
-# EcoScan Drone AI - Cursor Rules
+# VisionAI Platform - Cursor Rules
 
 ## Project Context
-This is the EcoScan Drone AI project - an AI-powered wildlife detection and environmental monitoring platform. See `.context/` folder for detailed documentation.
+VisionAI Platform (formerly EcoScan Drone AI) is an enterprise-grade AI-powered image & video analysis platform. See `.context/` folder for detailed documentation.
+
+## Current Version: 4.0.0 (Market Ready Release)
 
 ## Tech Stack
 - **Frontend**: React 19 + TypeScript + Tailwind CSS + Vite
 - **Backend**: FastAPI + Python 3.9+ + SQLAlchemy + MySQL
-- **AI/ML**: Ultralytics YOLO11 + Google Gemini Vision API
+- **AI/ML**: Ultralytics YOLO11 + Multi-Provider LLM (Gemini, OpenAI GPT-4V, Anthropic Claude)
+- **Billing**: Stripe
+- **Monitoring**: Sentry, Prometheus
+
+## Key Features (v4.0.0)
+- **Smart Analysis Engine** - Auto-selects ML, LLM, or Hybrid based on image
+- **Multi-Provider LLM** - Gemini, OpenAI, Anthropic with automatic fallback
+- **Activity Detection** - Zone-based monitoring, intrusion detection, crowd analysis
+- **People Counting** - Unique tracking, entry/exit, heatmaps, dwell time
+- **Multi-Tenancy** - Organizations, teams, API keys, usage quotas
+- **Billing Integration** - Stripe with tiered pricing
+- **Privacy Compliance** - GDPR/CCPA endpoints, data export/deletion
+
+## Target Markets
+1. Wildlife Conservation - Species detection, population monitoring
+2. Security & Surveillance - Intrusion detection, perimeter monitoring
+3. Retail Analytics - Customer counting, traffic flow, heatmaps
+4. Smart Cities - Traffic monitoring, crowd management
+5. Industrial - Equipment inspection, safety compliance
+6. Agriculture - Crop health, pest detection, livestock monitoring
 
 ## Key Conventions
 
@@ -34,14 +55,28 @@ This is the EcoScan Drone AI project - an AI-powered wildlife detection and envi
 - `backend/app/main.py` - App entry, router registration
 - `backend/app/core/decision_engine.py` - Analysis method selection
 - `backend/app/core/analysis_orchestrator.py` - Unified analysis pipeline
+- `backend/app/services/llm/multi_provider.py` - Multi-LLM fallback
+- `backend/app/services/analytics/people_counter.py` - People counting
+- `backend/app/services/security/activity_detector.py` - Activity detection
 - `frontend/src/pages/HomePage.tsx` - Main app with tab navigation
 - `frontend/src/components/ObjectDetector.tsx` - Detection UI
 
-## Current State (v3.0.0)
-- Smart Analysis Engine with automatic method selection
-- Removed: Mangrove Health, Mangrove Compare modules
-- Navigation: Detection, Compare, Reports, Cloud Storage (tabs) | Training, Docs (More menu)
-- Video analysis: 2 fps extraction, key frame detection, annotated frames
+## Backend Module Structure
+```
+backend/app/
+├── core/                    # Smart Analysis Engine
+├── services/
+│   ├── ml/                  # YOLO11 detection
+│   ├── llm/                 # Multi-Provider LLM
+│   ├── analytics/           # People Counting & Heatmaps
+│   ├── security/            # Activity Detection
+│   ├── billing/             # Stripe Integration
+│   ├── enterprise/          # Audit Logging
+│   ├── batch/               # Batch Processing
+│   └── storage/             # Cloud Storage Providers
+├── observability/           # Sentry, Logging, Metrics
+└── api/                     # REST API endpoints
+```
 
 ## User Preferences
 - User prefers manual testing - provide step-by-step instructions

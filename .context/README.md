@@ -1,6 +1,6 @@
-# EcoScan Drone AI - Project Context Files
+# VisionAI Platform - Project Context Files
 
-This folder contains comprehensive documentation for LLM assistants to understand the EcoScan Drone AI project.
+This folder contains comprehensive documentation for LLM assistants to understand the VisionAI Platform project.
 
 ## Files Overview
 
@@ -13,6 +13,7 @@ This folder contains comprehensive documentation for LLM assistants to understan
 | [CURRENT_STATE.md](./CURRENT_STATE.md) | Recent changes, known issues, pending work, running instructions |
 | [CODE_PATTERNS.md](./CODE_PATTERNS.md) | Code conventions, patterns, naming standards |
 | [QUICK_REFERENCE.md](./QUICK_REFERENCE.md) | Common tasks, debugging tips, useful commands |
+| [COMPETITIVE_ANALYSIS_ROADMAP.md](./COMPETITIVE_ANALYSIS_ROADMAP.md) | Competitive analysis, feature gaps, seed funding roadmap |
 
 ## How to Use These Files
 
@@ -28,21 +29,37 @@ Use `API_REFERENCE.md` for endpoint details and `DATABASE_SCHEMA.md` for data st
 ### For Quick Tasks
 Check `QUICK_REFERENCE.md` for step-by-step guides on common operations.
 
+### For Business Planning
+See `COMPETITIVE_ANALYSIS_ROADMAP.md` for competitive positioning and feature roadmap.
+
 ## Project Summary
 
-**EcoScan Drone AI** is an AI-powered wildlife detection and environmental monitoring platform that:
+**VisionAI Platform** is an enterprise-grade AI-powered video analytics platform that:
 
-- Analyzes drone footage (images/videos) for wildlife and environmental features
-- Uses intelligent analysis method selection (ML/LLM/Hybrid)
-- Supports batch processing from cloud storage (AWS S3, Azure, Google Cloud)
-- Provides reports and analytics on detections
+- Analyzes images and videos using Hybrid AI (ML + LLM)
+- Auto-selects optimal analysis method via Smart Analysis Engine
+- Supports multi-provider LLM (Gemini, OpenAI, Anthropic) with automatic failover
+- Provides activity detection, people counting, and security analytics
+- Includes multi-tenancy, billing (Stripe), and GDPR/CCPA compliance
+- Offers batch processing from cloud storage (AWS S3, Azure, Google Cloud, Google Drive)
+- Has 85+ REST API endpoints with Python SDK
+
+**Target Markets:**
+- Security & Surveillance
+- Retail Analytics
+- Smart Cities
+- Industrial Inspection
+- Agriculture
+- Wildlife Conservation
 
 **Tech Stack:**
 - Frontend: React 19 + TypeScript + Tailwind CSS
 - Backend: FastAPI + SQLAlchemy + MySQL
-- AI/ML: YOLO11 + Google Gemini Vision API
+- AI/ML: YOLO11 + Multi-Provider LLM (Gemini, OpenAI, Anthropic)
+- Billing: Stripe
+- Monitoring: Sentry, Prometheus
 
-**Version:** 3.0.0 (January 2026)
+**Version:** 4.0.0 (Market Ready Release - January 2026)
 
 ## Key URLs (Development)
 
@@ -50,3 +67,4 @@ Check `QUICK_REFERENCE.md` for step-by-step guides on common operations.
 - Backend API: http://localhost:5001/api/v1
 - API Docs: http://localhost:5001/api/docs
 - Health Check: http://localhost:5001/health
+- Metrics: http://localhost:5001/metrics

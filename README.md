@@ -1,90 +1,201 @@
-# VisionAI Platform (EcoScan Drone AI)
+# VisionAI Platform
 
-**Enterprise-Grade AI-Powered Image & Video Analysis Platform**
+**Enterprise-Grade AI-Powered Video Analytics Platform**
 
----
-
-## Overview
-
-VisionAI Platform is a comprehensive platform for AI-powered image and video analysis. Originally designed for wildlife detection and environmental monitoring, it has evolved into a versatile platform supporting multiple use cases including security surveillance, retail analytics, traffic monitoring, and industrial inspection.
-
-The platform features a **Smart Analysis Engine** that automatically selects the best analysis method (ML, LLM, or Hybrid) based on image characteristics, with **multi-provider LLM support** for reliability and **enterprise-grade features** for production deployments.
+[![Version](https://img.shields.io/badge/version-4.0.0-blue.svg)](CHANGELOG.md)
+[![License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
+[![API](https://img.shields.io/badge/API-85%2B%20endpoints-green.svg)](docs/API_GUIDE.md)
 
 ---
 
-## Key Features
+## Why VisionAI?
+
+**The only video analytics platform with Hybrid AI (ML + LLM) and automatic method selection.**
+
+| Traditional Analytics | VisionAI Platform |
+|----------------------|-------------------|
+| Limited to trained object classes | Detect and describe **any** object |
+| Single AI provider (single point of failure) | Multi-provider LLM with **automatic failover** |
+| Manual configuration required | **Smart Analysis Engine** auto-selects best method |
+| Basic object detection | Context-aware **scene understanding** |
+| Rigid feature set | Extensible with **85+ API endpoints** |
+
+---
+
+## Platform Highlights
+
+### Hybrid AI Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Smart Analysis Engine                     │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │   YOLO11    │  │   Decision  │  │   Multi-Provider    │  │
+│  │  Detection  │──│   Engine    │──│   LLM (Fallback)    │  │
+│  │  (Fast ML)  │  │ (Auto-Select)│  │ Gemini→OpenAI→Claude│  │
+│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Key Capabilities
+
+| Capability | Description |
+|------------|-------------|
+| **Smart Analysis** | Auto-selects ML, LLM, or Hybrid based on image characteristics |
+| **Multi-Provider LLM** | Gemini, OpenAI GPT-4V, Anthropic Claude with 99.9% uptime |
+| **Activity Detection** | Zone monitoring, intrusion detection, crowd analysis |
+| **People Analytics** | Counting, tracking, entry/exit, heatmaps, dwell time |
+| **Enterprise Ready** | Multi-tenancy, Stripe billing, GDPR/CCPA compliance |
+| **Cloud Integration** | AWS S3, Azure Blob, Google Cloud, Google Drive |
+| **Batch Processing** | Scheduled jobs, cloud polling, async processing |
+| **Complete API** | 85+ REST endpoints with Python SDK |
+
+---
+
+## Industry Solutions
+
+| Industry | Use Cases | Key Features |
+|----------|-----------|--------------|
+| **Security & Surveillance** | Intrusion detection, perimeter monitoring, anomaly alerts | Activity detection, zone monitoring, real-time alerts |
+| **Retail Analytics** | Customer counting, traffic flow, store optimization | People counting, heatmaps, dwell time analysis |
+| **Smart Cities** | Traffic monitoring, crowd management, public safety | Multi-site dashboard, batch processing, analytics |
+| **Industrial** | Equipment inspection, safety compliance, defect detection | Anomaly detection, survey mode, reporting |
+| **Agriculture** | Crop health, pest detection, livestock monitoring | Environmental analysis, batch processing |
+| **Conservation** | Species detection, population monitoring, habitat analysis | Wildlife detection, GPS extraction, temporal comparison |
+
+---
+
+## Enterprise Features
+
+### Security & Compliance
 
 | Feature | Description |
 |---------|-------------|
-| **Smart Analysis Engine** | Decision Engine auto-selects ML, LLM, or Hybrid mode based on image characteristics |
-| **Universal Object Detection** | Detect animals, vehicles, buildings, people, text, and more |
-| **Video Analysis** | Process video streams with activity detection and people tracking |
-| **Multi-Provider LLM** | Gemini, OpenAI GPT-4V, Anthropic Claude with automatic fallback |
-| **Activity Detection** | Zone-based monitoring, intrusion alerts, crowd analysis |
-| **People Counting** | Unique tracking, entry/exit counting, heatmaps, dwell time |
-| **Multi-Tenancy** | Organizations, team management, API keys, usage quotas |
-| **Batch Processing** | Process multiple images from cloud storage automatically |
-| **Cloud Storage Integration** | AWS S3, Google Drive, Azure Blob, Google Cloud Storage |
-| **Enterprise Security** | JWT auth, API keys, audit logging, GDPR/CCPA compliance |
-| **Billing Integration** | Stripe integration, usage metering, tiered pricing |
-| **REST API & SDK** | Complete API with Python SDK for integration |
+| **Authentication** | JWT tokens + API keys with configurable expiration |
+| **Multi-Tenancy** | Organizations, teams, role-based access |
+| **Audit Logging** | Complete action trail for compliance |
+| **GDPR/CCPA** | Data export, deletion, consent management |
+| **Rate Limiting** | Configurable per-endpoint limits |
+| **Security Headers** | CSP, X-Frame-Options, XSS protection |
+
+### Deployment Options
+
+| Option | Best For |
+|--------|----------|
+| **SaaS (Cloud)** | Quick start, managed infrastructure |
+| **On-Premise** | Data sovereignty, air-gapped environments |
+| **Hybrid** | Cloud processing with local storage |
 
 ---
 
-## Use Cases
+## Quick Start
 
-| Industry | Application |
-|----------|-------------|
-| **Wildlife Conservation** | Species detection, population monitoring, habitat analysis |
-| **Security & Surveillance** | Intrusion detection, perimeter monitoring, anomaly alerts |
-| **Retail Analytics** | Customer counting, traffic flow, heatmaps, dwell time |
-| **Smart Cities** | Traffic monitoring, crowd management, parking analysis |
-| **Industrial** | Equipment inspection, safety compliance, defect detection |
-| **Agriculture** | Crop health, pest detection, livestock monitoring |
+### 1. Clone & Install
+
+```bash
+# Clone repository
+git clone https://github.com/your-org/visionai-platform.git
+cd visionai-platform
+
+# Backend setup
+cd backend
+pip install -r requirements.txt
+
+# Frontend setup
+cd ../frontend
+npm install
+```
+
+### 2. Configure Environment
+
+```bash
+# Backend (.env)
+DATABASE_URL=mysql+pymysql://user:pass@localhost:3306/visionai
+GEMINI_API_KEY=your-gemini-key
+OPENAI_API_KEY=your-openai-key        # Optional fallback
+ANTHROPIC_API_KEY=your-anthropic-key  # Optional fallback
+STRIPE_API_KEY=your-stripe-key
+JWT_SECRET_KEY=your-secret-key
+```
+
+### 3. Run
+
+```bash
+# Terminal 1: Backend
+cd backend
+python -m app.main
+
+# Terminal 2: Frontend
+cd frontend
+npm run dev
+```
+
+### 4. Access
+
+- **Frontend**: http://localhost:5173
+- **API Docs**: http://localhost:5001/api/docs
+- **Health Check**: http://localhost:5001/health
 
 ---
 
-## Architecture Highlights
+## SDK Usage
 
-### Smart Analysis Engine
+```python
+from visionai import VisionAIClient
 
-The system automatically decides the best analysis approach:
+# Initialize client
+client = VisionAIClient(base_url="https://api.yourdomain.com")
+client.login("user@example.com", "password")
 
-| Image Type | Auto-Selected Method | Reason |
-|------------|---------------------|--------|
-| Simple urban scenes | **ML** (YOLO11) | Fast, accurate object detection |
-| Wildlife/nature | **LLM** (Gemini) | Detailed species identification |
-| Complex scenes | **Hybrid** | Best of both: ML boxes + LLM descriptions |
-| Low complexity | **ML** | Quick processing |
-| Text-heavy images | **LLM** | OCR capabilities |
+# Analyze an image (auto method selection)
+result = client.analyze_image("photo.jpg")
+print(f"Scene: {result.scene_description}")
+print(f"Objects: {len(result.detections)} detected")
 
-### Backend Modules
+# People counting
+count = client.count_people("store_camera.jpg")
+print(f"People count: {count.total}")
+print(f"Heatmap available: {count.heatmap_url}")
 
+# Batch processing from S3
+job = client.import_from_s3(
+    bucket="my-bucket",
+    prefix="images/",
+    recursive=True
+)
+results = client.wait_for_job(job.id)
 ```
-backend/app/
-├── core/                    # Smart Analysis Engine
-│   ├── decision_engine.py   # Auto-selects analysis method
-│   └── analysis_orchestrator.py
-├── services/
-│   ├── ml/                  # ML Services (YOLO11)
-│   ├── llm/                 # LLM Services (Multi-Provider)
-│   │   ├── gemini_service.py
-│   │   └── multi_provider.py  # Fallback support
-│   ├── analytics/           # People Counting & Heatmaps
-│   ├── security/            # Activity Detection
-│   ├── billing/             # Stripe Integration
-│   ├── enterprise/          # Audit Logging
-│   ├── batch/               # Batch Processing
-│   └── storage/             # Cloud Storage Providers
-├── models/
-│   └── organization.py      # Multi-tenancy models
-├── observability/           # Sentry, Logging, Metrics
-└── api/
-    ├── analysis.py          # Unified analysis endpoints
-    ├── organizations.py     # Multi-tenancy API
-    ├── privacy.py           # GDPR/CCPA compliance
-    └── ...
-```
+
+---
+
+## API Overview
+
+### Core Analysis
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/v1/analyze/image` | POST | Analyze image with auto method selection |
+| `/api/v1/analyze/video` | POST | Analyze video with activity detection |
+| `/api/v1/analyze/batch` | POST | Batch analyze multiple images |
+
+### Security Analytics
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/v1/activity/zones` | POST | Define monitoring zones |
+| `/api/v1/activity/detect` | POST | Detect intrusion, crowd, anomalies |
+| `/api/v1/counting/analyze` | POST | People counting with heatmaps |
+
+### Enterprise
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/v1/organizations` | CRUD | Multi-tenant organization management |
+| `/api/v1/organizations/{id}/api-keys` | CRUD | API key management |
+| `/api/v1/privacy/data/export` | GET | GDPR data export |
+| `/api/v1/privacy/data` | DELETE | GDPR data deletion |
+
+**[View Full API Documentation →](docs/API_GUIDE.md)**
 
 ---
 
@@ -92,151 +203,116 @@ backend/app/
 
 ### Backend
 - **Framework**: FastAPI (Python 3.9+)
-- **Database**: MySQL 8.0+ with SQLAlchemy ORM
-- **AI/LLM**: Google Gemini, OpenAI GPT-4V, Anthropic Claude
-- **ML**: YOLO11 Medium (Ultralytics)
-- **Authentication**: JWT tokens, API Keys
+- **Database**: MySQL 8.0+ / SQLAlchemy ORM
+- **AI/ML**: YOLO11 (Ultralytics) + Multi-Provider LLM
+- **LLM Providers**: Google Gemini, OpenAI GPT-4V, Anthropic Claude
+- **Authentication**: JWT + API Keys
 - **Billing**: Stripe
-- **Monitoring**: Sentry
+- **Monitoring**: Sentry, Prometheus
 
 ### Frontend
-- **Framework**: React 19 with TypeScript
+- **Framework**: React 19 + TypeScript
 - **Styling**: Tailwind CSS
-- **Routing**: React Router
 - **Charts**: Recharts
+- **Routing**: React Router
 
 ---
 
-## API Endpoints
+## Pricing
 
-### Analysis
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/v1/analyze/image` | POST | Analyze image (auto method selection) |
-| `/api/v1/analyze/video` | POST | Analyze video with activity detection |
-| `/api/v1/analyze/batch` | POST | Batch analyze multiple images |
-| `/api/v1/analyze/methods` | GET | Get available analysis methods |
-
-### Security & Analytics
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/v1/activity/zones` | POST | Define monitoring zones |
-| `/api/v1/activity/detect` | POST | Detect activities in video |
-| `/api/v1/counting/lines` | POST | Add entry/exit counting lines |
-| `/api/v1/counting/analyze` | POST | Analyze people flow |
-
-### Organizations (Multi-Tenancy)
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/v1/organizations` | POST/GET | Create/list organizations |
-| `/api/v1/organizations/{id}/members` | GET/POST | Manage team members |
-| `/api/v1/organizations/{id}/api-keys` | GET/POST | Manage API keys |
-| `/api/v1/organizations/{id}/usage` | GET | View usage statistics |
-
-### Privacy & Compliance
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/v1/privacy/data/export` | GET | Export user data (GDPR) |
-| `/api/v1/privacy/data` | DELETE | Delete all user data |
-| `/api/v1/privacy/consent` | GET/POST | Manage consent preferences |
-| `/api/v1/privacy/do-not-sell` | POST | CCPA opt-out |
-
-### Health & Monitoring
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/health` | GET | Basic health check |
-| `/health/detailed` | GET | Detailed component status |
+| Tier | Monthly | API Calls | Video | Features |
+|------|---------|-----------|-------|----------|
+| **Free** | $0 | 100 images | 5 min | Basic analysis, community support |
+| **Starter** | $49 | 2,000 images | 30 min | All analysis modes |
+| **Professional** | $149 | 10,000 images | 2 hrs | API access, webhooks |
+| **Business** | $399 | 50,000 images | 8 hrs | Multi-user, priority support |
+| **Enterprise** | Custom | Unlimited | Unlimited | SSO, SLA, dedicated support, on-premise |
 
 ---
 
-## Security Features
+## Documentation
 
-- **Authentication**: JWT tokens with refresh, API key authentication
-- **File Validation**: Magic number verification, extension checks, size limits
-- **Rate Limiting**: Configurable per-endpoint limits
-- **Input Sanitization**: XSS prevention, SQL injection protection
-- **Security Headers**: X-Content-Type-Options, X-Frame-Options, CSP
-- **CORS Protection**: Configurable allowed origins
-- **Password Security**: Bcrypt hashing, minimum complexity requirements
-- **Audit Logging**: Complete action trail for compliance
-- **Secret Management**: Environment-based, production validation
+| Document | Description |
+|----------|-------------|
+| [SETUP.md](SETUP.md) | Development environment setup |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Production deployment guide |
+| [docs/API_GUIDE.md](docs/API_GUIDE.md) | Complete API reference |
+| [docs/ON_PREMISE_DEPLOYMENT.md](docs/ON_PREMISE_DEPLOYMENT.md) | On-premise installation |
+| [.context/](/.context) | Architecture and design docs |
 
 ---
 
-## Pricing Tiers
+## Architecture
 
-| Tier           | Monthly | Images    | Video      | Features                       |
-|------          |---------|--------   |-------     |----------                      |
-| **Free**       | $0      | 100       | 5 min      | Basic analysis                 |
-| **Starter**    | $49     | 2,000     | 30 min     | Standard analysis              |
-| **Professional** | $149  | 10,000    | 120 min    | All analysis modes, API access |
-| **Business**   | $399    | 50,000    | 500 min    | Multi-user, priority support   |
-| **Enterprise** | Custom  | Unlimited | Unlimited  | SSO, SLA, dedicated support    |
-
----
-
-## Quick Links
-
-- **Setup Guide**: See [SETUP.md](SETUP.md)
-- **Deployment & Running**: See [DEPLOYMENT.md](DEPLOYMENT.md)
-- **API Documentation**: See [docs/API_GUIDE.md](docs/API_GUIDE.md)
-- **On-Premise Deployment**: See [docs/ON_PREMISE_DEPLOYMENT.md](docs/ON_PREMISE_DEPLOYMENT.md)
-- **Swagger Docs**: http://localhost:5001/api/docs (when running)
-
----
-
-## Python SDK
-
-```python
-from visionai import VisionAIClient
-
-client = VisionAIClient(base_url="https://api.yourdomain.com")
-client.login("user@example.com", "password")
-
-# Analyze an image
-result = client.analyze_image("photo.jpg")
-print(f"Found {len(result.detections)} objects")
-
-# Batch processing
-job = client.submit_batch(["img1.jpg", "img2.jpg", "img3.jpg"])
-results = client.wait_for_batch(job.id)
+```
+visionai-platform/
+├── backend/
+│   ├── app/
+│   │   ├── api/              # 85+ REST endpoints
+│   │   ├── core/             # Smart Analysis Engine
+│   │   │   ├── decision_engine.py
+│   │   │   └── analysis_orchestrator.py
+│   │   ├── services/
+│   │   │   ├── ml/           # YOLO11 detection
+│   │   │   ├── llm/          # Multi-provider LLM
+│   │   │   ├── analytics/    # People counting, heatmaps
+│   │   │   ├── security/     # Activity detection
+│   │   │   ├── billing/      # Stripe integration
+│   │   │   ├── batch/        # Async job processing
+│   │   │   └── storage/      # Cloud storage providers
+│   │   ├── observability/    # Sentry, Prometheus, logging
+│   │   └── middleware/       # Auth, rate limiting
+│   └── workers/              # Celery background tasks
+├── frontend/
+│   ├── src/
+│   │   ├── components/       # React components
+│   │   ├── pages/            # Page components
+│   │   └── services/         # API clients
+└── sdk/
+    └── python/               # Official Python SDK
 ```
 
 ---
 
-## Version
+## Version History
 
-- **Current**: v4.0.0
-- **Last Updated**: January 2026
-
----
-
-## Changelog
-
-### v4.0.0 (January 2026) - Market Ready Release
-- **Multi-Provider LLM**: Added OpenAI GPT-4V and Anthropic Claude with automatic fallback
-- **Activity Detection**: Zone-based monitoring, intrusion detection, crowd analysis
-- **People Counting**: Unique tracking, entry/exit counting, heatmaps, dwell time
-- **Multi-Tenancy**: Organizations, team management, API keys, usage quotas
-- **Billing Integration**: Stripe integration with tiered pricing
-- **Privacy Compliance**: GDPR/CCPA endpoints, data export/deletion
-- **Enterprise Features**: Audit logging, enhanced security, on-premise deployment guide
-- **Monitoring**: Sentry error tracking, detailed health checks
-- **Python SDK**: Official SDK for API integration
-- **Security Hardening**: File validation with magic numbers, production secret enforcement
+### v4.0.0 (January 2026) - Market Ready
+- Multi-provider LLM with automatic failover
+- Activity detection & people counting
+- Multi-tenancy with organizations
+- Stripe billing integration
+- GDPR/CCPA compliance endpoints
+- Python SDK
+- Enterprise security hardening
 
 ### v3.0.0 (December 2025)
-- Added Smart Analysis Engine with Decision Engine
-- Unified analysis endpoint (no more manual mode selection)
-- Added batch processing with cloud storage polling
-- Reorganized backend into modular services
-- Removed deprecated Mangrove and Plantation modules
+- Smart Analysis Engine
+- Batch processing with cloud storage
+- Modular service architecture
 
 ---
 
-**Built with AI for a Smarter World**
+## Support
+
+| Channel | For |
+|---------|-----|
+| **Documentation** | Self-service guides and API reference |
+| **GitHub Issues** | Bug reports and feature requests |
+| **Email** | support@visionai.com |
+| **Enterprise** | Dedicated support with SLA |
+
+---
+
+## License
+
+VisionAI Platform is proprietary software. See [LICENSE](LICENSE) for details.
+
+For enterprise licensing inquiries, contact sales@visionai.com.
+
+---
+
+<p align="center">
+  <strong>VisionAI Platform</strong><br>
+  Enterprise-Grade AI Video Analytics<br>
+  <em>Built with Hybrid AI for a Smarter World</em>
+</p>

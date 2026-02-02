@@ -1,4 +1,6 @@
-# EcoScan Drone AI - Quick Reference
+# VisionAI Platform - Quick Reference
+
+## Current Version: 4.0.0
 
 ## Common Tasks
 
@@ -182,8 +184,10 @@ source venv/bin/activate  # or venv\Scripts\activate on Windows
 pip install -r requirements.txt
 
 # Set environment variables
-export DATABASE_URL="mysql+pymysql://user:pass@localhost:3306/ecoscan"
-export GEMINI_API_KEY="your-key"
+export DATABASE_URL="mysql+pymysql://user:pass@localhost:3306/visionai"
+export GEMINI_API_KEY="your-gemini-key"
+export OPENAI_API_KEY="your-openai-key"  # Optional, for fallback
+export ANTHROPIC_API_KEY="your-anthropic-key"  # Optional, for fallback
 
 # Run
 python -m app.main
@@ -198,9 +202,9 @@ npm run dev
 
 ### Database (MySQL)
 ```sql
-CREATE DATABASE ecoscan CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'ecoscan'@'localhost' IDENTIFIED BY 'password';
-GRANT ALL PRIVILEGES ON ecoscan.* TO 'ecoscan'@'localhost';
+CREATE DATABASE visionai CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'visionai'@'localhost' IDENTIFIED BY 'password';
+GRANT ALL PRIVILEGES ON visionai.* TO 'visionai'@'localhost';
 ```
 
 ## Useful Commands

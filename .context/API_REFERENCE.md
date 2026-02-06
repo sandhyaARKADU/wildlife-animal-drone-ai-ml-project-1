@@ -103,6 +103,138 @@ analysis_quality: "fast" | "balanced" | "detailed" (default: "balanced")
 }
 ```
 
+### POST /analyze/video/stream
+**Stream video analysis with Server-Sent Events (SSE).**
+
+Returns real-time results as each frame is analyzed, allowing the client to display progressive results rather than waiting for all frames.
+
+**Request:**
+```
+Content-Type: multipart/form-data
+
+file: <video file>
+mission_id: string
+frame_interval: float (default: 0.5 = 2fps)
+max_frames: int (default: 30)
+sensitivity: "low" | "medium" | "high"
+analysis_quality: "fast" | "balanced" | "detailed"
+analysis_mode: "general" | "survey" | "cctv" | "environmental"
+enable_anomaly_detection: boolean (default: false)
+```
+
+**Response:** `text/event-stream` (SSE)
+
+**Event Types:**
+
+1. **metadata** - Video information
+```json
+data: {
+  "type": "metadata",
+  "video_metadata": {
+    "filename": "video.mp4",
+    "duration_seconds": 15.5,
+    "fps": 30,
+    "resolution": "1920x1080",
+    "total_frames": 465
+  },
+  "timestamp": "2026-02-04T12:00:00.000Z"
+}
+```
+
+2. **frame_count** - Total frames to analyze
+```json
+data: {
+  "type": "frame_count",
+  "total_frames": 30,
+  "skipped_similar": 5,
+  "timestamp": "2026-02-04T12:00:01.000Z"
+}
+```
+
+3. **frame** - Individual frame result (sent for each frame)
+```json
+data: {
+  "type": "frame",
+  "frame_index": 0,
+  "total_frames": 30,
+  "progress_percent": 3.3,
+  "frame_result": {
+    "scene_summary": "...",
+    "detected_objects": {...},
+    "bounding_boxes": [...],
+    "confidence": 0.89,
+    "frame_timestamp": 0.5,
+    "frame_timestamp_formatted": "00:00.50",
+    "is_key_frame": true,
+    "analysis_method": "hybrid",
+    "images": {
+      "original": "<base64>",
+      "annotated": "<base64>",
+      "thumbnail": "<base64>"
+    }
+  },
+  "timestamp": "2026-02-04T12:00:02.000Z"
+}
+```
+
+4. **summary** - Final aggregated summary
+```json
+data: {
+  "type": "summary",
+  "analysis_summary": {
+    "frames_analyzed": 30,
+    "key_frames_analyzed": 8,
+    "total_objects_detected": 45,
+    "primary_analysis_method": "hybrid"
+  },
+  "video_summary": {
+    "overall_description": "...",
+    "key_observations": ["..."],
+    "scene_type": "forest"
+  },
+  "timestamp": "2026-02-04T12:00:30.000Z"
+}
+```
+
+5. **complete** - Processing finished
+```json
+data: {
+  "type": "complete",
+  "success": true,
+  "message": "Analyzed 30 frames (5 similar skipped, 8 with detailed AI analysis)",
+  "timestamp": "2026-02-04T12:00:31.000Z"
+}
+```
+
+6. **error** - Fatal error
+```json
+data: {
+  "type": "error",
+  "error": "Error message",
+  "timestamp": "2026-02-04T12:00:05.000Z"
+}
+```
+
+### GET /analyze/video/stream/status
+Get streaming endpoint status and capabilities.
+
+**Response:**
+```json
+{
+  "success": true,
+  "streaming_enabled": true,
+  "supported_events": ["metadata", "frame_count", "frame", "frame_error", "summary", "complete", "error"],
+  "supported_analysis_modes": ["general", "survey", "cctv", "environmental"],
+  "supported_quality_modes": ["fast", "balanced", "detailed"],
+  "default_settings": {
+    "frame_interval": 0.5,
+    "max_frames": 30,
+    "sensitivity": "medium",
+    "analysis_quality": "balanced"
+  }
+}
+```
+
 ## Storage Endpoints
 
 ### GET /storage/providers

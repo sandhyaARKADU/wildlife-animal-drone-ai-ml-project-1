@@ -3,7 +3,7 @@
 ## Project Context
 VisionAI Platform (formerly EcoScan Drone AI) is an enterprise-grade AI-powered image & video analysis platform. See `.context/` folder for detailed documentation.
 
-## Current Version: 4.0.0 (Market Ready Release)
+## Current Version: 4.1.0 (Streaming Update)
 
 ## Tech Stack
 - **Frontend**: React 19 + TypeScript + Tailwind CSS + Vite
@@ -12,8 +12,9 @@ VisionAI Platform (formerly EcoScan Drone AI) is an enterprise-grade AI-powered 
 - **Billing**: Stripe
 - **Monitoring**: Sentry, Prometheus
 
-## Key Features (v4.0.0)
+## Key Features (v4.1.0)
 - **Smart Analysis Engine** - Auto-selects ML, LLM, or Hybrid based on image
+- **Streaming Video Analysis** - Real-time SSE streaming for progressive frame results
 - **Multi-Provider LLM** - Gemini, OpenAI, Anthropic with automatic fallback
 - **Activity Detection** - Zone-based monitoring, intrusion detection, crowd analysis
 - **People Counting** - Unique tracking, entry/exit, heatmaps, dwell time
@@ -55,11 +56,13 @@ VisionAI Platform (formerly EcoScan Drone AI) is an enterprise-grade AI-powered 
 - `backend/app/main.py` - App entry, router registration
 - `backend/app/core/decision_engine.py` - Analysis method selection
 - `backend/app/core/analysis_orchestrator.py` - Unified analysis pipeline
+- `backend/app/api/streaming.py` - SSE streaming video analysis endpoint
 - `backend/app/services/llm/multi_provider.py` - Multi-LLM fallback
 - `backend/app/services/analytics/people_counter.py` - People counting
 - `backend/app/services/security/activity_detector.py` - Activity detection
 - `frontend/src/pages/HomePage.tsx` - Main app with tab navigation
-- `frontend/src/components/ObjectDetector.tsx` - Detection UI
+- `frontend/src/components/ObjectDetector.tsx` - Detection UI with streaming support
+- `frontend/src/services/streamingService.ts` - SSE streaming client
 
 ## Backend Module Structure
 ```

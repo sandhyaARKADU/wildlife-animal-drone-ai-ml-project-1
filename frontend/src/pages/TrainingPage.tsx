@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import ModelTrainingPage from '../components/ModelTrainingPage';
+import ModelTraining from '../components/ModelTraining';
 import {
   LeafIcon,
   BrainIcon,
@@ -95,7 +95,7 @@ const TrainingPage: React.FC = () => {
 
             {/* Training Component */}
             <div className="bg-slate-900/60 backdrop-blur-sm border border-slate-800/50 rounded-2xl p-6 shadow-xl">
-              <ModelTrainingPage />
+              <ModelTraining />
             </div>
           </div>
         </main>

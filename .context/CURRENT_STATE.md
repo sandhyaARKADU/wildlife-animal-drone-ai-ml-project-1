@@ -14,6 +14,7 @@ Last Updated: February 2026
 - ✅ Hybrid analysis (ML boxes + LLM descriptions)
 - ✅ Image and video analysis
 - ✅ Video frame extraction with key frame detection
+- ✅ **Streaming Video Analysis** - SSE real-time progressive results
 
 ### Security & Analytics
 - ✅ Activity Detection (zone-based monitoring, intrusion, crowd analysis)
@@ -42,6 +43,16 @@ Last Updated: February 2026
 - ✅ Prometheus metrics
 - ✅ Structured logging
 - ✅ Health checks (basic and detailed)
+
+## v4.1.0 Changes (February 2026)
+
+### New Features
+- **Streaming Video Analysis**: Real-time Server-Sent Events (SSE) for progressive frame results
+  - See analysis results as each frame completes - no waiting for entire video
+  - Live progress bar with percentage completion
+  - Cancellable streaming with stop button
+  - Progressive frame thumbnail display
+  - Automatic frame deduplication during streaming
 
 ## v4.0.0 Changes (January 2026)
 
@@ -90,6 +101,7 @@ backend/app/
 | Category | Endpoints | Status |
 |----------|-----------|--------|
 | Analysis | 4 | ✅ Complete |
+| Streaming | 2 | ✅ Complete |
 | Batch | 15 | ✅ Complete |
 | Storage | 9 | ✅ Complete |
 | Reports | 12 | ✅ Complete |
@@ -99,7 +111,7 @@ backend/app/
 | Organizations | 12 | ✅ Complete |
 | Privacy | 10 | ✅ Complete |
 | WebSocket | 2 | ✅ Complete |
-| **Total** | **85+** | **Production Ready** |
+| **Total** | **87+** | **Production Ready** |
 
 ## What's Needed for Competitive Parity
 
@@ -184,8 +196,10 @@ npm run dev
 - `backend/app/services/analytics/people_counter.py` - People counting
 - `backend/app/services/security/activity_detector.py` - Activity detection
 - `backend/app/services/billing/stripe_service.py` - Stripe billing
+- `backend/app/api/streaming.py` - SSE streaming video analysis endpoint
 
 ### Frontend
 - `frontend/src/App.tsx` - Router setup
 - `frontend/src/pages/HomePage.tsx` - Main app with tab navigation
-- `frontend/src/components/ObjectDetector.tsx` - Detection UI
+- `frontend/src/components/ObjectDetector.tsx` - Detection UI with streaming support
+- `frontend/src/services/streamingService.ts` - SSE streaming client service

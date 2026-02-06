@@ -4,8 +4,9 @@
  * Detects objects, classifies scenes, and provides high-confidence counts
  * 
  * Updated v3.0: Generalized analysis with survey/CCTV modes and anomaly detection
+ * Updated v3.1: Added streaming video analysis for real-time progressive results
  */
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useCallback } from 'react';
 import {
   ScanIcon,
   UploadIcon,
@@ -27,11 +28,22 @@ import {
   ZapIcon,
   TargetIcon,
   VideoIcon,
+  PlayIcon,
+  StopIcon,
 } from './icons/Icons';
 import FullPageLoader from './FullPageLoader';
 import ImageViewer from './ImageViewer';
 import type { AnalysisMode, DetectedObjects, DetectedAnomaly } from '../types/analysis';
 import { getFriendlyName, groupDetections, formatTimeOfDay, generateObjectSummary } from '../utils/nameMapper';
+import { 
+  streamVideoAnalysis, 
+  type FrameResult, 
+  type VideoMetadataEvent, 
+  type FrameCountEvent,
+  type FrameEvent,
+  type SummaryEvent,
+  type CompleteEvent,
+} from '../services/streamingService';
 
 interface HighConfidenceCounts {
   trees?: number;
@@ -221,6 +233,13 @@ const ObjectDetector: React.FC = () => {
   const [originalImage, setOriginalImage] = useState<string | null>(null);
   const [showAnnotated, setShowAnnotated] = useState<boolean>(true);
   
+  // Streaming state
+  const [useStreaming, setUseStreaming] = useState<boolean>(true);
+  const [streamingProgress, setStreamingProgress] = useState<number>(0);
+  const [streamingStatus, setStreamingStatus] = useState<string>('');
+  const [isStreaming, setIsStreaming] = useState<boolean>(false);
+  const streamControllerRef = useRef<AbortController | null>(null);
+  
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -233,11 +252,203 @@ const ObjectDetector: React.FC = () => {
     setDetection(null);
     setAnalysisInfo(null);
     setError(null);
+    setStreamingProgress(0);
+    setStreamingStatus('');
   };
+
+  // Stop streaming analysis
+  const handleStopStreaming = useCallback(() => {
+    if (streamControllerRef.current) {
+      streamControllerRef.current.abort();
+      streamControllerRef.current = null;
+    }
+    setIsStreaming(false);
+    setStreamingStatus('Stopped');
+  }, []);
+
+  // Streaming video analysis handler
+  const handleStreamingAnalyze = useCallback(async () => {
+    if (!selectedFile) {
+      setError('Please select a file first');
+      return;
+    }
+
+    setIsAnalyzing(true);
+    setIsStreaming(true);
+    setError(null);
+    setVideoResult(null);
+    setSelectedFrameIndex(0);
+    setStreamingProgress(0);
+    setStreamingStatus('Starting analysis...');
+    
+    // Initialize empty frame detections array for progressive updates
+    const frameDetections: FrameDetection[] = [];
+    let videoMetadata: VideoAnalysisResult['videoMetadata'] = undefined;
+    let analysisSummary: VideoAnalysisResult['analysisSummary'] = undefined;
+    let videoSummary: VideoAnalysisResult['videoSummary'] = undefined;
+    
+    try {
+      const controller = await streamVideoAnalysis(
+        selectedFile,
+        'mission-' + Date.now(),
+        {
+          onMetadata: (event: VideoMetadataEvent) => {
+            console.log('Video metadata:', event);
+            setStreamingStatus(`Video: ${event.video_metadata.duration_seconds.toFixed(1)}s @ ${event.video_metadata.resolution}`);
+            videoMetadata = event.video_metadata;
+          },
+          
+          onFrameCount: (event: FrameCountEvent) => {
+            console.log('Frame count:', event);
+            setStreamingStatus(`Analyzing ${event.total_frames} frames...`);
+          },
+          
+          onFrame: (event: FrameEvent) => {
+            console.log('Frame result:', event.frame_index + 1);
+            setStreamingProgress(event.progress_percent);
+            setStreamingStatus(`Frame ${event.frame_index + 1}/${event.total_frames} (${event.progress_percent.toFixed(0)}%)`);
+            
+            // Parse the frame result into our detection format
+            const frameResult = event.frame_result;
+            const parsedDetection: FrameDetection = {
+              id: `frame-${event.frame_index}`,
+              scene_overview: frameResult.scene_overview || frameResult.scene_brief || '',
+              time_of_day: frameResult.time_of_day || 'unknown',
+              lighting_conditions: frameResult.lighting_conditions || 'unknown',
+              scene_explanation: frameResult.scene_explanation || frameResult.scene_summary || '',
+              detected_objects: frameResult.detected_objects || {},
+              anomalies_detected: frameResult.anomalies_detected || [],
+              scene_brief: frameResult.scene_brief || frameResult.scene_overview || '',
+              scene_classification: frameResult.scene_classification || 'mixed_other',
+              scene_summary: frameResult.scene_summary || frameResult.scene_explanation || 'No summary available',
+              high_confidence_counts: frameResult.high_confidence_counts || {},
+              primary_objects: frameResult.primary_objects || {},
+              environment: frameResult.environment || {},
+              notable_features: frameResult.notable_features || [],
+              ecological_assessment: '',
+              confidence: frameResult.confidence || 0.85,
+              timestamp: new Date().toISOString(),
+              bounding_boxes: frameResult.bounding_boxes || [],
+              detected_categories: frameResult.detected_categories || [],
+              objects_count: frameResult.objects_count || 0,
+              analysis_method: frameResult.analysis_method,
+              analysis_mode: analysisMode,
+              frame_timestamp: frameResult.frame_timestamp,
+              frame_timestamp_formatted: frameResult.frame_timestamp_formatted,
+              extraction_index: frameResult.extraction_index,
+              is_key_frame: frameResult.is_key_frame,
+              images: frameResult.images ? {
+                original: frameResult.images.original ? `data:image/jpeg;base64,${frameResult.images.original}` : undefined,
+                annotated: frameResult.images.annotated ? `data:image/jpeg;base64,${frameResult.images.annotated}` : undefined,
+                thumbnail: frameResult.images.thumbnail ? `data:image/jpeg;base64,${frameResult.images.thumbnail}` : undefined,
+              } : undefined,
+            };
+            
+            frameDetections.push(parsedDetection);
+            
+            // Update video result progressively
+            setVideoResult({
+              videoMetadata,
+              analysisSummary: analysisSummary || {
+                frames_analyzed: frameDetections.length,
+                unique_frames: frameDetections.length,
+                similar_frames_skipped: 0,
+                key_frames_analyzed: frameDetections.filter(f => f.is_key_frame).length,
+                frame_interval_seconds: 0.5,
+                total_objects_detected: frameDetections.reduce((sum, f) => sum + (f.objects_count || 0), 0),
+                unique_categories: [],
+                primary_analysis_method: frameResult.analysis_method,
+                analysis_quality: 'balanced',
+                deduplication_enabled: true,
+              },
+              videoSummary,
+              aggregatedObjects: {},
+              frameDetections: [...frameDetections],
+            });
+            
+            // Update current detection to the latest frame
+            setDetection(parsedDetection);
+            setSelectedFrameIndex(frameDetections.length - 1);
+          },
+          
+          onSummary: (event: SummaryEvent) => {
+            console.log('Analysis summary:', event);
+            analysisSummary = event.analysis_summary;
+            videoSummary = event.video_summary;
+            setStreamingStatus('Generating summary...');
+            
+            // Final update with complete summary
+            setVideoResult({
+              videoMetadata,
+              analysisSummary: event.analysis_summary,
+              videoSummary: event.video_summary,
+              aggregatedObjects: {},
+              frameDetections: [...frameDetections],
+            });
+            
+            setAnalysisInfo({
+              method: event.analysis_summary?.primary_analysis_method,
+              factors: {
+                frames_analyzed: event.analysis_summary?.frames_analyzed,
+                total_objects: event.analysis_summary?.total_objects_detected,
+              }
+            });
+          },
+          
+          onComplete: (event: CompleteEvent) => {
+            console.log('Analysis complete:', event);
+            setStreamingStatus('Complete!');
+            setStreamingProgress(100);
+            setIsStreaming(false);
+            setIsAnalyzing(false);
+            
+            // Select first frame for display
+            if (frameDetections.length > 0) {
+              setSelectedFrameIndex(0);
+              setDetection(frameDetections[0]);
+            }
+          },
+          
+          onError: (errorMsg: string) => {
+            console.error('Stream error:', errorMsg);
+            setError(errorMsg);
+            setIsStreaming(false);
+            setIsAnalyzing(false);
+          },
+          
+          onProgress: (percent: number) => {
+            setStreamingProgress(percent);
+          },
+        },
+        {
+          frameInterval: 0.5,
+          maxFrames: 30,
+          sensitivity: 'medium',
+          analysisQuality: 'balanced',
+          analysisMode: analysisMode,
+          enableAnomalyDetection: enableAnomalyDetection,
+        }
+      );
+      
+      streamControllerRef.current = controller;
+      
+    } catch (err: any) {
+      setError(err.message || 'Streaming analysis failed');
+      console.error('Streaming error:', err);
+      setIsStreaming(false);
+      setIsAnalyzing(false);
+    }
+  }, [selectedFile, analysisMode, enableAnomalyDetection]);
 
   const handleAnalyze = async () => {
     if (!selectedFile) {
       setError('Please select a file first');
+      return;
+    }
+
+    // Use streaming for video if enabled
+    if (mode === 'VIDEO' && useStreaming) {
+      handleStreamingAnalyze();
       return;
     }
 
@@ -247,6 +458,8 @@ const ObjectDetector: React.FC = () => {
     setSelectedFrameIndex(0);
     setAnnotatedImage(null);
     setOriginalImage(null);
+    setStreamingProgress(0);
+    setStreamingStatus('');
 
     try {
       const formData = new FormData();
@@ -476,9 +689,9 @@ const ObjectDetector: React.FC = () => {
 
   return (
     <div className="w-[92%] mx-auto">
-      {/* Full Page Loader */}
+      {/* Full Page Loader - Not shown during streaming (inline progress instead) */}
       <FullPageLoader
-        isVisible={isAnalyzing}
+        isVisible={isAnalyzing && !isStreaming}
         title={mode === 'VIDEO' ? 'Analyzing Video...' : 'Analyzing Image...'}
         subtitle={mode === 'VIDEO' 
           ? 'Extracting frames and performing comprehensive scene analysis.'
@@ -577,6 +790,29 @@ const ObjectDetector: React.FC = () => {
                   }`} />
                 </button>
               </div>
+              
+              {/* Streaming Toggle - Only for VIDEO mode */}
+              {mode === 'VIDEO' && (
+                <div className="flex items-center justify-between bg-gradient-to-r from-cyan-900/30 to-blue-900/30 border border-cyan-500/30 rounded-lg p-2 mt-2">
+                  <div>
+                    <span className="text-sm text-white flex items-center gap-1">
+                      <PlayIcon size={14} className="text-cyan-400" />
+                      Streaming Analysis
+                    </span>
+                    <p className="text-xs text-gray-400">See results as frames complete</p>
+                  </div>
+                  <button
+                    onClick={() => setUseStreaming(!useStreaming)}
+                    className={`w-12 h-6 rounded-full transition-all cursor-pointer ${
+                      useStreaming ? 'bg-cyan-600' : 'bg-gray-600'
+                    }`}
+                  >
+                    <div className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-all ${
+                      useStreaming ? 'translate-x-6' : 'translate-x-0.5'
+                    }`} />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Smart Analysis Info Box */}
@@ -738,30 +974,61 @@ const ObjectDetector: React.FC = () => {
               )}
             </div>
 
-            {/* Analyze Button */}
-            <button
-              onClick={handleAnalyze}
-              disabled={!selectedFile || isAnalyzing}
-              className={`w-full mt-4 py-3 rounded-lg font-bold text-lg flex items-center justify-center gap-3 transition-all cursor-pointer ${
-                isAnalyzing
-                  ? 'bg-emerald-800 text-emerald-200 cursor-wait'
-                  : !selectedFile
-                  ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
-                  : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
-              }`}
-            >
-              {isAnalyzing ? (
-                <>
-                  <SpinnerIcon size={20} />
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  <SearchIcon size={20} />
-                  Analyze
-                </>
-              )}
-            </button>
+            {/* Streaming Progress Bar */}
+            {isStreaming && (
+              <div className="mt-4 space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-cyan-400 flex items-center gap-2">
+                    <PlayIcon size={14} />
+                    {streamingStatus || 'Streaming...'}
+                  </span>
+                  <span className="text-white font-bold">{streamingProgress.toFixed(0)}%</span>
+                </div>
+                <div className="w-full h-3 bg-gray-800 rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-300 ease-out"
+                    style={{ width: `${streamingProgress}%` }}
+                  />
+                </div>
+                <div className="text-xs text-gray-400 text-center">
+                  Frames are displayed as they complete
+                </div>
+              </div>
+            )}
+
+            {/* Analyze / Stop Button */}
+            <div className="flex gap-2 mt-4">
+              <button
+                onClick={isStreaming ? handleStopStreaming : handleAnalyze}
+                disabled={!selectedFile && !isStreaming}
+                className={`flex-1 py-3 rounded-lg font-bold text-lg flex items-center justify-center gap-3 transition-all cursor-pointer ${
+                  isStreaming
+                    ? 'bg-red-600 hover:bg-red-500 text-white'
+                    : isAnalyzing
+                    ? 'bg-emerald-800 text-emerald-200 cursor-wait'
+                    : !selectedFile
+                    ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
+                }`}
+              >
+                {isStreaming ? (
+                  <>
+                    <StopIcon size={20} />
+                    Stop
+                  </>
+                ) : isAnalyzing ? (
+                  <>
+                    <SpinnerIcon size={20} />
+                    Analyzing...
+                  </>
+                ) : (
+                  <>
+                    <SearchIcon size={20} />
+                    {mode === 'VIDEO' && useStreaming ? 'Stream Analyze' : 'Analyze'}
+                  </>
+                )}
+              </button>
+            </div>
 
             {/* Error Display */}
             {error && (

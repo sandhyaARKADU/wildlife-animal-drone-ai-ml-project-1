@@ -20,6 +20,7 @@ Unlike traditional video analytics that rely solely on ML models limited to trai
 | **Smart Analysis Engine** | Decision Engine auto-selects ML, LLM, or Hybrid mode |
 | **Universal Object Detection** | Detect animals, vehicles, buildings, people, text, and more |
 | **Video Analysis** | Process video streams with activity detection and people tracking |
+| **Streaming Video Analysis** | Real-time SSE streaming - see results as each frame completes |
 | **Multi-Provider LLM** | Gemini, OpenAI GPT-4V, Anthropic Claude with automatic fallback |
 | **Activity Detection** | Zone-based monitoring, intrusion alerts, crowd analysis |
 | **People Counting** | Unique tracking, entry/exit counting, heatmaps, dwell time |
@@ -69,6 +70,7 @@ The system automatically decides the best analysis approach:
 - **v2.0** - Added mangrove health analysis, environment comparison
 - **v3.0** - Smart Analysis Engine, batch processing, cloud storage
 - **v4.0** - Multi-provider LLM, activity detection, people counting, multi-tenancy, billing, enterprise features
+- **v4.1** - Streaming video analysis with Server-Sent Events (SSE) for real-time progressive results
 
 ## Target Users
 

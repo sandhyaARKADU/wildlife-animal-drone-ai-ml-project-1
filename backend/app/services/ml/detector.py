@@ -1,8 +1,15 @@
 """
 Object Detector - YOLO-based universal object detection with enhanced scene analysis
+
+Improved v4.1:
+- Configurable confidence thresholds by use case
+- Sensitivity modes (low, medium, high)
+- Better accuracy with optimized defaults
+- Support for custom trained models
 """
 import io
 from typing import Dict, List, Optional, Any
+from enum import Enum
 
 try:
     import numpy as np
@@ -10,6 +17,71 @@ try:
     _IMAGING_AVAILABLE = True
 except ImportError:
     _IMAGING_AVAILABLE = False
+
+
+class DetectionSensitivity(Enum):
+    """Detection sensitivity modes"""
+    LOW = "low"           # High precision, fewer false positives
+    MEDIUM = "medium"     # Balanced (recommended)
+    HIGH = "high"         # High recall, may have more false positives
+
+
+# Confidence thresholds by sensitivity and use case
+CONFIDENCE_THRESHOLDS = {
+    'general': {
+        DetectionSensitivity.LOW: 0.50,
+        DetectionSensitivity.MEDIUM: 0.35,
+        DetectionSensitivity.HIGH: 0.20,
+    },
+    'wildlife': {
+        DetectionSensitivity.LOW: 0.50,
+        DetectionSensitivity.MEDIUM: 0.35,
+        DetectionSensitivity.HIGH: 0.20,
+    },
+    'security': {
+        DetectionSensitivity.LOW: 0.60,
+        DetectionSensitivity.MEDIUM: 0.40,
+        DetectionSensitivity.HIGH: 0.25,
+    },
+    'cctv': {
+        DetectionSensitivity.LOW: 0.55,
+        DetectionSensitivity.MEDIUM: 0.40,
+        DetectionSensitivity.HIGH: 0.25,
+    },
+    'retail': {
+        DetectionSensitivity.LOW: 0.50,
+        DetectionSensitivity.MEDIUM: 0.35,
+        DetectionSensitivity.HIGH: 0.25,
+    },
+    'survey': {
+        DetectionSensitivity.LOW: 0.45,
+        DetectionSensitivity.MEDIUM: 0.30,
+        DetectionSensitivity.HIGH: 0.18,
+    },
+}
+
+
+def get_confidence_threshold(
+    use_case: str = 'general',
+    sensitivity: str = 'medium'
+) -> float:
+    """
+    Get the recommended confidence threshold.
+    
+    Args:
+        use_case: Use case (general, wildlife, security, cctv, retail, survey)
+        sensitivity: Sensitivity level (low, medium, high)
+    
+    Returns:
+        Confidence threshold (0-1)
+    """
+    try:
+        sens = DetectionSensitivity(sensitivity.lower())
+    except ValueError:
+        sens = DetectionSensitivity.MEDIUM
+    
+    thresholds = CONFIDENCE_THRESHOLDS.get(use_case.lower(), CONFIDENCE_THRESHOLDS['general'])
+    return thresholds.get(sens, 0.35)
 
 
 # COCO class names (80 classes used by YOLO)
@@ -61,21 +133,29 @@ CATEGORY_MAP = {
 class ObjectDetector:
     """Universal object detector using YOLO11 with enhanced scene analysis"""
     
-    def __init__(self, model_manager=None, model_name: str = None):
+    def __init__(
+        self, 
+        model_manager=None, 
+        model_name: str = None,
+        custom_model_path: str = None
+    ):
         """
         Initialize object detector.
         
         Args:
             model_manager: ModelManager instance
             model_name: Specific model to use (yolo11n, yolo11s, yolo11m, yolo11l, yolo11x)
+            custom_model_path: Path to a custom trained model (.pt file)
         """
         if model_manager is None:
             from app.services.ml.model_manager import ModelManager
             model_manager = ModelManager()
         self.model_manager = model_manager
         self.model_name = model_name or 'yolo11m'
+        self.custom_model_path = custom_model_path
         self._model = None
         self._scene_analyzer = None
+        self._custom_classes = None  # Custom class names for trained model
     
     @property
     def scene_analyzer(self):
@@ -88,31 +168,68 @@ class ObjectDetector:
     def _ensure_model(self):
         """Lazy load model"""
         if self._model is None:
-            self._model = self.model_manager.get_model(self.model_name)
+            if self.custom_model_path:
+                # Load custom trained model
+                try:
+                    from ultralytics import YOLO
+                    self._model = YOLO(self.custom_model_path)
+                    # Get custom class names
+                    if hasattr(self._model, 'names'):
+                        self._custom_classes = self._model.names
+                    print(f"Loaded custom model: {self.custom_model_path}")
+                except Exception as e:
+                    print(f"Failed to load custom model, falling back: {e}")
+                    self._model = self.model_manager.get_model(self.model_name)
+            else:
+                self._model = self.model_manager.get_model(self.model_name)
+    
+    def set_custom_model(self, model_path: str, class_names: List[str] = None):
+        """
+        Switch to a custom trained model.
+        
+        Args:
+            model_path: Path to custom model weights
+            class_names: Optional list of class names for the model
+        """
+        self.custom_model_path = model_path
+        self._model = None  # Reset to reload
+        if class_names:
+            self._custom_classes = {i: name for i, name in enumerate(class_names)}
+        self._ensure_model()
     
     def detect(
         self,
         image_data: bytes,
-        min_confidence: float = 0.15,
+        min_confidence: float = None,
+        sensitivity: str = 'medium',
+        use_case: str = 'general',
         classes: Optional[List[int]] = None,
-        include_scene_analysis: bool = True
+        include_scene_analysis: bool = True,
+        iou_threshold: float = 0.45
     ) -> Dict:
         """
         Detect objects in an image with enhanced scene analysis.
         
         Args:
             image_data: Raw image bytes
-            min_confidence: Minimum confidence threshold
+            min_confidence: Minimum confidence threshold (overrides sensitivity)
+            sensitivity: Detection sensitivity (low, medium, high)
+            use_case: Use case for threshold selection (general, wildlife, security, etc.)
             classes: Optional list of class indices to detect
             include_scene_analysis: Whether to include scene analysis
+            iou_threshold: IoU threshold for NMS (Non-Maximum Suppression)
         
         Returns:
-            Detection results dictionary
+            Detection results dictionary with bounding boxes and classifications
         """
         if not _IMAGING_AVAILABLE:
             raise ImportError("Required imaging libraries not available")
         
         self._ensure_model()
+        
+        # Determine confidence threshold
+        if min_confidence is None:
+            min_confidence = get_confidence_threshold(use_case, sensitivity)
         
         # Convert bytes to PIL Image
         image = Image.open(io.BytesIO(image_data))
@@ -128,13 +245,16 @@ class ObjectDetector:
                 print(f"Scene analysis failed: {e}")
                 scene_analysis = {'scene_type': 'unknown'}
         
-        # Run YOLO inference
+        # Run YOLO inference with improved settings
         results = self._model(
             image,
             conf=min_confidence,
+            iou=iou_threshold,
             classes=classes,
             verbose=False,
-            imgsz=640
+            imgsz=640,
+            max_det=300,           # Max detections per image
+            agnostic_nms=False,    # Class-agnostic NMS
         )
         
         # Process results

@@ -13,6 +13,7 @@ This folder contains comprehensive documentation for LLM assistants to understan
 | [CURRENT_STATE.md](./CURRENT_STATE.md) | Recent changes, known issues, pending work, running instructions |
 | [CODE_PATTERNS.md](./CODE_PATTERNS.md) | Code conventions, patterns, naming standards |
 | [QUICK_REFERENCE.md](./QUICK_REFERENCE.md) | Common tasks, debugging tips, useful commands |
+| [ML_TRAINING_GUIDE.md](./ML_TRAINING_GUIDE.md) | **NEW** - ML model training, custom datasets, accuracy improvements |
 | [COMPETITIVE_ANALYSIS_ROADMAP.md](./COMPETITIVE_ANALYSIS_ROADMAP.md) | Competitive analysis, feature gaps, seed funding roadmap |
 
 ## How to Use These Files
@@ -38,11 +39,12 @@ See `COMPETITIVE_ANALYSIS_ROADMAP.md` for competitive positioning and feature ro
 
 - Analyzes images and videos using Hybrid AI (ML + LLM)
 - Auto-selects optimal analysis method via Smart Analysis Engine
+- **Streams video analysis results in real-time** using Server-Sent Events (SSE)
 - Supports multi-provider LLM (Gemini, OpenAI, Anthropic) with automatic failover
 - Provides activity detection, people counting, and security analytics
 - Includes multi-tenancy, billing (Stripe), and GDPR/CCPA compliance
 - Offers batch processing from cloud storage (AWS S3, Azure, Google Cloud, Google Drive)
-- Has 85+ REST API endpoints with Python SDK
+- Has 87+ REST API endpoints with Python SDK
 
 **Target Markets:**
 - Security & Surveillance
@@ -59,7 +61,7 @@ See `COMPETITIVE_ANALYSIS_ROADMAP.md` for competitive positioning and feature ro
 - Billing: Stripe
 - Monitoring: Sentry, Prometheus
 
-**Version:** 4.0.0 (Market Ready Release - January 2026)
+**Version:** 4.1.0 (Streaming Update - February 2026)
 
 ## Key URLs (Development)
 

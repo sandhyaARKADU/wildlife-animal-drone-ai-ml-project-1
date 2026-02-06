@@ -2,7 +2,7 @@
 
 **Enterprise-Grade AI-Powered Video Analytics Platform**
 
-[![Version](https://img.shields.io/badge/version-4.0.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.1.0-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
 [![API](https://img.shields.io/badge/API-85%2B%20endpoints-green.svg)](docs/API_GUIDE.md)
 
@@ -42,13 +42,14 @@
 | Capability | Description |
 |------------|-------------|
 | **Smart Analysis** | Auto-selects ML, LLM, or Hybrid based on image characteristics |
+| **Streaming Video** | Real-time SSE streaming - see results as each frame completes |
 | **Multi-Provider LLM** | Gemini, OpenAI GPT-4V, Anthropic Claude with 99.9% uptime |
 | **Activity Detection** | Zone monitoring, intrusion detection, crowd analysis |
 | **People Analytics** | Counting, tracking, entry/exit, heatmaps, dwell time |
 | **Enterprise Ready** | Multi-tenancy, Stripe billing, GDPR/CCPA compliance |
 | **Cloud Integration** | AWS S3, Azure Blob, Google Cloud, Google Drive |
 | **Batch Processing** | Scheduled jobs, cloud polling, async processing |
-| **Complete API** | 85+ REST endpoints with Python SDK |
+| **Complete API** | 87+ REST endpoints with Python SDK |
 
 ---
 
@@ -176,6 +177,7 @@ results = client.wait_for_job(job.id)
 |----------|--------|-------------|
 | `/api/v1/analyze/image` | POST | Analyze image with auto method selection |
 | `/api/v1/analyze/video` | POST | Analyze video with activity detection |
+| `/api/v1/analyze/video/stream` | POST | **Stream** video analysis with real-time SSE events |
 | `/api/v1/analyze/batch` | POST | Batch analyze multiple images |
 
 ### Security Analytics
@@ -275,6 +277,13 @@ visionai-platform/
 ---
 
 ## Version History
+
+### v4.1.0 (February 2026) - Streaming Update
+- **Streaming video analysis** with Server-Sent Events (SSE)
+- Real-time progressive frame results - no waiting for entire video
+- Live progress bar with percentage completion
+- Cancellable streaming analysis
+- Progressive frame thumbnail display
 
 ### v4.0.0 (January 2026) - Market Ready
 - Multi-provider LLM with automatic failover

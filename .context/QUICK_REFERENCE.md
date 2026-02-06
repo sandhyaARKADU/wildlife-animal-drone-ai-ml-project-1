@@ -146,6 +146,21 @@ curl -X POST http://localhost:5001/api/v1/analyze/image \
   -F "file=@test.jpg" \
   -F "mission_id=test-001"
 
+# Test video analysis (standard - waits for completion)
+curl -X POST http://localhost:5001/api/v1/analyze/video \
+  -F "file=@test.mp4" \
+  -F "mission_id=test-001"
+
+# Test streaming video analysis (SSE - real-time events)
+curl -N -X POST http://localhost:5001/api/v1/analyze/video/stream \
+  -F "file=@test.mp4" \
+  -F "mission_id=test-001" \
+  -F "frame_interval=0.5" \
+  -F "max_frames=30"
+
+# Check streaming status
+curl http://localhost:5001/api/v1/analyze/video/stream/status
+
 # List storage providers
 curl http://localhost:5001/api/v1/storage/providers
 ```

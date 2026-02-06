@@ -127,6 +127,7 @@ except ImportError:
 # Register routers
 from app.api import auth, missions, detections, storage, locations, analysis, ml, environment, reports, batch, privacy, organizations
 from app.api import websocket as ws_api
+from app.api import streaming as streaming_api
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(missions.router, prefix="/api/v1/missions", tags=["Missions"])
@@ -141,6 +142,7 @@ app.include_router(batch.router, prefix="/api/v1/batch", tags=["Batch"])  # Batc
 app.include_router(privacy.router, prefix="/api/v1/privacy", tags=["Privacy"])  # Privacy & compliance API
 app.include_router(organizations.router, prefix="/api/v1/organizations", tags=["Organizations"])  # Multi-tenancy API
 app.include_router(ws_api.router, prefix="/api/v1", tags=["WebSocket"])  # WebSocket API
+app.include_router(streaming_api.router)  # Streaming video analysis API - /api/v1/analyze/video/stream
 
 
 # Setup structured logging

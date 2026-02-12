@@ -153,6 +153,62 @@ class InputValidator:
     MAX_IMAGE_SIZE = 50 * 1024 * 1024  # 50MB
     MAX_VIDEO_SIZE = 500 * 1024 * 1024  # 500MB
     
+    # Maximum image resolution (prevents OOM on huge images)
+    MAX_IMAGE_PIXELS = 4096 * 4096  # ~16 megapixels
+    MAX_IMAGE_DIMENSION = 8192  # Max width or height in pixels
+    
+    @classmethod
+    def validate_image_resolution(cls, image_data: bytes) -> Tuple[int, int]:
+        """
+        Validate image resolution to prevent OOM from extremely large images.
+        
+        Args:
+            image_data: Raw image bytes
+            
+        Returns:
+            Tuple of (width, height)
+            
+        Raises:
+            FileValidationError: If image is too large or invalid
+        """
+        try:
+            from PIL import Image
+            img = Image.open(BytesIO(image_data))
+            width, height = img.size
+            
+            if width > cls.MAX_IMAGE_DIMENSION or height > cls.MAX_IMAGE_DIMENSION:
+                raise FileValidationError(
+                    f"Image dimension too large: {width}x{height}. "
+                    f"Maximum dimension is {cls.MAX_IMAGE_DIMENSION}px.",
+                    error_code="IMAGE_TOO_LARGE"
+                )
+            
+            total_pixels = width * height
+            if total_pixels > cls.MAX_IMAGE_PIXELS:
+                raise FileValidationError(
+                    f"Image resolution too high: {width}x{height} ({total_pixels:,} pixels). "
+                    f"Maximum is {cls.MAX_IMAGE_PIXELS:,} pixels (~16MP).",
+                    error_code="IMAGE_TOO_LARGE"
+                )
+            
+            # Verify format is supported
+            img_format = img.format
+            if img_format and img_format.upper() not in {'JPEG', 'PNG', 'GIF', 'WEBP', 'BMP'}:
+                raise FileValidationError(
+                    f"Unsupported image format: {img_format}",
+                    error_code="UNSUPPORTED_FORMAT"
+                )
+            
+            return width, height
+            
+        except FileValidationError:
+            raise
+        except Exception as e:
+            raise FileValidationError(
+                f"Invalid or corrupt image file: {str(e)}",
+                error_code="INVALID_IMAGE"
+            )
+    
     # Filename patterns
     SAFE_FILENAME_PATTERN = re.compile(r'^[\w\-. ]+$')
     

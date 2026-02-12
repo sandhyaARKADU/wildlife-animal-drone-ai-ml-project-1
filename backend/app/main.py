@@ -1,8 +1,9 @@
 """
 Image/Video Analysis AI - FastAPI Application Main Entry Point
-Enhanced with security middleware and rate limiting
+Enhanced with security middleware, rate limiting, and ML model warm-up
 """
 import os
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +12,9 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from config import settings
 from app.database import engine, Base
+
+# Bootstrap logger (before structlog is configured)
+_startup_logger = logging.getLogger("visionai.startup")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -38,7 +42,7 @@ async def lifespan(app: FastAPI):
     FastAPI lifespan context manager for startup and shutdown events
     """
     # Startup
-    print("Starting Image/Video Analysis AI Backend...")
+    _startup_logger.info("Starting VisionAI Platform Backend...")
     
     # Ensure upload directories exist
     os.makedirs(settings.UPLOAD_FOLDER, exist_ok=True)
@@ -51,16 +55,19 @@ async def lifespan(app: FastAPI):
     # Log startup info
     try:
         db_info = settings.sync_database_url.split('@')[1] if '@' in settings.sync_database_url else 'local'
-    except:
+    except Exception:
         db_info = 'configured'
     
-    print(f"[OK] Database connected: {db_info}")
-    print(f"[OK] Upload folders created: {settings.UPLOAD_FOLDER}, {settings.THUMBNAIL_FOLDER}")
-    print(f"[OK] Environment: {settings.ENVIRONMENT}")
-    print(f"[OK] Debug mode: {settings.DEBUG}")
-    print(f"[OK] Security middleware: Enabled")
-    print(f"[OK] Analysis Engine: Decision Engine + ML/LLM Orchestrator")
-    print(f"[OK] Batch Processing: Available at /api/v1/batch")
+    _startup_logger.info(f"Database connected: {db_info}")
+    _startup_logger.info(f"Upload folders: {settings.UPLOAD_FOLDER}, {settings.THUMBNAIL_FOLDER}")
+    _startup_logger.info(f"Environment: {settings.ENVIRONMENT}")
+    _startup_logger.info(f"Debug mode: {settings.DEBUG}")
+    _startup_logger.info("Security middleware: Enabled")
+    _startup_logger.info("Analysis Engine: Decision Engine + ML/LLM Orchestrator")
+    _startup_logger.info("Batch Processing: Available at /api/v1/batch")
+    
+    # Warm up ML models to eliminate cold-start latency
+    _warmup_ml_models()
     
     # Initialize batch scheduler (optional - can be started manually)
     # Uncomment the following to enable automatic storage polling:
@@ -69,12 +76,12 @@ async def lifespan(app: FastAPI):
     # scheduler = get_batch_scheduler()
     # scheduler.add_polling_task("default-poll", "Default Storage Poll", interval_seconds=300)
     # scheduler.start(SessionLocal)
-    # print("[OK] Batch Scheduler: Started")
+    # _startup_logger.info("Batch Scheduler: Started")
     
     yield
     
     # Shutdown
-    print("Shutting down Image/Video Analysis AI Backend...")
+    _startup_logger.info("Shutting down VisionAI Platform Backend...")
     
     # Stop batch scheduler if running
     try:
@@ -82,9 +89,30 @@ async def lifespan(app: FastAPI):
         scheduler = get_batch_scheduler()
         if scheduler.is_running():
             scheduler.stop()
-            print("[OK] Batch Scheduler: Stopped")
+            _startup_logger.info("Batch Scheduler: Stopped")
     except Exception:
         pass
+
+
+def _warmup_ml_models():
+    """
+    Pre-load ML models on startup to eliminate cold-start latency.
+    Loads yolo11n (fast, for decision engine) and yolo11l (main detector).
+    """
+    try:
+        from app.services.ml.model_manager import ModelManager
+        manager = ModelManager()
+        
+        # Load the fast model used by decision engine
+        manager.get_model('yolo11n')
+        _startup_logger.info("ML model warm-up: yolo11n loaded (decision engine)")
+        
+        # Load the main detection model (upgraded to yolo11l for better accuracy)
+        manager.get_model('yolo11l')
+        _startup_logger.info("ML model warm-up: yolo11l loaded (main detector)")
+        
+    except Exception as e:
+        _startup_logger.warning(f"ML model warm-up failed (non-critical): {e}")
 
 
 # Create FastAPI application
@@ -115,14 +143,14 @@ try:
     from app.middleware.rate_limiter import setup_rate_limiter
     setup_rate_limiter(app)
 except ImportError:
-    print("[INFO] Rate limiting disabled - slowapi not installed")
+    _startup_logger.info("Rate limiting disabled - slowapi not installed")
 
 # Setup request logging middleware
 try:
     from app.middleware.request_logger import setup_request_logging
     setup_request_logging(app, log_bodies=settings.DEBUG, slow_threshold_ms=2000.0)
 except ImportError:
-    print("[INFO] Request logging disabled - middleware not available")
+    _startup_logger.info("Request logging disabled - middleware not available")
 
 # Register routers
 from app.api import auth, missions, detections, storage, locations, analysis, ml, environment, reports, batch, privacy, organizations
@@ -150,17 +178,17 @@ try:
     from app.observability.logging import setup_logging
     log_level = "DEBUG" if settings.DEBUG else "INFO"
     setup_logging(log_level=log_level, json_format=not settings.DEBUG)
-    print(f"[OK] Structured logging enabled (level={log_level})")
+    _startup_logger.info(f"Structured logging enabled (level={log_level})")
 except ImportError:
-    print("[INFO] Structured logging disabled - structlog not installed")
+    _startup_logger.info("Structured logging disabled - structlog not installed")
 
 # Setup Sentry error tracking (production)
 try:
     from app.observability.sentry import setup_sentry
     if setup_sentry():
-        print("[OK] Sentry error tracking enabled")
+        _startup_logger.info("Sentry error tracking enabled")
 except ImportError:
-    print("[INFO] Sentry not available - error tracking disabled")
+    _startup_logger.info("Sentry not available - error tracking disabled")
 
 
 # Health check endpoint
@@ -316,19 +344,11 @@ if __name__ == "__main__":
     host = os.getenv('HOST', settings.HOST)
     reload = settings.DEBUG
     
-    print(f"""
-╔══════════════════════════════════════════════════════════════╗
-║       Image/Video Analysis AI - Backend API Server           ║
-║                    Powered by FastAPI                        ║
-╠══════════════════════════════════════════════════════════════╣
-║  Server running at: http://{host}:{port}                    ║
-║  API Base URL: http://localhost:{port}/api/v1                  ║
-║  API Docs: http://localhost:{port}/api/docs                    ║
-║  Health Check: http://localhost:{port}/health                  ║
-║  Environment: {settings.ENVIRONMENT.ljust(47)}║
-║  Debug/Reload: {str(reload).ljust(46)}║
-╚══════════════════════════════════════════════════════════════╝
-    """)
+    _startup_logger.info(
+        f"VisionAI Platform API Server | http://{host}:{port} | "
+        f"Docs: http://localhost:{port}/api/docs | "
+        f"Env: {settings.ENVIRONMENT} | Debug: {reload}"
+    )
     
     uvicorn.run(
         "app.main:app",

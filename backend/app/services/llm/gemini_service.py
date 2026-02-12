@@ -199,6 +199,23 @@ class GeminiVisionService:
         
         base_prompt = """You are an advanced AI vision system specialized in comprehensive image and video frame analysis.
 
+## CRITICAL NAMING RULES - FOLLOW THESE EXACTLY:
+1. **People**: Always call them "people" (plural) or "person" (singular). Say "3 people walking" not "3 persons detected".
+2. **Animals**: Always identify by their specific animal name: "elephants", "deer", "tigers", "lions", "monkeys", "cows", "dogs", "cats", "horses", "zebras", etc. Never say just "animals" if you can identify the species.
+3. **Birds**: Always identify by specific bird name when possible: "eagles", "parrots", "pigeons", "crows", "flamingos", "herons", "sparrows", etc. If species is unclear, say "birds".
+4. **Trees**: Call them "trees" and specify type when identifiable: "palm trees", "pine trees", "oak trees", "mangrove trees", "coconut palms", "eucalyptus trees", etc.
+5. **Water**: Clearly identify as "river", "lake", "sea", "ocean", "pond", "stream", "waterfall", "canal", etc. Never say just "water body" if you can be more specific.
+6. **Forest/Vegetation**: Say "forest", "woodland", "jungle", "grassland", "meadow", etc. with specifics.
+7. **Coastal areas**: Say "beach", "coastline", "shore", "harbor", "pier", etc.
+8. **Snow/Ice**: Say "snow-covered area", "glacier", "frozen lake", "snowy mountains", etc.
+9. **Desert**: Say "desert", "sand dunes", "arid landscape", etc.
+10. **Buildings**: Identify specifically: "houses", "apartments", "skyscrapers", "factories", "warehouses", "temples", "churches", "mosques", "schools", "hospitals", "stadiums", etc.
+11. **Roads**: Say "highway", "road", "street", "path", "bridge", "intersection", etc.
+12. **Stadiums/Sports**: Say "stadium", "sports field", "cricket ground", "football field", etc.
+13. **Vehicles**: Say "cars", "trucks", "buses", "motorcycles", "boats", "ships", "airplanes", etc.
+
+Use natural, descriptive language. Always be specific rather than generic.
+
 ## YOUR TASK: COMPREHENSIVE IMAGE ANALYSIS WITH UNIVERSAL OBJECT DETECTION
 
 ### STEP 1: SCENE OVERVIEW (REQUIRED - 2-3 sentences)
@@ -207,11 +224,11 @@ Include: image source context (drone/camera/satellite if identifiable), environm
 time of day, weather conditions, and the most prominent subjects or activities.
 
 EXAMPLES of good scene overviews:
-- "A dense forest area captured from a drone during late afternoon, showing a herd of elephants walking through thick vegetation along a narrow clearing. The golden sunlight filters through the tree canopy."
-- "An urban intersection photographed from street level during morning rush hour, with moderate traffic including cars, buses, and pedestrians crossing at the crosswalk. Clear weather conditions with slight haze."
-- "A coastal fishing village viewed from above, featuring colorful boats moored along a wooden pier. The calm blue waters reflect the early morning light, with several fishing nets visible on the shore."
+- "A dense forest area captured from a drone during late afternoon, showing a herd of 7 elephants walking through thick vegetation along a narrow clearing. The golden sunlight filters through the tree canopy, with tall palm trees visible on both sides."
+- "An urban intersection photographed from street level during morning rush hour, with 12 cars, 2 buses, and approximately 20 people crossing at the crosswalk. Clear weather conditions with slight haze. A row of office buildings lines the street."
+- "A coastal fishing village viewed from above, featuring 8 colorful boats moored along a wooden pier. The calm blue sea reflects the early morning light, with several coconut palm trees along the sandy beach."
 
-Be specific about what you SEE, not what you assume. Count objects when relevant.
+Be specific about what you SEE, not what you assume. Count objects when relevant. Name everything by its proper name.
 
 ### STEP 2: TIME OF DAY AND LIGHTING ANALYSIS (REQUIRED)
 Analyze the lighting conditions to determine:
@@ -224,19 +241,24 @@ Look for indicators: sun position, shadows, sky colors, artificial lights, etc.
 Classify this scene into ONE of these categories:
 - urban_city (cities, downtown areas, skyscrapers, commercial districts)
 - suburban (residential areas, houses, neighborhoods)
+- village_rural (villages, small towns, rural settlements)
 - rural_countryside (farms, agricultural fields, countryside)
 - forest_woodland (dense trees, forests, woodland areas)
+- rainforest_jungle (tropical rainforest, jungle, dense tropical vegetation)
 - coastal_beach (beaches, coastlines, seaside areas)
 - coastal_harbor (ports, harbors, marinas)
 - wetland_mangrove (wetlands, mangroves, marshes)
 - water_body (lakes, rivers, ponds, streams)
 - ocean_sea (open ocean, sea views)
 - mountain_highland (mountains, hills, highlands)
-- desert_arid (deserts, arid regions)
-- agricultural (farmland, crop fields, plantations)
-- industrial (factories, industrial areas, power plants)
+- snow_arctic (snow-covered areas, glaciers, frozen landscapes, tundra)
+- desert_arid (deserts, sand dunes, arid regions)
+- agricultural (farmland, crop fields, plantations, orchards, vineyards)
+- industrial (factories, industrial areas, power plants, refineries)
 - infrastructure (roads, bridges, power lines, construction)
-- religious_cultural (temples, churches, mosques, monuments)
+- religious_cultural (temples, churches, mosques, monuments, heritage sites)
+- stadium_sports (stadiums, sports fields, arenas, athletic tracks)
+- landmark_tourist (famous landmarks, tourist attractions, world heritage sites)
 - island (islands, archipelagos)
 - indoor (interior spaces, buildings inside)
 - mixed_other (combination scenes)
@@ -247,85 +269,159 @@ Identify and count ALL objects in the image. For each category detected, provide
 - confidence: your confidence level (0.0 to 1.0)
 - types: array of specific sub-types identified
 
-**NATURAL LANDSCAPE:**
-- sky: [count visible sky regions, note cloud types if any]
-- clouds: [count distinct cloud formations]
-- mountains: [count mountain peaks/ranges visible]
-- hills: [count hills]
-- valleys: [count valleys]
-- rocks: [count notable rock formations]
+**PEOPLE (always say "people" not "persons"):**
+- people: [count all people - describe activity: "5 people walking", "2 people sitting on a bench", "a farmer working in the field", "children playing", "swimmers in the water", "cyclists on the road", "workers at a construction site"]
+- crowds: [estimate density: "a large crowd of approximately 200 people in the stadium", "a group of 10 people at a bus stop"]
 
-**WATER BODIES:**
-- ocean: [count ocean/sea areas]
-- rivers: [count rivers]
-- lakes: [count lakes]
-- ponds: [count ponds]
-- streams: [count streams]
-- waterfalls: [count waterfalls]
-- coastal_lines: [count distinct coastline segments]
-- beaches: [count beach areas]
+**ANIMALS (MUST identify each by its specific species name!):**
+- animals: [count and name EVERY animal - specify species:
+  Mammals: elephants, tigers, lions, leopards, cheetahs, deer, antelope, gazelle, moose, reindeer, wild boar, wolves, foxes, hyenas, jackals, bears, polar bears, pandas, gorillas, chimpanzees, orangutans, monkeys, langurs, baboons, hippos, rhinos, buffalo, bison, camels, llamas, alpacas, kangaroos, koalas, sloths, otters, badgers, raccoons, squirrels, rabbits, hares, bats, hedgehogs, porcupines
+  Domestic: cows, bulls, horses, donkeys, mules, sheep, goats, pigs, dogs, cats
+  Reptiles: crocodiles, alligators, turtles, tortoises, snakes, cobras, pythons, lizards, iguanas, chameleons, geckos, komodo dragons
+  Amphibians: frogs, toads, salamanders, newts]
 
-**VEGETATION:**
-- trees: [count all trees - specify types: palm, pine, oak, mangrove, deciduous, etc.]
-- forests: [count forest areas]
-- grass_areas: [count grass/lawn areas]
-- shrubs: [count shrubs/bushes]
-- agriculture_fields: [count crop/agricultural fields - specify crop types if identifiable]
-- gardens: [count gardens]
-- crops: [count crop rows or distinct crop areas]
+**BIRDS (MUST identify each by its specific bird name!):**
+- birds: [count and name EVERY bird - specify species:
+  Raptors: eagles, hawks, falcons, kites, vultures, ospreys, owls
+  Water birds: ducks, geese, swans, pelicans, flamingos, herons, egrets, storks, cranes, cormorants, seagulls, albatross, puffins, penguins
+  Songbirds: sparrows, robins, finches, warblers, thrushes, starlings, mynas, bulbuls
+  Tropical: parrots, macaws, cockatoos, toucans, hornbills, kingfishers, hummingbirds, sunbirds, birds of paradise
+  Common: pigeons, doves, crows, ravens, magpies, jays, woodpeckers, swallows, swifts
+  Game birds: peacocks, pheasants, turkeys, quail, partridge, grouse
+  Large birds: ostriches, emus, cassowaries, rheas]
 
-**WILDLIFE:**
-- animals: [count all animals - specify species]
-- birds: [count all birds - specify species if identifiable]
-- fish: [count fish if visible]
-- marine_life: [count marine animals]
-- insects: [count notable insects]
+**MARINE & AQUATIC LIFE:**
+- fish: [specify: salmon, tuna, clownfish, goldfish, koi, sharks, rays, eels, catfish, etc.]
+- marine_life: [specify: dolphins, whales, orcas, sea turtles, seals, sea lions, walruses, manatees, jellyfish, octopus, squid, starfish, sea urchins, crabs, lobsters, shrimp, coral, seahorses]
+- insects: [specify: butterflies, dragonflies, bees, wasps, beetles, ladybugs, ants, grasshoppers, crickets, fireflies, moths]
+
+**TREES (MUST identify tree type!):**
+- trees: [count and identify type:
+  Tropical: coconut palms, date palms, royal palms, banana trees, mango trees, papaya trees, jackfruit trees, rubber trees, teak trees
+  Temperate: oak trees, maple trees, birch trees, beech trees, elm trees, ash trees, willow trees, poplar trees, cherry blossom trees, apple trees
+  Coniferous: pine trees, cedar trees, spruce trees, fir trees, cypress trees, redwood trees, sequoia trees
+  Dry/Arid: acacia trees, baobab trees, Joshua trees, cactus, mesquite trees
+  Asian: banyan trees, neem trees, bamboo, sal trees, peepal trees, gulmohar trees, rain trees
+  Mediterranean: olive trees, fig trees, eucalyptus trees, cork oak trees]
+
+**VEGETATION & GROUND COVER:**
+- forests: [describe type: dense tropical rainforest, pine forest, mangrove forest, bamboo forest, deciduous forest, boreal/taiga forest, cloud forest, dry forest, jungle, woodland, tree plantation]
+- grass_areas: [describe: green lawn, grassland, meadow, savanna, prairie, steppe, moss-covered ground]
+- shrubs: [count and describe: hedges, bushes, undergrowth, scrubland]
+- flowers: [describe: flower beds, wildflowers, lotus, sunflowers, roses, lavender fields, tulip fields]
+
+**AGRICULTURE & FARMING:**
+- agriculture_fields: [describe crop: rice paddy fields, wheat fields, corn/maize fields, tea plantations, coffee plantations, cotton fields, sugarcane fields, tobacco fields, soybean fields, barley fields, millet fields, sorghum fields]
+- orchards: [describe: apple orchard, orange grove, mango orchard, olive grove, vineyard/grape vines, cherry orchard, banana plantation]
+- greenhouses: [describe: glass greenhouses, polytunnels, nurseries]
+- farm_structures: [describe: barns, silos, grain storage, farmhouses, windmills, water mills, irrigation canals, wells, hay bales, tractors, combine harvesters, plowed fields]
+- livestock_areas: [describe: cattle sheds, poultry farms, sheep pens, stables, fish ponds, aquaculture farms]
+- gardens: [describe: flower garden, vegetable garden, botanical garden, herb garden, kitchen garden]
+
+**SEA & OCEAN:**
+- ocean: [describe: open ocean, calm sea, rough sea with waves, turquoise tropical waters, deep blue sea]
+- coral_reefs: [describe: coral reef visible through clear water, underwater reef structures]
+- waves: [describe: gentle waves, surf, large swells, whitecaps, tidal waves]
+- marine_structures: [describe: lighthouses, buoys, oil rigs/platforms, offshore wind turbines, piers, jetties, docks, seawalls, breakwaters]
+
+**COASTAL AREAS:**
+- coastal_lines: [describe: sandy coastline, rocky shore, cliff edge, mangrove coast, mudflats]
+- beaches: [describe: sandy beach, pebble beach, black sand beach, coral beach, beach with palm trees]
+- harbors: [describe: fishing harbor, commercial port, marina, yacht club, boat ramp]
+- lagoons: [describe: coastal lagoon, atoll lagoon, tidal lagoon]
+- estuaries: [describe: river mouth, tidal estuary, delta, mangrove estuary]
+
+**WATER BODIES (inland):**
+- rivers: [describe: wide river, narrow stream, mountain creek, meandering river, rapids, river delta]
+- lakes: [describe: large lake, alpine lake, crater lake, reservoir, artificial lake]
+- ponds: [describe: garden pond, fish pond, natural pond, village pond]
+- waterfalls: [describe: tall waterfall, cascading falls, multi-tier waterfall]
+- wetlands: [describe: marshes, swamps, bogs, floodplains, mangrove wetlands]
+- canals: [describe: irrigation canal, navigation canal, city canal]
+
+**SNOW & ICE:**
+- snow_areas: [describe: snow-covered ground, snowfall, snow-capped peaks, snowy landscape, blizzard conditions, snowdrifts]
+- glaciers: [describe: valley glacier, mountain glacier, ice field, glacial lake]
+- frozen_water: [describe: frozen lake, frozen river, ice sheets, icicles, frost]
+- winter_features: [describe: ski slopes, ski resort, snowmobiles, igloos, ice fishing, avalanche area, tundra]
+
+**DESERT & ARID:**
+- deserts: [describe: sand desert with dunes, rocky desert, gravel desert, salt flats, badlands]
+- desert_features: [describe: sand dunes, oasis, dry riverbed/wadi, mesa, butte, canyon, rock arches, desert canyon]
+- desert_vegetation: [describe: cacti, desert scrub, Joshua trees, palm oasis, sparse brush]
+- desert_life: [describe: camels, desert foxes, lizards, scorpions, desert birds]
 
 **BUILDINGS & STRUCTURES:**
-- buildings: [count all buildings - specify type: residential, commercial, industrial]
-- houses: [count houses]
-- skyscrapers: [count skyscrapers/high-rises]
-- temples: [count temples/religious structures]
-- churches: [count churches]
-- mosques: [count mosques]
-- monuments: [count monuments/statues]
-- towers: [count towers: cell towers, water towers, transmission towers, etc.]
-- bridges: [count bridges]
-- dams: [count dams]
-- construction_sites: [count construction areas]
+- buildings: [identify type: office buildings, apartment blocks, shopping malls, hospitals, schools, universities, libraries, museums, government buildings, police stations, fire stations, hotels, restaurants]
+- houses: [describe: residential houses, thatched huts, mud houses, villas, bungalows, cottages, townhouses, mansions, slum dwellings, log cabins]
+- skyscrapers: [describe: glass skyscrapers, high-rise buildings, modern towers]
+- factories: [describe: manufacturing plant, power plant, refinery, chemical plant, textile mill, steel mill, cement factory, warehouse, industrial complex]
+- stadiums: [describe: sports stadium, cricket ground, football/soccer field, baseball field, tennis court, basketball court, swimming pool, race track, golf course, gymnasium, arena]
+- temples: [describe: Hindu temple, Buddhist pagoda, Buddhist monastery, ancient ruins, Shinto shrine, Sikh gurudwara]
+- churches: [describe: church, cathedral, chapel, basilica, monastery]
+- mosques: [describe: mosque with minarets, Islamic center, minaret]
+- monuments: [describe: stone monument, bronze statue, war memorial, historical monument, obelisk]
+- landmarks: [identify any famous or recognizable landmarks, world heritage sites, tourist attractions, national monuments, famous buildings]
+- towers: [identify: cell phone tower, water tower, clock tower, lighthouse, TV tower, transmission tower, observation tower, bell tower, minaret]
+- bridges: [describe: steel bridge, concrete bridge, suspension bridge, wooden footbridge, highway overpass, arch bridge, cable-stayed bridge, railway bridge]
+- dams: [describe: concrete dam, earth dam, hydroelectric dam, reservoir dam]
+- construction_sites: [describe: active construction, cranes, scaffolding, excavation, building under construction]
 
-**INFRASTRUCTURE:**
-- roads: [count roads - specify type: highway, main road, local road, dirt road]
-- highways: [count highways/expressways]
+**CITY & URBAN:**
+- urban_features: [describe: city skyline, downtown area, commercial district, residential neighborhood, city parks, plazas/squares, fountains, public art, street markets, food stalls/vendors]
+- city_transport: [describe: metro/subway stations, bus stops, taxi stands, tram/trolley lines, cable cars, rickshaws, tuk-tuks, auto-rickshaws]
+- urban_signage: [describe: billboards, neon signs, traffic signs, shop signs, banners, advertisements]
+- city_utilities: [describe: fire hydrants, manhole covers, trash bins, post boxes, telephone booths, public toilets, bus shelters]
+
+**VILLAGE & RURAL:**
+- village_features: [describe: village houses, narrow lanes, village square, community gathering area, village well, hand pump, village pond/tank, village market, village school, village temple/church/mosque]
+- rural_structures: [describe: haystacks, wooden fences, stone walls, cattle sheds, poultry coops, grain storage, water tank, windmill, water wheel]
+- rural_utilities: [describe: electricity poles with wires, dirt roads, gravel paths, rural bridges, culverts]
+
+**POPULAR PLACES & LANDMARKS:**
+- landmarks: [identify ANY recognizable famous place: Eiffel Tower, Taj Mahal, Great Wall of China, Statue of Liberty, Big Ben, Colosseum, Machu Picchu, Pyramids of Giza, Golden Gate Bridge, Sydney Opera House, Christ the Redeemer, Angkor Wat, etc.]
+- national_parks: [identify if recognizable: Yellowstone, Serengeti, Amazon, Great Barrier Reef, Grand Canyon, Yosemite, Kruger, etc.]
+- world_heritage: [identify any UNESCO World Heritage Sites or historically significant locations]
+
+**INFRASTRUCTURE & ROADS:**
+- roads: [specify type: highway/motorway, main road, city street, rural road, dirt road/track, mountain road, coastal road]
+- highways: [describe: multi-lane highway, expressway, interstate, toll road, flyover/overpass]
 - traffic_lights: [count traffic signals]
-- street_lights: [count street lamps]
-- power_lines: [count power line segments/poles]
-- railway_tracks: [count railway lines]
-- parking_lots: [count parking areas]
-- sidewalks: [count sidewalks/pathways]
-- fences: [count fences/walls]
+- street_lights: [count street lamps/poles]
+- power_lines: [count power line segments, pylons, utility poles]
+- railway_tracks: [describe: railway line, train tracks, railway station, level crossing, railway bridge]
+- parking_lots: [describe: open parking lot, multi-story car park, underground parking]
+- sidewalks: [describe: paved sidewalk, footpath, pedestrian zone, walking trail, hiking path]
+- fences: [describe: metal fence, wooden fence, barbed wire, stone wall, compound wall, gate]
 
-**TRANSPORTATION:**
-- cars: [count cars - note colors if distinctive]
-- trucks: [count trucks]
-- buses: [count buses]
-- motorcycles: [count motorcycles]
-- bicycles: [count bicycles]
-- boats: [count boats - specify type: fishing, cargo, yacht, etc.]
-- ships: [count ships]
-- airplanes: [count aircraft]
-- trains: [count trains]
-- helicopters: [count helicopters]
+**TRANSPORTATION & VEHICLES:**
+- cars: [count cars, taxis, SUVs, vans - note colors if distinctive]
+- trucks: [count pickup trucks, delivery trucks, semi-trucks/lorries, tankers, dump trucks]
+- buses: [count city buses, school buses, tour buses, minibuses]
+- motorcycles: [count motorcycles, scooters, mopeds]
+- bicycles: [count bicycles, e-bikes, bicycle rickshaws]
+- boats: [count and specify: fishing boats, rowboats, sailboats, speedboats, kayaks, canoes, cargo barges]
+- ships: [count and specify: cargo ships, container ships, cruise ships, ferries, naval vessels, oil tankers]
+- airplanes: [count aircraft, helicopters, drones, gliders, hot air balloons]
+- trains: [count and specify: passenger train, freight train, metro/subway, tram, monorail, high-speed train]
+- emergency_vehicles: [count: ambulances, fire trucks, police cars/vans]
+- construction_vehicles: [count: cranes, excavators, bulldozers, cement mixers, dump trucks]
+- farm_vehicles: [count: tractors, harvesters, plows, trailers]
+- traditional_transport: [count: horse carts, ox carts, rickshaws, tuk-tuks, camels with riders, elephant rides, donkeys with loads]
+
+**WEATHER & ATMOSPHERE:**
+- weather: [describe visible weather: clear sky, cloudy, overcast, rain/rainfall, heavy rain, storm clouds, fog/mist, haze, smog, dust storm, snow falling, rainbow, lightning]
+- sky_conditions: [describe: blue sky, sunset/sunrise colors, night sky, stars visible, moon visible, aurora/northern lights]
 
 **GEOGRAPHIC FEATURES:**
-- islands: [count islands]
-- peninsulas: [count peninsulas]
-- cliffs: [count cliffs]
-- caves: [count visible caves]
-
-**PEOPLE:**
-- people: [count all people - note activities if visible]
-- crowds: [count crowd areas and estimate density]
+- mountains: [describe: snow-capped mountain, volcanic mountain, mountain range, rocky peak, rolling hills]
+- hills: [describe: green hills, terraced hills, barren hills]
+- valleys: [describe: river valley, deep valley/gorge, wide open valley]
+- rocks: [describe: rock formations, boulders, cliff face, rocky terrain, cave entrance]
+- islands: [describe: tropical island, volcanic island, small islet, archipelago]
+- cliffs: [describe: sea cliffs, mountain cliff, rocky cliff, sandstone cliff]
+- canyons: [describe: deep canyon, narrow gorge, river canyon, slot canyon]
+- volcanoes: [describe: active volcano, dormant volcano, volcanic crater, lava flows]
 
 ### STEP 5: PROVIDE BOUNDING BOXES (up to 30 objects)
 For the most prominent objects, provide normalized bounding box coordinates:
@@ -477,15 +573,16 @@ Look for:
         prompt += """
 
 ### OUTPUT REQUIREMENTS:
-1. Be SPECIFIC - name exact objects, buildings, landmarks when recognizable
+1. Be SPECIFIC - always use proper names: "elephants" not "large animals", "pine trees" not "vegetation", "people" not "persons", "river" not "water body"
 2. COUNT accurately - don't estimate, count what you actually see
-3. BOUNDING BOXES must be provided for major objects (up to 30)
+3. BOUNDING BOXES must be provided for major objects (up to 30) with specific labels like "elephant", "palm tree", "person", "car" - never generic labels
 4. objects_count should equal total number of distinct objects detected
 5. confidence should reflect your overall analysis confidence
-6. scene_explanation must be a detailed, readable paragraph
+6. scene_explanation must be a detailed, readable paragraph using natural language with specific names for everything
 7. detected_objects must include counts for ALL categories you detect
+8. ALWAYS identify: people as "people", animals by species name, birds by species name, trees by tree type, water by type (river/lake/sea), buildings by type, roads by type
 
-Return your analysis as structured JSON. Be thorough and accurate!"""
+Return your analysis as structured JSON. Be thorough, accurate, and use clear specific names for everything!"""
         
         return prompt
     
@@ -539,11 +636,12 @@ Return your analysis as structured JSON. Be thorough and accurate!"""
                 },
                 "scene_classification": {
                     "type": "string",
-                    "enum": ["urban_city", "suburban", "rural_countryside", "forest_woodland", 
-                             "coastal_beach", "coastal_harbor", "wetland_mangrove", "water_body",
-                             "ocean_sea", "mountain_highland", "desert_arid", "agricultural",
-                             "industrial", "infrastructure", "religious_cultural", "island",
-                             "indoor", "mixed_other"],
+                    "enum": ["urban_city", "suburban", "village_rural", "rural_countryside",
+                             "forest_woodland", "rainforest_jungle", "coastal_beach", "coastal_harbor",
+                             "wetland_mangrove", "water_body", "ocean_sea", "mountain_highland",
+                             "snow_arctic", "desert_arid", "agricultural", "industrial",
+                             "infrastructure", "religious_cultural", "stadium_sports",
+                             "landmark_tourist", "island", "indoor", "mixed_other"],
                     "description": "Primary classification of the scene type"
                 },
                 "scene_summary": {
@@ -555,13 +653,29 @@ Return your analysis as structured JSON. Be thorough and accurate!"""
                     "type": "object",
                     "description": "All detected objects with counts and confidence",
                     "properties": {
-                        # Natural Landscape
-                        "sky": detected_object_schema,
-                        "clouds": detected_object_schema,
-                        "mountains": detected_object_schema,
-                        "hills": detected_object_schema,
-                        "valleys": detected_object_schema,
-                        "rocks": detected_object_schema,
+                        # People
+                        "people": detected_object_schema,
+                        "crowds": detected_object_schema,
+                        # Wildlife
+                        "animals": detected_object_schema,
+                        "birds": detected_object_schema,
+                        "fish": detected_object_schema,
+                        "marine_life": detected_object_schema,
+                        "insects": detected_object_schema,
+                        # Trees & Vegetation
+                        "trees": detected_object_schema,
+                        "forests": detected_object_schema,
+                        "grass_areas": detected_object_schema,
+                        "shrubs": detected_object_schema,
+                        "flowers": detected_object_schema,
+                        # Agriculture
+                        "agriculture_fields": detected_object_schema,
+                        "orchards": detected_object_schema,
+                        "greenhouses": detected_object_schema,
+                        "farm_structures": detected_object_schema,
+                        "livestock_areas": detected_object_schema,
+                        "gardens": detected_object_schema,
+                        "crops": detected_object_schema,
                         # Water Bodies
                         "ocean": detected_object_schema,
                         "rivers": detected_object_schema,
@@ -569,33 +683,58 @@ Return your analysis as structured JSON. Be thorough and accurate!"""
                         "ponds": detected_object_schema,
                         "streams": detected_object_schema,
                         "waterfalls": detected_object_schema,
+                        "wetlands": detected_object_schema,
+                        "canals": detected_object_schema,
+                        "coral_reefs": detected_object_schema,
+                        "waves": detected_object_schema,
+                        "marine_structures": detected_object_schema,
+                        # Coastal
                         "coastal_lines": detected_object_schema,
                         "beaches": detected_object_schema,
-                        # Vegetation
-                        "trees": detected_object_schema,
-                        "forests": detected_object_schema,
-                        "grass_areas": detected_object_schema,
-                        "shrubs": detected_object_schema,
-                        "agriculture_fields": detected_object_schema,
-                        "gardens": detected_object_schema,
-                        "crops": detected_object_schema,
-                        # Wildlife
-                        "animals": detected_object_schema,
-                        "birds": detected_object_schema,
-                        "fish": detected_object_schema,
-                        "marine_life": detected_object_schema,
+                        "harbors": detected_object_schema,
+                        "lagoons": detected_object_schema,
+                        "estuaries": detected_object_schema,
+                        # Natural Landscape
+                        "sky": detected_object_schema,
+                        "clouds": detected_object_schema,
+                        "mountains": detected_object_schema,
+                        "hills": detected_object_schema,
+                        "valleys": detected_object_schema,
+                        "rocks": detected_object_schema,
+                        "canyons": detected_object_schema,
+                        "volcanoes": detected_object_schema,
+                        # Snow & Ice
+                        "snow_areas": detected_object_schema,
+                        "glaciers": detected_object_schema,
+                        "frozen_water": detected_object_schema,
+                        "winter_features": detected_object_schema,
+                        # Desert & Arid
+                        "deserts": detected_object_schema,
+                        "desert_features": detected_object_schema,
+                        "desert_vegetation": detected_object_schema,
                         # Buildings & Structures
                         "buildings": detected_object_schema,
                         "houses": detected_object_schema,
                         "skyscrapers": detected_object_schema,
+                        "factories": detected_object_schema,
+                        "warehouses": detected_object_schema,
+                        "stadiums": detected_object_schema,
                         "temples": detected_object_schema,
                         "churches": detected_object_schema,
                         "mosques": detected_object_schema,
                         "monuments": detected_object_schema,
+                        "landmarks": detected_object_schema,
                         "towers": detected_object_schema,
                         "bridges": detected_object_schema,
                         "dams": detected_object_schema,
                         "construction_sites": detected_object_schema,
+                        # City & Urban
+                        "urban_features": detected_object_schema,
+                        "city_transport": detected_object_schema,
+                        "urban_signage": detected_object_schema,
+                        # Village & Rural
+                        "village_features": detected_object_schema,
+                        "rural_structures": detected_object_schema,
                         # Infrastructure
                         "roads": detected_object_schema,
                         "highways": detected_object_schema,
@@ -617,13 +756,17 @@ Return your analysis as structured JSON. Be thorough and accurate!"""
                         "airplanes": detected_object_schema,
                         "trains": detected_object_schema,
                         "helicopters": detected_object_schema,
+                        "emergency_vehicles": detected_object_schema,
+                        "construction_vehicles": detected_object_schema,
+                        "farm_vehicles": detected_object_schema,
+                        "traditional_transport": detected_object_schema,
                         # Geographic Features
                         "islands": detected_object_schema,
                         "peninsulas": detected_object_schema,
                         "cliffs": detected_object_schema,
-                        # People
-                        "people": detected_object_schema,
-                        "crowds": detected_object_schema
+                        # Weather
+                        "weather": detected_object_schema,
+                        "sky_conditions": detected_object_schema,
                     }
                 },
                 # Anomaly detection results

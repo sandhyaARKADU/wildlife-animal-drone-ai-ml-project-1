@@ -23,10 +23,9 @@ google-genai==1.0.0
 pillow==11.1.0
 opencv-python-headless==4.10.0.84
 
-# Optional: Additional LLM Providers (for fallback support)
-# Uncomment to enable OpenAI/Anthropic fallback providers
-# openai>=1.0.0
-# anthropic>=0.30.0
+# Additional LLM Providers (for multi-provider fallback support)
+openai>=1.0.0
+anthropic>=0.30.0
 
 # ML Models & PyTorch (for Mac M4 with MPS support)
 torch>=2.5.0  # PyTorch with MPS support

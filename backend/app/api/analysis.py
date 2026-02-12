@@ -429,6 +429,12 @@ async def analyze_image(
         except FileValidationError as e:
             raise HTTPException(status_code=400, detail=f"File validation failed: {e.message}")
         
+        # Validate image resolution (prevents OOM from extremely large images)
+        try:
+            InputValidator.validate_image_resolution(image_data)
+        except FileValidationError as e:
+            raise HTTPException(status_code=413, detail=f"Image validation failed: {e.message}")
+        
         # Get or create mission
         user_id = current_user.id if current_user else 'guest-user-uuid-0001'
         

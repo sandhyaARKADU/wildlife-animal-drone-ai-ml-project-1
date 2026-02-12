@@ -1,16 +1,25 @@
 """
-Analysis Orchestrator - Unified analysis pipeline (Enhanced v2)
+Analysis Orchestrator - Unified analysis pipeline (Enhanced v3)
 
 Coordinates between the Decision Engine, ML services, and LLM services
 to provide comprehensive analysis with intelligent fallback.
+
+v3 Improvements:
+- Multi-provider LLM fallback (Gemini -> OpenAI -> Anthropic)
+- Structured logging replacing print statements
+- Redis-based response caching for repeated images
 """
 import uuid
+import hashlib
 from datetime import datetime
 from typing import Optional, Dict, Any, List
 from dataclasses import dataclass
 
 from app.core.decision_engine import DecisionEngine, AnalysisMethod, ImageAnalysisInfo
 from app.core.exceptions import AnalysisError, ServiceUnavailableError
+from app.observability.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -153,16 +162,20 @@ class AnalysisOrchestrator:
     Orchestrates the analysis pipeline by coordinating between
     the Decision Engine, ML services, and LLM services.
     
-    Key improvements in v2:
+    Key improvements in v3:
+    - Multi-provider LLM with automatic fallback (Gemini -> OpenAI -> Anthropic)
     - Better hybrid logic that uses LLM when ML finds nothing
     - Smart fallback between services
     - Enhanced object counting from LLM
+    - Redis response caching for cost savings
     """
     
     def __init__(self):
         self._decision_engine = None
         self._ml_service = None
         self._llm_service = None
+        self._multi_provider_llm = None
+        self._cache = None
     
     @property
     def decision_engine(self) -> DecisionEngine:
@@ -176,16 +189,44 @@ class AnalysisOrchestrator:
         """Lazy load ML service"""
         if self._ml_service is None:
             from app.services.ml.detector import ObjectDetector
-            self._ml_service = ObjectDetector(model_name='yolo11m')
+            self._ml_service = ObjectDetector(model_name='yolo11l')
         return self._ml_service
     
     @property
     def llm_service(self):
-        """Lazy load LLM service"""
+        """Lazy load primary LLM service (GeminiVisionService for rich prompts)"""
         if self._llm_service is None:
-            from app.services.llm.gemini_service import GeminiVisionService
-            self._llm_service = GeminiVisionService()
+            try:
+                from app.services.llm.gemini_service import GeminiVisionService
+                self._llm_service = GeminiVisionService()
+            except Exception as e:
+                logger.warning("gemini_service_init_failed", error=str(e))
+                self._llm_service = None
         return self._llm_service
+    
+    @property
+    def multi_provider_llm(self):
+        """Lazy load multi-provider LLM for fallback support"""
+        if self._multi_provider_llm is None:
+            try:
+                from app.services.llm.multi_provider import get_multi_provider_llm
+                self._multi_provider_llm = get_multi_provider_llm()
+            except Exception as e:
+                logger.warning("multi_provider_llm_init_failed", error=str(e))
+                self._multi_provider_llm = None
+        return self._multi_provider_llm
+    
+    @property
+    def cache(self):
+        """Lazy load Redis cache for response caching"""
+        if self._cache is None:
+            try:
+                from app.core.response_cache import AnalysisCache
+                self._cache = AnalysisCache()
+            except Exception as e:
+                logger.debug("response_cache_not_available", error=str(e))
+                self._cache = None
+        return self._cache
     
     def analyze(
         self, 
@@ -207,12 +248,29 @@ class AnalysisOrchestrator:
         """
         options = options or AnalysisOptions()
         
+        # Step 0: Check cache for identical image + options
+        cache_key = self._compute_cache_key(image_data, options)
+        if self.cache:
+            cached = self.cache.get(cache_key)
+            if cached:
+                logger.info("analysis_cache_hit", cache_key=cache_key[:16])
+                return cached
+        
         # Step 1: Decision engine analyzes image and decides method
         method, image_info = self.decision_engine.decide(
             image_data,
             prefer_speed=options.prefer_speed,
             prefer_detail=options.prefer_detail,
             analysis_mode=options.analysis_mode
+        )
+        
+        logger.info(
+            "analysis_method_decided",
+            method=method.value,
+            scene_type=image_info.scene_type.value,
+            complexity=round(image_info.complexity, 3),
+            estimated_objects=image_info.estimated_objects,
+            analysis_mode=options.analysis_mode,
         )
         
         # Step 2: Execute analysis based on decided method
@@ -234,7 +292,20 @@ class AnalysisOrchestrator:
             'analysis_mode': options.analysis_mode,
         }
         
+        # Step 3: Cache result
+        if self.cache:
+            self.cache.set(cache_key, result)
+        
         return result
+    
+    def _compute_cache_key(self, image_data: bytes, options: AnalysisOptions) -> str:
+        """Compute a cache key from image content hash + analysis options"""
+        content_hash = hashlib.sha256(image_data).hexdigest()
+        options_hash = hashlib.md5(
+            f"{options.analysis_mode}:{options.sensitivity}:{options.min_confidence}"
+            f":{options.enable_anomaly_detection}:{options.prefer_speed}:{options.prefer_detail}".encode()
+        ).hexdigest()[:12]
+        return f"analysis:{content_hash[:24]}:{options_hash}"
     
     def analyze_with_method(
         self,
@@ -295,16 +366,35 @@ class AnalysisOrchestrator:
             raise AnalysisError(f"ML analysis failed: {str(e)}")
     
     def _build_result_from_ml(self, ml_result: Dict) -> AnalysisResult:
-        """Build AnalysisResult from ML detection results"""
-        # Generate scene brief from ML results
+        """Build AnalysisResult from ML detection results with natural names"""
+        # Generate scene brief using the natural scene_summary from detector
         scene_brief = ml_result.get('scene_brief', '')
+        if not scene_brief:
+            # Use the detector's natural language summary if available
+            scene_brief = ml_result.get('scene_summary', '')
         if not scene_brief:
             objects_count = ml_result.get('objects_count', 0)
             categories = ml_result.get('detected_categories', [])
-            scene_brief = f"ML analysis detected {objects_count} objects"
-            if categories:
-                scene_brief += f" including {', '.join(categories[:3])}"
-            scene_brief += "."
+            if objects_count > 0:
+                # Build a natural description from what was found
+                parts = []
+                primary = ml_result.get('primary_objects', {})
+                people_list = primary.get('people', [])
+                if people_list:
+                    count = people_list[0].get('count', 0)
+                    parts.append(f"{count} {'person' if count == 1 else 'people'}")
+                for animal in primary.get('animals', []):
+                    parts.append(f"{animal.get('count', 1)} {animal.get('species', 'animal').lower()}")
+                for bird in primary.get('birds', []):
+                    parts.append(f"{bird.get('count', 1)} {bird.get('species', 'bird').lower()}")
+                for vehicle in primary.get('vehicles', []):
+                    parts.append(f"{vehicle.get('count', 1)} {vehicle.get('name', 'vehicle').lower()}")
+                if parts:
+                    scene_brief = f"Detected {', '.join(parts)}."
+                else:
+                    scene_brief = f"Detected {objects_count} objects."
+            else:
+                scene_brief = ml_result.get('scene_summary', 'Scene analyzed.')
         
         # Build detected_objects from ML results for new format
         detected_objects = ml_result.get('detected_objects', {})
@@ -339,22 +429,63 @@ class AnalysisOrchestrator:
             objects_count=ml_result.get('objects_count', 0),
             analysis_method=AnalysisMethod.ML_ONLY,
             image_info=None,
-            analysis_metadata={'model': 'yolo11m', 'mode': 'ml'},
+            analysis_metadata={'model': 'yolo11l', 'mode': 'ml'},
             timestamp=datetime.utcnow()
         )
     
     def _analyze_llm(self, image_data: bytes, options: AnalysisOptions) -> AnalysisResult:
-        """Perform LLM-only analysis"""
+        """
+        Perform LLM-only analysis with multi-provider fallback.
+        
+        Strategy:
+        1. Try GeminiVisionService first (rich, mode-specific prompts)
+        2. If Gemini fails, fall back to MultiProviderLLMService (OpenAI/Anthropic)
+        """
+        llm_result = None
+        provider_used = "gemini"
+        
+        # Try primary LLM service (GeminiVisionService with rich prompts)
+        if self.llm_service is not None:
+            try:
+                llm_result = self.llm_service.analyze(
+                    image_data,
+                    min_confidence=options.min_confidence,
+                    sensitivity=options.sensitivity,
+                    include_text=options.include_text,
+                    detailed=options.detailed_analysis,
+                    analysis_mode=options.analysis_mode,
+                    enable_anomaly_detection=options.enable_anomaly_detection
+                )
+                logger.info("llm_analysis_success", provider="gemini")
+            except Exception as e:
+                logger.warning("gemini_primary_failed", error=str(e))
+                llm_result = None
+        
+        # Fallback to multi-provider LLM if primary failed
+        if llm_result is None and self.multi_provider_llm is not None:
+            logger.info("llm_fallback_to_multi_provider")
+            try:
+                fallback_result = self.multi_provider_llm.analyze_image_with_detection_prompt(
+                    image_data,
+                    sensitivity=options.sensitivity,
+                    include_text=options.include_text,
+                    detailed=options.detailed_analysis
+                )
+                if fallback_result.get("success"):
+                    llm_result = fallback_result
+                    provider_used = fallback_result.get("provider", "fallback")
+                    logger.info("llm_fallback_success", provider=provider_used)
+                else:
+                    raise AnalysisError(f"Multi-provider LLM failed: {fallback_result.get('error')}")
+            except AnalysisError:
+                raise
+            except Exception as e:
+                raise AnalysisError(f"All LLM providers failed: {str(e)}")
+        
+        if llm_result is None:
+            raise AnalysisError("No LLM service available. Check API key configuration.")
+        
         try:
-            llm_result = self.llm_service.analyze(
-                image_data,
-                min_confidence=options.min_confidence,
-                sensitivity=options.sensitivity,
-                include_text=options.include_text,
-                detailed=options.detailed_analysis,
-                analysis_mode=options.analysis_mode,
-                enable_anomaly_detection=options.enable_anomaly_detection
-            )
             
             # Calculate objects count from detected_objects (new format)
             detected_objects = llm_result.get('detected_objects', {})
@@ -407,13 +538,16 @@ class AnalysisOrchestrator:
                 analysis_method=AnalysisMethod.LLM_ONLY,
                 image_info=None,
                 analysis_metadata={
-                    'model': 'gemini-1.5-flash', 
+                    'model': provider_used, 
                     'mode': 'llm',
                     'analysis_mode': options.analysis_mode,
-                    'anomaly_detection_enabled': options.enable_anomaly_detection
+                    'anomaly_detection_enabled': options.enable_anomaly_detection,
+                    'provider': provider_used,
                 },
                 timestamp=datetime.utcnow()
             )
+        except AnalysisError:
+            raise
         except Exception as e:
             raise AnalysisError(f"LLM analysis failed: {str(e)}")
     
@@ -584,7 +718,7 @@ class AnalysisOrchestrator:
             image_info=None,
             analysis_metadata={
                 'mode': 'hybrid',
-                'ml_model': 'yolo11m',
+                'ml_model': 'yolo11l',
                 'llm_model': 'gemini-1.5-flash',
                 'ml_confidence': ml_conf,
                 'llm_confidence': llm_conf,

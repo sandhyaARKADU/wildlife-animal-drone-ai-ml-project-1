@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from enum import Enum
 
 from config import settings
+from app.observability.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 class LLMProvider(str, Enum):
@@ -472,7 +475,7 @@ class MultiProviderLLMService:
             if not self.enable_fallback:
                 break
             
-            print(f"[LLM] Provider {provider_name} failed: {result.error}. Trying fallback...")
+            logger.warning("llm_provider_failed", provider=provider_name, error=result.error)
         
         # All providers failed
         return LLMResponse(
@@ -523,7 +526,7 @@ class MultiProviderLLMService:
         include_text: bool,
         detailed: bool
     ) -> str:
-        """Build a comprehensive detection prompt"""
+        """Build a comprehensive detection prompt with clear naming instructions"""
         confidence_thresholds = {
             'low': 'Be conservative - only report objects you are highly confident about.',
             'medium': 'Report objects with reasonable confidence.',
@@ -532,20 +535,32 @@ class MultiProviderLLMService:
         
         base_prompt = f"""Analyze this image comprehensively. {confidence_thresholds.get(sensitivity, '')}
 
+CRITICAL NAMING RULES - use specific, natural names for everything:
+- People: always say "people" (plural) or "person" (singular), describe their activity
+- Animals: always identify by specific species name (elephants, deer, tigers, dogs, cats, horses, etc.)
+- Birds: always identify by species (eagles, parrots, pigeons, crows, flamingos, herons, etc.)
+- Trees: specify type (palm trees, pine trees, oak trees, mangrove trees, etc.)
+- Water: identify as river, lake, sea, ocean, pond, stream, waterfall, canal, etc.
+- Buildings: identify as houses, apartments, factories, temples, churches, stadiums, hospitals, etc.
+- Roads: identify as highway, road, street, path, bridge, intersection, etc.
+- Landscape: identify as forest, desert, snow, mountains, beach, coastline, grassland, etc.
+
 Detect and identify ALL objects in the image including:
-- Animals (species, count, behavior, health indicators)
-- Trees and Plants (types, approximate count, health)
-- People (count, activities, attire)
-- Vehicles (types, count)
-- Buildings and Structures
-- Natural features (terrain, water bodies, weather)
-- Objects and Equipment
+- Animals (by specific species name, count, behavior)
+- Birds (by specific species name, count, behavior)
+- Trees and Plants (by specific type name, approximate count)
+- People (count, activities - always call them "people")
+- Vehicles (by specific type: cars, trucks, buses, motorcycles, boats, etc.)
+- Buildings and Structures (by specific type: houses, temples, factories, stadiums, etc.)
+- Water features (river, lake, sea, ocean, pond, waterfall, etc.)
+- Natural landscape (forest, desert, snow, mountains, beach, coastline, etc.)
+- Infrastructure (roads, bridges, power lines, railway tracks, etc.)
 
 For each detected object, provide:
-1. A descriptive label
+1. A specific descriptive label (e.g., "elephant" not "large animal", "palm tree" not "vegetation")
 2. Your confidence level (0.0-1.0)
 3. Approximate bounding box coordinates (normalized 0-1)
-4. Category (animal, plant, person, vehicle, building, nature, object, text)
+4. Category (animal, bird, plant, person, vehicle, building, water, landscape, infrastructure, object, text)
 """
 
         if include_text:
@@ -555,9 +570,9 @@ For each detected object, provide:
             base_prompt += """
 
 Provide a detailed analysis including:
-- Scene classification and description
+- Scene classification and description using natural, specific names
 - Environmental conditions (weather, lighting, time of day)
-- Ecological assessment if applicable
+- Ecological assessment if applicable (name specific species and vegetation types)
 - Notable or unusual features
 """
 

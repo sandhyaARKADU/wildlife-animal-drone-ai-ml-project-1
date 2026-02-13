@@ -261,11 +261,17 @@ class DecisionEngine:
         """
         obj_count = image_info.estimated_objects
         scene = image_info.scene_type
-        
+        ml_cats = image_info.ml_detected_categories or []
+
+        # CRITICAL: When ML detects animals or birds, always use Hybrid so LLM can
+        # correct COCO's generic labels (cat, dog, cow) to specific species (e.g. lion).
+        if 'animal' in ml_cats or 'bird' in ml_cats:
+            return AnalysisMethod.HYBRID
+
         # Many objects (5+): Hybrid gives best results - ML boxes + LLM context
         if obj_count >= self.MANY_OBJECTS_THRESHOLD:
             return AnalysisMethod.HYBRID
-        
+
         # Scenes where LLM adds significant value on top of ML detections
         hybrid_scenes = [
             SceneType.WILDLIFE,      # ML detects animals, LLM identifies species
@@ -291,9 +297,8 @@ class DecisionEngine:
         if image_info.complexity > self.LOW_COMPLEXITY_THRESHOLD:
             return AnalysisMethod.HYBRID
         
-        # Simple scene with clear ML objects, low complexity -> ML-only (save LLM cost)
-        if (image_info.complexity < self.LOW_COMPLEXITY_THRESHOLD 
-            and obj_count <= 5):
+        # Simple scene with clear ML objects (no animals/birds), low complexity -> ML-only
+        if (image_info.complexity < self.LOW_COMPLEXITY_THRESHOLD and obj_count <= 5):
             return AnalysisMethod.ML_ONLY
         
         # Default when ML found objects: Hybrid for best quality

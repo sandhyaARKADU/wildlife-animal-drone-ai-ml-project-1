@@ -216,6 +216,7 @@ const ObjectDetector: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [hasFirstResult, setHasFirstResult] = useState(false); // Hide loader after first frame/result
   const [detection, setDetection] = useState<Detection | null>(null);
   const [analysisInfo, setAnalysisInfo] = useState<{ method?: string; factors?: any } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -275,6 +276,7 @@ const ObjectDetector: React.FC = () => {
 
     setIsAnalyzing(true);
     setIsStreaming(true);
+    setHasFirstResult(false);
     setError(null);
     setVideoResult(null);
     setSelectedFrameIndex(0);
@@ -305,6 +307,7 @@ const ObjectDetector: React.FC = () => {
           
           onFrame: (event: FrameEvent) => {
             console.log('Frame result:', event.frame_index + 1);
+            setHasFirstResult(true); // Hide loader once first frame arrives
             setStreamingProgress(event.progress_percent);
             setStreamingStatus(`Frame ${event.frame_index + 1}/${event.total_frames} (${event.progress_percent.toFixed(0)}%)`);
             
@@ -453,6 +456,7 @@ const ObjectDetector: React.FC = () => {
     }
 
     setIsAnalyzing(true);
+    setHasFirstResult(false);
     setError(null);
     setVideoResult(null);
     setSelectedFrameIndex(0);
@@ -495,6 +499,7 @@ const ObjectDetector: React.FC = () => {
       const result: AnalysisResponse = await response.json();
       
       console.log('API Response:', result);
+      setHasFirstResult(true); // Hide loader once response arrives
       
       if (mode === 'VIDEO') {
         // Handle video analysis response
@@ -689,9 +694,9 @@ const ObjectDetector: React.FC = () => {
 
   return (
     <div className="w-[92%] mx-auto">
-      {/* Full Page Loader - Not shown during streaming (inline progress instead) */}
+      {/* Full Page Loader - Hidden once the first result/frame arrives */}
       <FullPageLoader
-        isVisible={isAnalyzing && !isStreaming}
+        isVisible={isAnalyzing && !hasFirstResult}
         title={mode === 'VIDEO' ? 'Analyzing Video...' : 'Analyzing Image...'}
         subtitle={mode === 'VIDEO' 
           ? 'Extracting frames and performing comprehensive scene analysis.'
@@ -748,6 +753,10 @@ const ObjectDetector: React.FC = () => {
               </div>
             </div>
 
+            {/* TODO: Temporarily hidden - Analysis Mode & Smart Analysis Engine
+                   To restore: remove the {false && ( ... )} wrapper below */}
+            {false && (
+            <>
             {/* Analysis Mode Selector */}
             <div className="mb-4 bg-gradient-to-r from-blue-900/30 to-purple-900/30 border border-blue-500/30 rounded-lg p-4">
               <h4 className="text-sm font-bold text-blue-400 mb-3">Analysis Mode</h4>
@@ -841,6 +850,8 @@ const ObjectDetector: React.FC = () => {
                 </div>
               </div>
             </div>
+            </>
+            )}
 
             {/* File Upload Button */}
             <input
@@ -1359,11 +1370,11 @@ const ObjectDetector: React.FC = () => {
                     </h4>
                     {/* Quick Summary */}
                     <p className="text-sm text-gray-300 mb-3">
-                      {generateObjectSummary(detection.detected_objects as Record<string, { count: number; confidence: number; types?: string[] }>)}
+                      {generateObjectSummary(detection.detected_objects as Record<string, unknown>)}
                     </p>
                     {/* Grouped Display */}
                     <div className="space-y-3">
-                      {groupDetections(detection.detected_objects as Record<string, { count: number; confidence: number; types?: string[] }>)
+                      {groupDetections(detection.detected_objects as Record<string, unknown>)
                         .slice(0, 6)
                         .map((group) => (
                           <div key={group.group} className="bg-gray-800/40 rounded-lg p-3">
@@ -1505,7 +1516,7 @@ const ObjectDetector: React.FC = () => {
                           </div>
                           {detection.primary_objects.animals.map((animal, idx) => (
                             <div key={idx} className="mb-2 last:mb-0 pl-4 border-l-2 border-emerald-500/30">
-                              <div className="text-white font-medium text-sm">{animal.species}</div>
+                              <div className="text-white font-medium text-sm">{getFriendlyName(animal.species)}</div>
                               <div className="text-xs text-gray-400">
                                 Count: {animal.count} {animal.behavior && `• ${animal.behavior}`}
                               </div>
@@ -1522,7 +1533,7 @@ const ObjectDetector: React.FC = () => {
                           </div>
                           {detection.primary_objects.people.map((person, idx) => (
                             <div key={idx} className="text-sm text-gray-300">
-                              {person.count} person(s) {person.activity && `• ${person.activity}`}
+                              {person.count} {person.count === 1 ? 'person' : 'people'} {person.activity && `• ${person.activity}`}
                             </div>
                           ))}
                         </div>

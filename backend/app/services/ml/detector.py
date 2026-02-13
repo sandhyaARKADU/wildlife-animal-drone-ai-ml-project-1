@@ -555,6 +555,38 @@ class ObjectDetector:
         avg_confidence = sum(box['confidence'] for box in bounding_boxes) / len(bounding_boxes) if bounding_boxes else 0.5
         eco_assessment = self._generate_ecological_assessment(scene_type, colors, object_counts)
         
+        # Build detected_objects from object_counts for the new format
+        # (needed by the orchestrator merge and frontend)
+        detected_objects = {}
+        high_confidence_counts = {}
+        for label, count in object_counts.items():
+            category = CATEGORY_MAP.get(label, 'other')
+            avg_conf = 0.0
+            label_boxes = [b for b in bounding_boxes if (b.get('label') or '').lower() == get_friendly_name(label, 1).lower()]
+            if label_boxes:
+                avg_conf = sum(b.get('confidence', 0) for b in label_boxes) / len(label_boxes)
+            friendly = get_friendly_name(label, count)
+
+            if category in ('animal', 'bird'):
+                bucket = 'animals' if category == 'animal' else 'birds'
+                if bucket not in detected_objects:
+                    detected_objects[bucket] = {'count': 0, 'confidence': avg_conf, 'types': []}
+                detected_objects[bucket]['count'] += count
+                detected_objects[bucket]['types'].append(label)
+                detected_objects[bucket]['confidence'] = max(detected_objects[bucket]['confidence'], avg_conf)
+            elif category == 'person':
+                detected_objects['people'] = {'count': count, 'confidence': avg_conf, 'types': []}
+            elif category == 'vehicle':
+                if 'vehicles' not in detected_objects:
+                    detected_objects['vehicles'] = {'count': 0, 'confidence': avg_conf, 'types': []}
+                detected_objects['vehicles']['count'] += count
+                detected_objects['vehicles']['types'].append(label)
+                detected_objects['vehicles']['confidence'] = max(detected_objects['vehicles']['confidence'], avg_conf)
+            else:
+                detected_objects[label] = {'count': count, 'confidence': avg_conf, 'types': [friendly]}
+
+            high_confidence_counts[friendly] = count
+
         return {
             'scene_summary': scene_summary,
             'primary_objects': primary_objects,
@@ -565,7 +597,9 @@ class ObjectDetector:
             'bounding_boxes': bounding_boxes,
             'detected_categories': list(categories_detected),
             'objects_count': len(bounding_boxes),
-            'scene_analysis': scene_analysis
+            'scene_analysis': scene_analysis,
+            'detected_objects': detected_objects,
+            'high_confidence_counts': high_confidence_counts,
         }
     
     def _enhance_with_scene_analysis(self, result: Dict, scene_analysis: Dict) -> Dict:
@@ -763,11 +797,23 @@ class ObjectDetector:
                 logger.debug("noise_box_filtered", label=box['label'], area=area)
         return filtered
     
+    # Categories that represent the same physical object family.
+    # YOLO often misclassifies between these for wild animals (e.g. lion -> cat + dog).
+    _ANIMAL_CLS_IDS = frozenset({
+        COCO_CLASSES.index(c) for c in ['bird', 'cat', 'dog', 'horse', 'sheep', 'cow',
+                                         'elephant', 'bear', 'zebra', 'giraffe']
+        if c in COCO_CLASSES
+    })
+
     def _merge_duplicate_boxes(self, boxes: List[Dict]) -> List[Dict]:
         """
-        Merge overlapping bounding boxes of the same class.
-        Keeps the higher-confidence detection when two boxes of the same class 
-        overlap more than DUPLICATE_IOU_THRESHOLD.
+        Merge overlapping bounding boxes.
+        
+        Two merge modes:
+        1. Same-class: suppress lower-confidence duplicate when IoU > threshold
+        2. Cross-class animal/bird: when two different COCO animal classes overlap
+           heavily (IoU > 0.4), they are likely the same real animal mis-classified
+           into two COCO classes (e.g. lion -> "cat" + "dog"). Keep the higher-conf box.
         """
         if len(boxes) <= 1:
             return boxes
@@ -782,16 +828,28 @@ class ObjectDetector:
                 continue
             keep.append(box)
             
-            # Check against remaining boxes
             for j in range(i + 1, len(sorted_boxes)):
                 if j in suppressed:
                     continue
                 other = sorted_boxes[j]
-                # Only merge same class detections
+
+                iou = self._box_iou(box, other)
+
+                # Same-class duplicate
                 if box['cls_id'] == other['cls_id']:
-                    iou = self._box_iou(box, other)
                     if iou > DUPLICATE_IOU_THRESHOLD:
                         suppressed.add(j)
+                # Cross-class: both are animals/birds and overlap significantly
+                elif (box['cls_id'] in self._ANIMAL_CLS_IDS
+                      and other['cls_id'] in self._ANIMAL_CLS_IDS
+                      and iou > 0.4):
+                    suppressed.add(j)
+                    logger.debug(
+                        "cross_class_animal_suppressed",
+                        kept=box['label'], kept_conf=box['confidence'],
+                        removed=other['label'], removed_conf=other['confidence'],
+                        iou=round(iou, 3),
+                    )
         
         if len(suppressed) > 0:
             logger.debug("duplicates_merged", removed=len(suppressed), kept=len(keep))

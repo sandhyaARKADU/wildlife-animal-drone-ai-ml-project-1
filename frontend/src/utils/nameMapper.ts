@@ -13,6 +13,8 @@ export const FRIENDLY_NAMES: Record<string, string> = {
   hills: 'Hills',
   valleys: 'Valleys',
   rocks: 'Rocks',
+  canyons: 'Canyons',
+  volcanoes: 'Volcanoes',
   
   // Water Bodies
   ocean: 'Ocean',
@@ -24,43 +26,129 @@ export const FRIENDLY_NAMES: Record<string, string> = {
   coastal_lines: 'Coastline',
   beaches: 'Beaches',
   water_bodies: 'Water Bodies',
+  wetlands: 'Wetlands',
+  canals: 'Canals',
+  coral_reefs: 'Coral Reefs',
+  waves: 'Waves',
+  marine_structures: 'Marine Structures',
+  harbors: 'Harbors',
+  lagoons: 'Lagoons',
+  estuaries: 'Estuaries',
+  
+  // Snow & Ice
+  snow_areas: 'Snow',
+  glaciers: 'Glaciers',
+  frozen_water: 'Frozen Water',
+  winter_features: 'Winter Features',
+  
+  // Desert & Arid
+  deserts: 'Desert',
+  desert_features: 'Desert Features',
+  desert_vegetation: 'Desert Vegetation',
+  desert_life: 'Desert Wildlife',
   
   // Vegetation
   trees: 'Trees',
   forests: 'Forest',
   grass_areas: 'Grassland',
   shrubs: 'Shrubs',
+  flowers: 'Flowers',
   agriculture_fields: 'Farmland',
+  orchards: 'Orchards',
+  greenhouses: 'Greenhouses',
   gardens: 'Gardens',
   crops: 'Crops',
   mangrove_trees: 'Mangroves',
   palm_trees: 'Palm Trees',
   vegetation: 'Vegetation',
   
-  // Wildlife
+  // Agriculture & Farming
+  farm_structures: 'Farm Structures',
+  livestock_areas: 'Livestock Areas',
+  farm_vehicles: 'Farm Vehicles',
+  
+  // Wildlife (include singular and COCO/LLM species names for correct display)
   animals: 'Animals',
   birds: 'Birds',
   fish: 'Fish',
   marine_life: 'Marine Life',
   insects: 'Insects',
   elephants: 'Elephants',
+  elephant: 'Elephant',
   deer: 'Deer',
   lions: 'Lions',
+  lion: 'Lion',
   tigers: 'Tigers',
+  tiger: 'Tiger',
   monkeys: 'Monkeys',
+  monkey: 'Monkey',
+  cat: 'Cat',
+  cats: 'Cats',
+  dog: 'Dog',
+  dogs: 'Dogs',
+  cow: 'Cow',
+  cows: 'Cows',
+  horse: 'Horse',
+  horses: 'Horses',
+  sheep: 'Sheep',
+  bear: 'Bear',
+  bears: 'Bears',
+  zebra: 'Zebra',
+  zebras: 'Zebras',
+  giraffe: 'Giraffe',
+  giraffes: 'Giraffes',
+  leopard: 'Leopard',
+  leopards: 'Leopards',
+  cheetah: 'Cheetah',
+  cheetahs: 'Cheetahs',
+  wolf: 'Wolf',
+  wolves: 'Wolves',
+  rhino: 'Rhino',
+  rhinoceros: 'Rhinoceros',
+  hippo: 'Hippo',
+  hippopotamus: 'Hippopotamus',
+  crocodile: 'Crocodile',
+  alligator: 'Alligator',
+  gorilla: 'Gorilla',
+  orangutan: 'Orangutan',
+  panda: 'Panda',
+  fox: 'Fox',
+  hyena: 'Hyena',
+  jaguar: 'Jaguar',
+  buffalo: 'Buffalo',
+  bison: 'Bison',
+  moose: 'Moose',
+  antelope: 'Antelope',
+  gazelle: 'Gazelle',
+  camel: 'Camel',
   
   // Buildings & Structures
   buildings: 'Buildings',
   houses: 'Houses',
   skyscrapers: 'High-rise Buildings',
+  factories: 'Factories',
+  warehouses: 'Warehouses',
+  stadiums: 'Stadiums',
   temples: 'Temples',
   churches: 'Churches',
   mosques: 'Mosques',
   monuments: 'Monuments',
+  landmarks: 'Landmarks',
   towers: 'Towers',
   bridges: 'Bridges',
   dams: 'Dams',
   construction_sites: 'Construction Sites',
+  
+  // City & Urban
+  urban_features: 'City Features',
+  city_transport: 'City Transport',
+  urban_signage: 'Signs & Billboards',
+  city_utilities: 'City Utilities',
+  
+  // Village & Rural
+  village_features: 'Village Features',
+  rural_structures: 'Rural Structures',
+  rural_utilities: 'Rural Utilities',
   
   // Infrastructure
   roads: 'Roads',
@@ -85,11 +173,18 @@ export const FRIENDLY_NAMES: Record<string, string> = {
   trains: 'Trains',
   helicopters: 'Helicopters',
   vehicles: 'Vehicles',
+  emergency_vehicles: 'Emergency Vehicles',
+  construction_vehicles: 'Construction Vehicles',
+  traditional_transport: 'Traditional Transport',
   
   // People
   people: 'People',
   person: 'Person',
   crowds: 'Crowds',
+  
+  // Weather
+  weather: 'Weather',
+  sky_conditions: 'Sky Conditions',
   
   // Scene Types
   urban: 'Urban Area',
@@ -104,14 +199,19 @@ export const FRIENDLY_NAMES: Record<string, string> = {
 
 // Category groupings for organized display
 export const CATEGORY_GROUPS: Record<string, string[]> = {
-  'Nature': ['trees', 'forests', 'grass_areas', 'shrubs', 'mountains', 'hills', 'valleys', 'rocks', 'vegetation'],
-  'Water': ['ocean', 'rivers', 'lakes', 'ponds', 'streams', 'waterfalls', 'beaches', 'coastal_lines', 'water_bodies'],
-  'Wildlife': ['animals', 'birds', 'fish', 'marine_life', 'insects', 'elephants', 'deer', 'lions', 'tigers', 'monkeys'],
-  'Buildings': ['buildings', 'houses', 'skyscrapers', 'temples', 'churches', 'mosques', 'monuments', 'towers', 'bridges', 'dams', 'construction_sites'],
-  'Infrastructure': ['roads', 'highways', 'traffic_lights', 'street_lights', 'power_lines', 'railway_tracks', 'parking_lots', 'sidewalks', 'fences'],
-  'Vehicles': ['cars', 'trucks', 'buses', 'motorcycles', 'bicycles', 'boats', 'ships', 'airplanes', 'trains', 'helicopters', 'vehicles'],
   'People': ['people', 'person', 'crowds'],
-  'Farmland': ['agriculture_fields', 'gardens', 'crops'],
+  'Wildlife': ['animals', 'birds', 'fish', 'marine_life', 'insects', 'desert_life', 'elephants', 'elephant', 'deer', 'lions', 'lion', 'tigers', 'tiger', 'monkeys', 'monkey', 'cat', 'cats', 'dog', 'dogs', 'cow', 'cows', 'horse', 'horses', 'sheep', 'bear', 'bears', 'zebra', 'zebras', 'giraffe', 'giraffes', 'leopard', 'leopards', 'cheetah', 'cheetahs', 'wolf', 'wolves', 'rhino', 'rhinoceros', 'hippo', 'hippopotamus', 'crocodile', 'alligator', 'gorilla', 'orangutan', 'panda', 'fox', 'hyena', 'jaguar', 'buffalo', 'bison', 'moose', 'antelope', 'gazelle', 'camel'],
+  'Nature': ['trees', 'forests', 'grass_areas', 'shrubs', 'flowers', 'mountains', 'hills', 'valleys', 'rocks', 'vegetation', 'canyons', 'volcanoes', 'islands', 'cliffs'],
+  'Water': ['ocean', 'rivers', 'lakes', 'ponds', 'streams', 'waterfalls', 'beaches', 'coastal_lines', 'water_bodies', 'wetlands', 'canals', 'coral_reefs', 'waves', 'marine_structures', 'harbors', 'lagoons', 'estuaries'],
+  'Snow & Ice': ['snow_areas', 'glaciers', 'frozen_water', 'winter_features'],
+  'Desert': ['deserts', 'desert_features', 'desert_vegetation'],
+  'Buildings': ['buildings', 'houses', 'skyscrapers', 'factories', 'warehouses', 'stadiums', 'temples', 'churches', 'mosques', 'monuments', 'landmarks', 'towers', 'bridges', 'dams', 'construction_sites'],
+  'City': ['urban_features', 'city_transport', 'urban_signage', 'city_utilities'],
+  'Village': ['village_features', 'rural_structures', 'rural_utilities'],
+  'Infrastructure': ['roads', 'highways', 'traffic_lights', 'street_lights', 'power_lines', 'railway_tracks', 'parking_lots', 'sidewalks', 'fences'],
+  'Vehicles': ['cars', 'trucks', 'buses', 'motorcycles', 'bicycles', 'boats', 'ships', 'airplanes', 'trains', 'helicopters', 'vehicles', 'emergency_vehicles', 'construction_vehicles', 'farm_vehicles', 'traditional_transport'],
+  'Farmland': ['agriculture_fields', 'orchards', 'greenhouses', 'gardens', 'crops', 'farm_structures', 'livestock_areas'],
+  'Weather': ['weather', 'sky', 'clouds', 'sky_conditions'],
 };
 
 // Icons for category groups (using icon names from Icons.tsx)
@@ -176,11 +276,13 @@ export interface GroupedDetection {
 }
 
 export function groupDetections(
-  detectedObjects: Record<string, { count: number; confidence: number; types?: string[] }>
+  detectedObjects: Record<string, unknown>
 ): GroupedDetection[] {
   const groups: Record<string, GroupedDetection> = {};
   
-  for (const [name, data] of Object.entries(detectedObjects)) {
+  for (const [name, rawData] of Object.entries(detectedObjects)) {
+    // Normalize: handle arrays, objects, and edge cases
+    const data = normalizeDetectedEntry(rawData);
     if (!data || data.count <= 0) continue;
     
     const group = getCategoryGroup(name);
@@ -193,9 +295,20 @@ export function groupDetections(
       };
     }
     
+    // Build display name - prefer specific type names over category names
+    // e.g., show "Deer" instead of "Animals" when types: ["deer"]
+    let displayName = getFriendlyName(name);
+    if (data.types && data.types.length > 0) {
+      const typeName = data.types[0];
+      // Use the specific type name if it's more descriptive than the category
+      if (typeName && typeName.toLowerCase() !== name.toLowerCase()) {
+        displayName = getFriendlyName(typeName);
+      }
+    }
+    
     groups[group].items.push({
       name,
-      displayName: getFriendlyName(name),
+      displayName,
       count: data.count,
       confidence: data.confidence || 0,
       types: data.types,
@@ -211,6 +324,61 @@ export function groupDetections(
       ...group,
       items: group.items.sort((a, b) => b.count - a.count),
     }));
+}
+
+/**
+ * Normalize a detected_objects entry that could be:
+ * - An object: {count: 1, confidence: 0.95, types: ["deer"]}
+ * - An array: [{count: 1, confidence: 0.95, types: ["deer"]}]
+ * - An empty array: []
+ * - null/undefined
+ */
+function normalizeDetectedEntry(
+  raw: unknown
+): { count: number; confidence: number; types?: string[] } | null {
+  if (!raw) return null;
+  
+  // Already a proper object with count
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    const obj = raw as Record<string, unknown>;
+    const count = typeof obj.count === 'number' ? obj.count : 0;
+    if (count <= 0) return null;
+    return {
+      count,
+      confidence: typeof obj.confidence === 'number' ? obj.confidence : 0,
+      types: Array.isArray(obj.types) ? obj.types as string[] : undefined,
+    };
+  }
+  
+  // Array of detection objects - merge them
+  if (Array.isArray(raw)) {
+    if (raw.length === 0) return null;
+    
+    let totalCount = 0;
+    let maxConfidence = 0;
+    const allTypes: string[] = [];
+    
+    for (const item of raw) {
+      if (item && typeof item === 'object') {
+        const obj = item as Record<string, unknown>;
+        totalCount += typeof obj.count === 'number' ? obj.count : 0;
+        const conf = typeof obj.confidence === 'number' ? obj.confidence : 0;
+        if (conf > maxConfidence) maxConfidence = conf;
+        if (Array.isArray(obj.types)) {
+          allTypes.push(...(obj.types as string[]));
+        }
+      }
+    }
+    
+    if (totalCount <= 0) return null;
+    return {
+      count: totalCount,
+      confidence: maxConfidence,
+      types: allTypes.length > 0 ? allTypes : undefined,
+    };
+  }
+  
+  return null;
 }
 
 /**
@@ -261,7 +429,7 @@ export function formatTimeOfDay(time: string): string {
  * Generate a natural language summary of detected objects
  */
 export function generateObjectSummary(
-  detectedObjects: Record<string, { count: number; confidence: number; types?: string[] }>
+  detectedObjects: Record<string, unknown>
 ): string {
   const groups = groupDetections(detectedObjects);
   
@@ -271,13 +439,21 @@ export function generateObjectSummary(
   
   const summaryParts: string[] = [];
   
-  for (const group of groups.slice(0, 4)) { // Top 4 groups
+  for (const group of groups.slice(0, 5)) { // Top 5 groups
     const topItems = group.items.slice(0, 2);
     const itemDescriptions = topItems.map(item => {
-      if (item.count === 1) {
-        return item.displayName.toLowerCase();
+      // Use specific type name for a more natural summary
+      // e.g., "a deer" instead of "animals", "5 pine trees" instead of "5 trees"
+      let label = item.displayName.toLowerCase();
+      if (item.types && item.types.length > 0) {
+        label = item.types.map(t => t.toLowerCase()).join(', ');
       }
-      return `${item.count} ${item.displayName.toLowerCase()}`;
+      if (item.count === 1) {
+        // Use "a/an" for singular
+        const article = /^[aeiou]/i.test(label) ? 'an' : 'a';
+        return `${article} ${label}`;
+      }
+      return `${item.count} ${label}`;
     });
     
     if (itemDescriptions.length === 1) {

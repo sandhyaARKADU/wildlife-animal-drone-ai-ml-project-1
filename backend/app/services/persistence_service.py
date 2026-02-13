@@ -97,9 +97,16 @@ class PersistenceService:
                 self.db.flush()
             
             # Extract ecosystem health from environment data
+            # Guard: LLM may return environment as a string instead of dict
             environment = detection_result.environment or {}
+            if not isinstance(environment, dict):
+                environment = {}
             ecosystem_health = environment.get('ecosystem_health', {})
+            if not isinstance(ecosystem_health, dict):
+                ecosystem_health = {}
             human_impact = environment.get('human_impact', {})
+            if not isinstance(human_impact, dict):
+                human_impact = {}
             
             # Create environment analysis
             env_analysis = EnvironmentAnalysis(

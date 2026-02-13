@@ -9,6 +9,7 @@ v3 Improvements:
 - Structured logging replacing print statements
 - Redis-based response caching for repeated images
 """
+import os
 import uuid
 import hashlib
 from datetime import datetime
@@ -71,9 +72,26 @@ class AnalysisResult:
     @property
     def species(self) -> str:
         """Get primary species for backward compatibility"""
+        # First try primary_objects.animals (already corrected by merge)
         animals = self.primary_objects.get('animals', [])
         if animals and len(animals) > 0:
             result = animals[0].get('species', 'Various')
+        # Fallback: check detected_objects.animals.types for species name
+        elif self.detected_objects:
+            animal_info = self.detected_objects.get('animals', {})
+            if isinstance(animal_info, dict) and animal_info.get('types'):
+                result = animal_info['types'][0].title()
+            elif isinstance(animal_info, dict) and animal_info.get('count', 0) > 0:
+                result = 'Animal'
+            # Check birds
+            elif self.detected_objects.get('birds', {}).get('types'):
+                result = self.detected_objects['birds']['types'][0].title()
+            elif self.primary_objects.get('trees', {}).get('total_count', 0) > 0:
+                tree_types = self.primary_objects.get('trees', {}).get('types', [])
+                result = tree_types[0].get('tree_type', 'Trees') if tree_types else 'Trees'
+            else:
+                other_objects = self.primary_objects.get('objects', [])
+                result = other_objects[0].get('name', 'Objects') if other_objects else 'None'
         elif self.primary_objects.get('trees', {}).get('total_count', 0) > 0:
             tree_types = self.primary_objects.get('trees', {}).get('types', [])
             result = tree_types[0].get('tree_type', 'Trees') if tree_types else 'Trees'
@@ -256,22 +274,32 @@ class AnalysisOrchestrator:
                 logger.info("analysis_cache_hit", cache_key=cache_key[:16])
                 return cached
         
-        # Step 1: Decision engine analyzes image and decides method
-        method, image_info = self.decision_engine.decide(
-            image_data,
-            prefer_speed=options.prefer_speed,
-            prefer_detail=options.prefer_detail,
-            analysis_mode=options.analysis_mode
-        )
+        # Configurable override: FORCE_LLM_ONLY=true bypasses decision engine
+        # and routes all analysis through LLM for maximum accuracy.
+        # Set in .env to toggle without code changes.
+        force_llm = os.getenv('FORCE_LLM_ONLY', 'false').lower() in ('true', '1', 'yes')
         
-        logger.info(
-            "analysis_method_decided",
-            method=method.value,
-            scene_type=image_info.scene_type.value,
-            complexity=round(image_info.complexity, 3),
-            estimated_objects=image_info.estimated_objects,
-            analysis_mode=options.analysis_mode,
-        )
+        if force_llm:
+            method = AnalysisMethod.LLM_ONLY
+            image_info = None
+            logger.info("analysis_force_llm_only", reason="FORCE_LLM_ONLY env var")
+        else:
+            # Step 1: Decision engine analyzes image and decides method
+            method, image_info = self.decision_engine.decide(
+                image_data,
+                prefer_speed=options.prefer_speed,
+                prefer_detail=options.prefer_detail,
+                analysis_mode=options.analysis_mode
+            )
+            
+            logger.info(
+                "analysis_method_decided",
+                method=method.value,
+                scene_type=image_info.scene_type.value if image_info else 'unknown',
+                complexity=round(image_info.complexity, 3) if image_info else 0,
+                estimated_objects=image_info.estimated_objects if image_info else 0,
+                analysis_mode=options.analysis_mode,
+            )
         
         # Step 2: Execute analysis based on decided method
         if method == AnalysisMethod.ML_ONLY:
@@ -284,13 +312,19 @@ class AnalysisOrchestrator:
         # Attach metadata
         result.analysis_method = method
         result.image_info = image_info
-        result.analysis_metadata['decision_factors'] = {
-            'image_size': image_info.size,
-            'complexity': image_info.complexity,
-            'scene_type': image_info.scene_type.value,
-            'estimated_objects': image_info.estimated_objects,
-            'analysis_mode': options.analysis_mode,
-        }
+        if image_info:
+            result.analysis_metadata['decision_factors'] = {
+                'image_size': image_info.size,
+                'complexity': image_info.complexity,
+                'scene_type': image_info.scene_type.value,
+                'estimated_objects': image_info.estimated_objects,
+                'analysis_mode': options.analysis_mode,
+            }
+        else:
+            result.analysis_metadata['decision_factors'] = {
+                'analysis_mode': options.analysis_mode,
+                'force_llm_only': True,
+            }
         
         # Step 3: Cache result
         if self.cache:
@@ -487,8 +521,10 @@ class AnalysisOrchestrator:
         
         try:
             
-            # Calculate objects count from detected_objects (new format)
-            detected_objects = llm_result.get('detected_objects', {})
+            # Normalize and calculate objects count from detected_objects
+            detected_objects = self._normalize_detected_objects(
+                llm_result.get('detected_objects', {})
+            )
             total_from_detected = sum(
                 obj.get('count', 0) for obj in detected_objects.values()
                 if isinstance(obj, dict)
@@ -627,18 +663,66 @@ class AnalysisOrchestrator:
         scene_explanation = llm_result.get('scene_explanation', scene_summary)
         anomalies_detected = llm_result.get('anomalies_detected', [])
         
-        # Merge detected_objects from both sources (prefer LLM for comprehensiveness)
-        ml_detected = ml_result.get('detected_objects', {})
-        llm_detected = llm_result.get('detected_objects', {})
+        # Normalize detected_objects: LLM sometimes returns arrays instead of objects
+        ml_detected = self._normalize_detected_objects(ml_result.get('detected_objects', {}))
+        llm_detected = self._normalize_detected_objects(llm_result.get('detected_objects', {}))
+        
+        # Merge detected_objects: prefer LLM (better species ID, more categories)
+        # For animals and birds, ALWAYS prefer LLM count because ML often double-counts
+        # (e.g. 1 lion → "cat" + "dog" = count 2, but LLM correctly says 1)
         merged_detected_objects = {**ml_detected}
         for key, value in llm_detected.items():
+            if not value or (isinstance(value, dict) and value.get('count', 0) <= 0):
+                continue  # Skip empty entries
             if key in merged_detected_objects:
-                # Take higher count between ML and LLM
-                ml_count = merged_detected_objects[key].get('count', 0) if isinstance(merged_detected_objects[key], dict) else 0
+                ml_val = merged_detected_objects[key]
+                ml_count = ml_val.get('count', 0) if isinstance(ml_val, dict) else 0
                 llm_count = value.get('count', 0) if isinstance(value, dict) else 0
-                merged_detected_objects[key] = value if llm_count >= ml_count else merged_detected_objects[key]
+                # For animals/birds: ALWAYS prefer LLM (better species + count accuracy)
+                if key in ('animals', 'birds'):
+                    merged_detected_objects[key] = value
+                else:
+                    # For other categories: prefer LLM when it has equal or more detections
+                    merged_detected_objects[key] = value if llm_count >= ml_count else ml_val
             else:
                 merged_detected_objects[key] = value
+        
+        # Remove empty entries from detected_objects
+        merged_detected_objects = {
+            k: v for k, v in merged_detected_objects.items()
+            if v and isinstance(v, dict) and v.get('count', 0) > 0
+        }
+
+        # Correct detected_objects types using LLM species info
+        # (ML detected_objects has COCO types like "cow" that should be replaced)
+        llm_animal_types = None
+        llm_bird_types = None
+        if llm_detected:
+            a_info = llm_detected.get('animals', {})
+            if isinstance(a_info, dict) and a_info.get('types'):
+                llm_animal_types = a_info['types']
+            b_info = llm_detected.get('birds', {})
+            if isinstance(b_info, dict) and b_info.get('types'):
+                llm_bird_types = b_info['types']
+        # Fallback: check LLM primary_objects for species names
+        llm_po = llm_result.get('primary_objects', {})
+        if not llm_animal_types:
+            llm_animals_po = llm_po.get('animals', [])
+            if llm_animals_po and isinstance(llm_animals_po, list):
+                names = [a.get('species', '') for a in llm_animals_po if isinstance(a, dict) and a.get('species')]
+                if names:
+                    llm_animal_types = names
+        if not llm_bird_types:
+            llm_birds_po = llm_po.get('birds', [])
+            if llm_birds_po and isinstance(llm_birds_po, list):
+                names = [b.get('species', '') for b in llm_birds_po if isinstance(b, dict) and b.get('species')]
+                if names:
+                    llm_bird_types = names
+        # Apply corrections to detected_objects animals/birds types
+        if llm_animal_types and 'animals' in merged_detected_objects:
+            merged_detected_objects['animals']['types'] = llm_animal_types
+        if llm_bird_types and 'birds' in merged_detected_objects:
+            merged_detected_objects['birds']['types'] = llm_bird_types
         
         # High confidence counts - prefer LLM (more comprehensive)
         llm_counts = llm_result.get('high_confidence_counts', {})
@@ -659,23 +743,36 @@ class AnalysisOrchestrator:
         
         # Bounding boxes: ML if available and ML is primary, else LLM
         if ml_primary and ml_result.get('bounding_boxes'):
-            bounding_boxes = ml_result.get('bounding_boxes', [])
+            bounding_boxes = list(ml_result.get('bounding_boxes', []))
         else:
-            bounding_boxes = llm_result.get('bounding_boxes', [])
+            bounding_boxes = list(llm_result.get('bounding_boxes', []))
         
-        # Objects count: take maximum to ensure we report all found objects
-        objects_count = max(
-            ml_result.get('objects_count', 0),
-            llm_result.get('objects_count', 0),
-            total_from_detected,
-            total_from_counts,
-            len(bounding_boxes)
+        # FIX: Correct ML bounding box labels using LLM's species identification
+        # Example: ML says "cow" but LLM correctly says "rhino" with higher confidence
+        bounding_boxes = self._correct_bbox_labels_from_llm(
+            bounding_boxes, ml_detected, llm_detected,
+            llm_primary_objects=llm_result.get('primary_objects', {})
         )
+
+        # After label correction, de-duplicate overlapping boxes that now share the same label
+        # (e.g. two boxes both relabeled to "lion" that overlap heavily)
+        bounding_boxes = self._deduplicate_corrected_boxes(bounding_boxes)
+
+        # Objects count: prefer LLM count for accuracy, fall back to bboxes / detected totals
+        llm_objects_count = llm_result.get('objects_count', 0)
+        objects_count = max(
+            llm_objects_count,
+            len(bounding_boxes),
+            total_from_detected,
+        )
+        if objects_count == 0:
+            objects_count = max(ml_result.get('objects_count', 0), 0)
         
-        # Merge primary_objects
+        # Merge primary_objects, using detected_objects to fix species names
         merged_objects = self._merge_objects(
             ml_result.get('primary_objects', {}),
-            llm_result.get('primary_objects', {})
+            llm_result.get('primary_objects', {}),
+            llm_detected  # Pass LLM detected_objects for species correction
         )
         
         # Categories: combine both
@@ -731,24 +828,95 @@ class AnalysisOrchestrator:
             timestamp=datetime.utcnow()
         )
     
-    def _merge_objects(self, ml_objects: Dict, llm_objects: Dict) -> Dict:
-        """Merge ML and LLM detected objects, preferring LLM for richness"""
+    def _merge_objects(
+        self, ml_objects: Dict, llm_objects: Dict, llm_detected: Dict = None
+    ) -> Dict:
+        """
+        Merge ML and LLM detected objects, preferring LLM for richness.
+        
+        KEY FIX: When LLM's detected_objects has better species identification
+        (e.g., "deer" vs ML's "sheep"), use LLM's identification in primary_objects.
+        """
         merged = {}
+        llm_detected = llm_detected or {}
         
         # Animals: prefer LLM (better species identification)
         ml_animals = ml_objects.get('animals', [])
         llm_animals = llm_objects.get('animals', [])
-        merged['animals'] = llm_animals if llm_animals else ml_animals
         
-        # Trees: prefer LLM (can identify tree types)
+        if llm_animals:
+            merged['animals'] = llm_animals
+        elif ml_animals:
+            # ML has animals but LLM primary_objects doesn't - check detected_objects
+            # for correct species names from LLM
+            llm_animal_info = llm_detected.get('animals', {})
+            if isinstance(llm_animal_info, dict) and llm_animal_info.get('types'):
+                # LLM identified species in detected_objects - use those names
+                species_names = llm_animal_info.get('types', [])
+                corrected_animals = []
+                for i, animal in enumerate(ml_animals):
+                    corrected = dict(animal)
+                    if species_names:
+                        # Use LLM's species name instead of ML's COCO label
+                        corrected['species'] = species_names[min(i, len(species_names) - 1)].title()
+                    corrected_animals.append(corrected)
+                merged['animals'] = corrected_animals
+                logger.info(
+                    "species_corrected_from_llm",
+                    ml_species=[a.get('species') for a in ml_animals],
+                    llm_species=[a.get('species') for a in corrected_animals],
+                )
+            else:
+                merged['animals'] = ml_animals
+        else:
+            # Neither has animals in primary_objects - build from detected_objects
+            llm_animal_info = llm_detected.get('animals', {})
+            if isinstance(llm_animal_info, dict) and llm_animal_info.get('count', 0) > 0:
+                species_names = llm_animal_info.get('types', ['animal'])
+                merged['animals'] = [{
+                    'species': name.title(),
+                    'count': llm_animal_info.get('count', 1),
+                    'behavior': 'observed in scene',
+                    'confidence': llm_animal_info.get('confidence', 0.8),
+                } for name in species_names]
+            else:
+                merged['animals'] = []
+        
+        # Birds: build from detected_objects if not in primary_objects
+        llm_birds = llm_objects.get('birds', [])
+        ml_birds = ml_objects.get('birds', [])
+        if llm_birds:
+            merged['birds'] = llm_birds
+        elif ml_birds:
+            merged['birds'] = ml_birds
+        else:
+            llm_bird_info = llm_detected.get('birds', {})
+            if isinstance(llm_bird_info, dict) and llm_bird_info.get('count', 0) > 0:
+                species_names = llm_bird_info.get('types', ['bird'])
+                merged['birds'] = [{
+                    'species': name.title(),
+                    'count': llm_bird_info.get('count', 1),
+                    'behavior': 'observed in scene',
+                    'confidence': llm_bird_info.get('confidence', 0.8),
+                } for name in species_names]
+            else:
+                merged['birds'] = []
+        
+        # Trees: prefer LLM (can identify tree types), also check detected_objects
         ml_trees = ml_objects.get('trees', {})
         llm_trees = llm_objects.get('trees', {})
+        llm_tree_info = llm_detected.get('trees', {})
+        tree_count = max(
+            ml_trees.get('total_count', 0),
+            llm_trees.get('total_count', 0),
+            llm_tree_info.get('count', 0) if isinstance(llm_tree_info, dict) else 0,
+        )
+        tree_types = llm_trees.get('types', ml_trees.get('types', []))
+        if not tree_types and isinstance(llm_tree_info, dict) and llm_tree_info.get('types'):
+            tree_types = [{'tree_type': t, 'count': tree_count} for t in llm_tree_info['types']]
         merged['trees'] = {
-            'total_count': max(
-                ml_trees.get('total_count', 0),
-                llm_trees.get('total_count', 0)
-            ),
-            'types': llm_trees.get('types', ml_trees.get('types', [])),
+            'total_count': tree_count,
+            'types': tree_types,
             'density': llm_trees.get('density', ml_trees.get('density', 'unknown'))
         }
         
@@ -766,6 +934,173 @@ class AnalysisOrchestrator:
         merged['infrastructure'] = llm_objects.get('infrastructure', ml_objects.get('infrastructure', []))
         
         return merged
+    
+    @staticmethod
+    def _normalize_detected_objects(detected: Dict) -> Dict:
+        """
+        Normalize detected_objects: LLM sometimes returns arrays instead of 
+        the expected {count, confidence, types} objects. Also filters empties.
+        
+        Converts: [{"count":1,"confidence":0.95,"types":["deer"]}] 
+        To:       {"count":1,"confidence":0.95,"types":["deer"]}
+        """
+        if not detected or not isinstance(detected, dict):
+            return {}
+        
+        normalized = {}
+        for key, value in detected.items():
+            if isinstance(value, list):
+                if len(value) == 0:
+                    continue  # Skip empty arrays
+                # Array of detection objects - merge into single object
+                if isinstance(value[0], dict):
+                    total_count = sum(v.get('count', 0) for v in value if isinstance(v, dict))
+                    max_confidence = max(
+                        (v.get('confidence', 0) for v in value if isinstance(v, dict)),
+                        default=0
+                    )
+                    all_types = []
+                    for v in value:
+                        if isinstance(v, dict):
+                            all_types.extend(v.get('types', []))
+                    if total_count > 0:
+                        normalized[key] = {
+                            'count': total_count,
+                            'confidence': max_confidence,
+                            'types': all_types if all_types else [],
+                        }
+                # Array might be a flat list of strings (shouldn't happen but handle it)
+                elif isinstance(value[0], str):
+                    normalized[key] = {
+                        'count': len(value),
+                        'confidence': 0.5,
+                        'types': value,
+                    }
+            elif isinstance(value, dict):
+                if value.get('count', 0) > 0:
+                    normalized[key] = value
+            # Skip non-dict, non-list values
+        
+        return normalized
+    
+    @staticmethod
+    def _deduplicate_corrected_boxes(bounding_boxes: list, iou_threshold: float = 0.4) -> list:
+        """
+        After label correction, multiple boxes that pointed at the same object
+        may now share the same label (e.g. two boxes both relabeled "lion").
+        Remove overlapping boxes with the same label, keeping highest confidence.
+        """
+        if len(bounding_boxes) <= 1:
+            return bounding_boxes
+
+        sorted_boxes = sorted(bounding_boxes, key=lambda b: b.get('confidence', 0), reverse=True)
+        keep = []
+        suppressed = set()
+
+        for i, box in enumerate(sorted_boxes):
+            if i in suppressed:
+                continue
+            keep.append(box)
+            for j in range(i + 1, len(sorted_boxes)):
+                if j in suppressed:
+                    continue
+                other = sorted_boxes[j]
+                # Same label after correction and overlapping -> duplicate
+                if (box.get('label', '').lower() == other.get('label', '').lower()):
+                    iou = AnalysisOrchestrator._calc_iou(box, other)
+                    if iou > iou_threshold:
+                        suppressed.add(j)
+
+        if suppressed:
+            logger.debug("post_correction_dedup", removed=len(suppressed), kept=len(keep))
+        return keep
+
+    @staticmethod
+    def _calc_iou(box1: dict, box2: dict) -> float:
+        """Calculate IoU between two bounding boxes (xmin/ymin/xmax/ymax)."""
+        x1 = max(box1.get('xmin', 0), box2.get('xmin', 0))
+        y1 = max(box1.get('ymin', 0), box2.get('ymin', 0))
+        x2 = min(box1.get('xmax', 0), box2.get('xmax', 0))
+        y2 = min(box1.get('ymax', 0), box2.get('ymax', 0))
+        intersection = max(0, x2 - x1) * max(0, y2 - y1)
+        area1 = max(0, box1.get('xmax', 0) - box1.get('xmin', 0)) * max(0, box1.get('ymax', 0) - box1.get('ymin', 0))
+        area2 = max(0, box2.get('xmax', 0) - box2.get('xmin', 0)) * max(0, box2.get('ymax', 0) - box2.get('ymin', 0))
+        union = area1 + area2 - intersection
+        return intersection / union if union > 0 else 0.0
+
+    # COCO animal/bird class names - used to treat a box as animal when correcting from LLM
+    _COCO_ANIMAL_LABELS = frozenset({
+        'cat', 'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra',
+        'giraffe', 'bird'
+    })
+
+    @staticmethod
+    def _correct_bbox_labels_from_llm(
+        bounding_boxes: list,
+        ml_detected: Dict,
+        llm_detected: Dict,
+        llm_primary_objects: Dict = None
+    ) -> list:
+        """
+        Correct ML bounding box labels using LLM's species identification.
+
+        Example: ML labels rhinos as "cow", "horse" (COCO classes); LLM
+        correctly identifies "rhinoceros". This fixes all animal bbox labels.
+
+        Sources checked (in priority order):
+        1. llm_detected (detected_objects) -> animals.types / birds.types
+        2. llm_primary_objects -> animals[].species / birds[].species
+        """
+        if not bounding_boxes:
+            return bounding_boxes
+
+        llm_primary_objects = llm_primary_objects or {}
+
+        # Build species map from detected_objects first, then primary_objects as fallback
+        llm_species_map: Dict[str, list] = {}
+        for category, po_key in [('animals', 'animals'), ('birds', 'birds')]:
+            # Source 1: detected_objects.animals.types
+            if llm_detected:
+                llm_info = llm_detected.get(category, {})
+                if isinstance(llm_info, dict) and llm_info.get('types'):
+                    llm_species_map[category] = [t for t in llm_info['types'] if t]
+            # Source 2 (fallback): primary_objects.animals[].species
+            if category not in llm_species_map or not llm_species_map[category]:
+                po_list = llm_primary_objects.get(po_key, [])
+                if po_list and isinstance(po_list, list):
+                    species_names = [
+                        a.get('species', '') for a in po_list
+                        if isinstance(a, dict) and a.get('species')
+                    ]
+                    if species_names:
+                        llm_species_map[category] = species_names
+
+        if not llm_species_map:
+            return bounding_boxes
+
+        logger.info(
+            "bbox_label_correction",
+            llm_species_map={k: v for k, v in llm_species_map.items()},
+            original_labels=[b.get('label') for b in bounding_boxes],
+        )
+
+        corrected = []
+        for box in bounding_boxes:
+            box = dict(box)
+            cat = box.get('category', '')
+            label = (box.get('label') or '').lower().strip()
+
+            is_animal = cat == 'animal' or (label in AnalysisOrchestrator._COCO_ANIMAL_LABELS and label != 'bird')
+            is_bird = cat == 'bird' or label == 'bird'
+
+            if is_animal and llm_species_map.get('animals'):
+                box['label'] = llm_species_map['animals'][0].lower()
+            elif is_bird and llm_species_map.get('birds'):
+                box['label'] = llm_species_map['birds'][0].lower()
+
+            corrected.append(box)
+
+        return corrected
 
 
 # Singleton orchestrator instance

@@ -16,6 +16,7 @@ import {
   ChartIcon,
   AlertCircleIcon,
 } from './icons/Icons';
+import FullPageLoader from './FullPageLoader';
 
 interface ChangeItem {
   type: string;
@@ -152,6 +153,14 @@ const EnvironmentComparison: React.FC = () => {
 
   return (
     <div className="w-[92%] mx-auto space-y-6">
+      {/* Full Page Loader */}
+      <FullPageLoader
+        isVisible={loading}
+        title="Comparing Images..."
+        subtitle="AI is analyzing both images — detecting objects, environmental changes, and scene differences."
+        mode="compare"
+      />
+
       {/* Header */}
       <div className="glass-panel rounded-xl p-6">
         <h2 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">

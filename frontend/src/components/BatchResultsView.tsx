@@ -1,16 +1,16 @@
 /**
  * Batch Results View Component
  * Displays analysis results from completed batch jobs
- * Grid/list view with thumbnails, filtering, export, and real-time progress
+ * Grid/list view with thumbnails, filtering, export, batch summary, and rich detail modal
  */
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import batchService from '../services/batchService';
 import type { Detection, JobResults } from '../services/batchService';
 import { BatchJobWebSocket, type JobProgressMessage } from '../services/websocketService';
+import { getFriendlyName } from '../utils/nameMapper';
 import {
   GridIcon,
   ListIcon,
-  FilterIcon,
   DownloadIcon,
   ImageIcon,
   VideoIcon,
@@ -18,14 +18,70 @@ import {
   SearchIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  CheckCircleIcon,
   SpinnerIcon,
   EyeIcon,
   AlertCircleIcon,
   XIcon,
+  ChartIcon,
+  LeafIcon,
+  FileTextIcon,
 } from './icons/Icons';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api/v1';
+const BACKEND_BASE = API_URL.replace(/\/api\/v1\/?$/, '');
+
+/**
+ * Build the full URL to a detection thumbnail.
+ * Returns null if no thumbnail is available.
+ */
+function getThumbnailUrl(d: Detection): string | null {
+  if (!d.thumbnail_path) return null;
+  return `${BACKEND_BASE}/thumbnails/${d.thumbnail_path}`;
+}
+
+/**
+ * Get a meaningful display name for a detection.
+ * Falls back through: species -> scene_classification -> top detected object category -> "Analysis"
+ */
+function getDisplayName(d: Detection): string {
+  if (d.species && d.species !== 'None' && d.species !== 'Unknown' && d.species !== 'none') {
+    return d.species;
+  }
+  if (d.scene_classification) {
+    return d.scene_classification.charAt(0).toUpperCase() + d.scene_classification.slice(1);
+  }
+  if (d.detected_objects) {
+    const topCategory = Object.entries(d.detected_objects)
+      .sort((a, b) => ((b[1] as any).count || 0) - ((a[1] as any).count || 0))[0];
+    if (topCategory) {
+      return getFriendlyName(topCategory[0]);
+    }
+  }
+  if (d.detected_categories && d.detected_categories.length > 0) {
+    return getFriendlyName(d.detected_categories[0]);
+  }
+  return 'Scene Analysis';
+}
+
+/**
+ * Get a short filename suitable for display (strip path, truncate)
+ */
+function shortFilename(name: string | undefined): string {
+  if (!name) return 'Unknown file';
+  const parts = name.split('/');
+  return parts[parts.length - 1];
+}
+
+/**
+ * Get top 3 detected object categories as display tags
+ */
+function getTopObjectTags(d: Detection): Array<{ name: string; count: number }> {
+  if (!d.detected_objects) return [];
+  return Object.entries(d.detected_objects)
+    .map(([key, val]) => ({ name: getFriendlyName(key), count: (val as any).count || 0 }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 3);
+}
 
 interface BatchResultsViewProps {
   jobId: string;
@@ -33,9 +89,10 @@ interface BatchResultsViewProps {
   showProgress?: boolean;
 }
 
-type ViewMode = 'grid' | 'list' | 'gallery';
+type ViewMode = 'grid' | 'list';
 type SortBy = 'confidence' | 'species' | 'timestamp' | 'filename';
 type ExportFormat = 'csv' | 'json' | 'pdf';
+type ResultTab = 'summary' | 'detections';
 
 interface ProgressState {
   status: string;
@@ -45,6 +102,17 @@ interface ProgressState {
   processed_files: number;
   failed_files: number;
   detection_count: number;
+}
+
+interface FileGroup {
+  filename: string;
+  detections: Detection[];
+  topSpecies: string;
+  avgConfidence: number;
+  totalObjects: number;
+  sceneClassification?: string;
+  timeOfDay?: string;
+  sceneSummary?: string;
 }
 
 const BatchResultsView: React.FC<BatchResultsViewProps> = ({
@@ -60,24 +128,25 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
   const [sortBy, setSortBy] = useState<SortBy>('confidence');
   const [sortAsc, setSortAsc] = useState(false);
   const [filterSpecies, setFilterSpecies] = useState<string>('');
-  const [expandedDetection, setExpandedDetection] = useState<string | null>(null);
+  const [resultTab, setResultTab] = useState<ResultTab>('summary');
+
+  // Detail panel state — works for all view modes
   const [selectedDetection, setSelectedDetection] = useState<Detection | null>(null);
-  
+
   // Progress tracking state
   const [progress, setProgress] = useState<ProgressState | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [wsConnected, setWsConnected] = useState(false);
-  
+
   // Export state
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
-  
+
   // WebSocket connection
   useEffect(() => {
     if (!showProgress) return;
-    
+
     const ws = new BatchJobWebSocket(jobId);
-    
+
     ws.onMessage((message: JobProgressMessage) => {
       if (message.type === 'job_update') {
         setProgress({
@@ -89,34 +158,33 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
           failed_files: message.failed_files || 0,
           detection_count: message.detection_count || 0,
         });
-        
+
         setIsProcessing(message.status === 'processing' || message.status === 'queued');
       } else if (message.type === 'job_complete') {
         setIsProcessing(false);
-        // Reload results when job completes
         loadResults();
       }
     });
-    
-    ws.onConnect(() => setWsConnected(true));
-    ws.onDisconnect(() => setWsConnected(false));
-    
+
+    ws.onConnect(() => {});
+    ws.onDisconnect(() => {});
+
     ws.connect();
-    
+
     return () => {
       ws.disconnect();
     };
   }, [jobId, showProgress]);
-  
+
   // Load results
   useEffect(() => {
     loadResults();
   }, [jobId]);
-  
+
   const loadResults = async () => {
     setLoading(true);
     setError(null);
-    
+
     try {
       const data = await batchService.getJobResults(jobId, true);
       setResults(data);
@@ -126,37 +194,35 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
       setLoading(false);
     }
   };
-  
-  // Get unique species for filter
+
+  // Get unique display names for filter
   const uniqueSpecies = useMemo(() => {
     if (!results?.detections) return [];
-    const species = new Set(results.detections.map(d => d.species).filter(Boolean));
-    return Array.from(species).sort();
+    const names = new Set(results.detections.map(d => getDisplayName(d)).filter(Boolean));
+    return Array.from(names).sort();
   }, [results?.detections]);
-  
+
   // Filter and sort detections
   const filteredDetections = useMemo(() => {
     if (!results?.detections) return [];
-    
+
     let filtered = [...results.detections];
-    
-    // Search filter
+
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
-      filtered = filtered.filter(d => 
+      filtered = filtered.filter(d =>
         d.species?.toLowerCase().includes(term) ||
         d.description?.toLowerCase().includes(term) ||
         d.scene_summary?.toLowerCase().includes(term) ||
+        d.scene_overview?.toLowerCase().includes(term) ||
         d.source_file?.toLowerCase().includes(term)
       );
     }
-    
-    // Species filter
+
     if (filterSpecies) {
-      filtered = filtered.filter(d => d.species === filterSpecies);
+      filtered = filtered.filter(d => getDisplayName(d) === filterSpecies);
     }
-    
-    // Sort
+
     filtered.sort((a, b) => {
       let comparison = 0;
       switch (sortBy) {
@@ -175,48 +241,99 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
       }
       return sortAsc ? -comparison : comparison;
     });
-    
+
     return filtered;
   }, [results?.detections, searchTerm, filterSpecies, sortBy, sortAsc]);
-  
+
+  // Group detections by source file
+  const fileGroups = useMemo((): FileGroup[] => {
+    if (!results?.detections) return [];
+
+    const groups: Record<string, Detection[]> = {};
+    for (const d of results.detections) {
+      const key = d.source_file || 'unknown';
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(d);
+    }
+
+    return Object.entries(groups).map(([filename, dets]) => {
+      const speciesCounts: Record<string, number> = {};
+      let totalConf = 0;
+      let totalObjects = 0;
+
+      for (const d of dets) {
+        if (d.species) speciesCounts[d.species] = (speciesCounts[d.species] || 0) + 1;
+        totalConf += d.confidence || 0;
+        totalObjects += d.count || 0;
+      }
+
+      const topSpeciesRaw = Object.entries(speciesCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+      const first = dets[0];
+      const topSpecies = (topSpeciesRaw && topSpeciesRaw !== 'None' && topSpeciesRaw !== 'none')
+        ? topSpeciesRaw
+        : getDisplayName(first);
+
+      return {
+        filename,
+        detections: dets,
+        topSpecies,
+        avgConfidence: dets.length > 0 ? totalConf / dets.length : 0,
+        totalObjects,
+        sceneClassification: first?.scene_classification || undefined,
+        timeOfDay: first?.time_of_day || undefined,
+        sceneSummary: first?.scene_overview || first?.scene_summary || undefined,
+      };
+    });
+  }, [results?.detections]);
+
   // Calculate statistics
   const stats = useMemo(() => {
     if (!results?.detections) return null;
-    
+
     const detections = results.detections;
     const speciesCounts: Record<string, number> = {};
     let totalObjects = 0;
     let avgConfidence = 0;
-    
+    const allCategories = new Set<string>();
+
     detections.forEach(d => {
-      if (d.species) {
-        speciesCounts[d.species] = (speciesCounts[d.species] || 0) + 1;
+      const displayName = getDisplayName(d);
+      if (displayName) {
+        speciesCounts[displayName] = (speciesCounts[displayName] || 0) + 1;
       }
       totalObjects += d.count || 0;
       avgConfidence += d.confidence || 0;
+
+      if (d.detected_objects) {
+        Object.keys(d.detected_objects).forEach(cat => allCategories.add(cat));
+      }
+      if (d.detected_categories) {
+        d.detected_categories.forEach(cat => allCategories.add(cat));
+      }
     });
-    
+
     avgConfidence = detections.length > 0 ? avgConfidence / detections.length : 0;
-    
-    // Sort species by count
+
     const sortedSpecies = Object.entries(speciesCounts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10);
-    
+
     return {
       totalDetections: detections.length,
       totalObjects,
       avgConfidence,
       uniqueSpeciesCount: Object.keys(speciesCounts).length,
       topSpecies: sortedSpecies,
+      totalFiles: fileGroups.length,
+      categories: Array.from(allCategories).sort(),
     };
-  }, [results?.detections]);
-  
+  }, [results?.detections, fileGroups]);
+
   // Export to CSV
   const exportToCSV = () => {
     if (!filteredDetections.length) return;
-    
-    const headers = ['ID', 'Species', 'Count', 'Confidence', 'File', 'Frame', 'Description', 'Timestamp'];
+
+    const headers = ['ID', 'Species', 'Count', 'Confidence', 'File', 'Frame', 'Scene Classification', 'Time of Day', 'Scene Summary', 'Description', 'Timestamp'];
     const rows = filteredDetections.map(d => [
       d.id,
       d.species,
@@ -224,10 +341,13 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
       (d.confidence * 100).toFixed(1) + '%',
       d.source_file || '',
       d.frame_number?.toString() || '',
+      d.scene_classification || '',
+      d.time_of_day || '',
+      (d.scene_overview || d.scene_summary || '').replace(/,/g, ';'),
       d.description?.replace(/,/g, ';') || '',
       d.timestamp,
     ]);
-    
+
     const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -237,11 +357,11 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
     a.click();
     URL.revokeObjectURL(url);
   };
-  
+
   // Export to JSON
   const exportToJSON = () => {
     if (!filteredDetections.length) return;
-    
+
     const json = JSON.stringify(filteredDetections, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -251,25 +371,23 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
     a.click();
     URL.revokeObjectURL(url);
   };
-  
+
   // Export to PDF via backend
   const exportToPDF = async () => {
     setExporting(true);
     setExportError(null);
-    
+
     try {
       const response = await fetch(`${API_URL}/reports/batch/${jobId}/export?format=pdf`, {
         method: 'GET',
-        headers: {
-          'Accept': 'application/pdf',
-        },
+        headers: { 'Accept': 'application/pdf' },
       });
-      
+
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.detail || 'Failed to generate PDF');
+        const errorData = await response.json();
+        throw new Error(errorData.detail || 'Failed to generate PDF');
       }
-      
+
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -283,52 +401,33 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
       setExporting(false);
     }
   };
-  
+
   // Export handler
   const handleExport = (format: ExportFormat) => {
     switch (format) {
-      case 'csv':
-        exportToCSV();
-        break;
-      case 'json':
-        exportToJSON();
-        break;
-      case 'pdf':
-        exportToPDF();
-        break;
+      case 'csv': exportToCSV(); break;
+      case 'json': exportToJSON(); break;
+      case 'pdf': exportToPDF(); break;
     }
   };
-  
-  // Handle detection click with gallery view
+
+  // Unified click handler for all view modes
   const handleDetectionClick = (detection: Detection) => {
-    if (viewMode === 'gallery') {
-      setSelectedDetection(detection);
-    } else {
-      onDetectionClick?.(detection);
-    }
+    setSelectedDetection(detection);
   };
-  
-  const toggleSort = (field: SortBy) => {
-    if (sortBy === field) {
-      setSortAsc(!sortAsc);
-    } else {
-      setSortBy(field);
-      setSortAsc(false);
-    }
-  };
-  
+
   const getConfidenceColor = (confidence: number): string => {
     if (confidence >= 0.8) return 'text-emerald-400';
     if (confidence >= 0.5) return 'text-yellow-400';
     return 'text-red-400';
   };
-  
+
   const getConfidenceBgColor = (confidence: number): string => {
     if (confidence >= 0.8) return 'bg-emerald-500';
     if (confidence >= 0.5) return 'bg-yellow-500';
     return 'bg-red-500';
   };
-  
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -337,21 +436,22 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
       </div>
     );
   }
-  
+
   if (error) {
     return (
       <div className="bg-red-900/20 border border-red-500/50 rounded-xl p-6 text-center">
-        <p className="text-red-200">{error}</p>
+        <AlertCircleIcon size={32} className="mx-auto mb-3 text-red-400" />
+        <p className="text-red-200 mb-4">{error}</p>
         <button
           onClick={loadResults}
-          className="mt-4 px-4 py-2 bg-red-600/50 hover:bg-red-600 text-white rounded-lg"
+          className="px-4 py-2 bg-red-600/50 hover:bg-red-600 text-white rounded-lg"
         >
           Retry
         </button>
       </div>
     );
   }
-  
+
   if (!results || !results.detections?.length) {
     return (
       <div className="text-center py-12 text-gray-400">
@@ -360,7 +460,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
       </div>
     );
   }
-  
+
   return (
     <div className="space-y-6">
       {/* Progress Bar (shown during processing) */}
@@ -375,15 +475,14 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
               {progress.processed_files} / {progress.total_files} files
             </span>
           </div>
-          
-          {/* Progress bar */}
+
           <div className="w-full bg-blue-900/50 rounded-full h-2.5 mb-2">
-            <div 
+            <div
               className="bg-gradient-to-r from-blue-500 to-cyan-500 h-2.5 rounded-full transition-all duration-300"
               style={{ width: `${progress.progress_percent}%` }}
             />
           </div>
-          
+
           <div className="flex justify-between text-xs text-blue-300">
             <span>{progress.progress_percent.toFixed(1)}% complete</span>
             {progress.current_file && (
@@ -395,7 +494,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
           </div>
         </div>
       )}
-      
+
       {/* Export Error */}
       {exportError && (
         <div className="bg-red-900/30 border border-red-500/50 rounded-xl p-4 flex items-center justify-between">
@@ -408,408 +507,795 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
           </button>
         </div>
       )}
-      
-      {/* Statistics Summary */}
+
+      {/* Statistics Summary Cards */}
       {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="bg-gray-800/50 rounded-lg p-4">
-            <div className="text-sm text-gray-400 mb-1">Total Detections</div>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
+          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+            <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Files Analyzed</div>
+            <div className="text-2xl font-bold text-white">{stats.totalFiles}</div>
+          </div>
+          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+            <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Detections</div>
             <div className="text-2xl font-bold text-white">{stats.totalDetections}</div>
           </div>
-          <div className="bg-gray-800/50 rounded-lg p-4">
-            <div className="text-sm text-gray-400 mb-1">Total Objects</div>
+          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+            <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Total Objects</div>
             <div className="text-2xl font-bold text-white">{stats.totalObjects}</div>
           </div>
-          <div className="bg-gray-800/50 rounded-lg p-4">
-            <div className="text-sm text-gray-400 mb-1">Unique Species</div>
+          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+            <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Unique Species</div>
             <div className="text-2xl font-bold text-white">{stats.uniqueSpeciesCount}</div>
           </div>
-          <div className="bg-gray-800/50 rounded-lg p-4">
-            <div className="text-sm text-gray-400 mb-1">Avg Confidence</div>
+          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+            <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Avg Confidence</div>
             <div className={`text-2xl font-bold ${getConfidenceColor(stats.avgConfidence)}`}>
               {(stats.avgConfidence * 100).toFixed(1)}%
             </div>
           </div>
         </div>
       )}
-      
-      {/* Top Species */}
-      {stats?.topSpecies && stats.topSpecies.length > 0 && (
-        <div className="bg-gray-800/50 rounded-lg p-4">
-          <h4 className="text-sm font-semibold text-gray-300 mb-3">Top Detected Species</h4>
-          <div className="flex flex-wrap gap-2">
-            {stats.topSpecies.map(([species, count]) => (
-              <button
-                key={species}
-                onClick={() => setFilterSpecies(filterSpecies === species ? '' : species)}
-                className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                  filterSpecies === species
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                }`}
-              >
-                {species} <span className="ml-1 opacity-70">({count})</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      
-      {/* Filters and Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        {/* Search */}
-        <div className="relative flex-1 min-w-[200px] max-w-md">
-          <SearchIcon size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search detections..."
-            className="w-full pl-10 pr-4 py-2 bg-gray-700 text-white rounded-lg border border-gray-600 focus:border-emerald-500 focus:outline-none"
-          />
-        </div>
-        
-        <div className="flex items-center gap-2">
-          {/* Species Filter */}
-          <select
-            value={filterSpecies}
-            onChange={(e) => setFilterSpecies(e.target.value)}
-            className="bg-gray-700 text-white rounded-lg px-3 py-2 border border-gray-600 focus:border-emerald-500 focus:outline-none text-sm"
-          >
-            <option value="">All Species</option>
-            {uniqueSpecies.map(species => (
-              <option key={species} value={species}>{species}</option>
-            ))}
-          </select>
-          
-          {/* Sort */}
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortBy)}
-            className="bg-gray-700 text-white rounded-lg px-3 py-2 border border-gray-600 focus:border-emerald-500 focus:outline-none text-sm"
-          >
-            <option value="confidence">Sort by Confidence</option>
-            <option value="species">Sort by Species</option>
-            <option value="filename">Sort by File</option>
-            <option value="timestamp">Sort by Time</option>
-          </select>
-          
-          <button
-            onClick={() => setSortAsc(!sortAsc)}
-            className="p-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600"
-            title={sortAsc ? 'Ascending' : 'Descending'}
-          >
-            {sortAsc ? <ChevronUpIcon size={18} /> : <ChevronDownIcon size={18} />}
-          </button>
-          
-          {/* View Toggle */}
-          <div className="flex rounded-lg overflow-hidden border border-gray-600">
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`p-2 ${viewMode === 'grid' ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300'}`}
-              title="Grid View"
-            >
-              <GridIcon size={18} />
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={`p-2 ${viewMode === 'list' ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300'}`}
-              title="List View"
-            >
-              <ListIcon size={18} />
-            </button>
-            <button
-              onClick={() => setViewMode('gallery')}
-              className={`p-2 ${viewMode === 'gallery' ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300'}`}
-              title="Gallery View"
-            >
-              <ImageIcon size={18} />
-            </button>
-          </div>
-          
-          {/* Export */}
-          <div className="relative group">
-            <button 
-              className="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 flex items-center gap-2 disabled:opacity-50"
-              disabled={exporting}
-            >
-              {exporting ? <SpinnerIcon size={18} /> : <DownloadIcon size={18} />}
-              {exporting ? 'Exporting...' : 'Export'}
-            </button>
-            <div className="absolute right-0 top-full mt-1 w-48 bg-gray-800 rounded-lg shadow-xl border border-gray-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10">
-              <button
-                onClick={() => handleExport('csv')}
-                className="w-full px-4 py-2 text-left text-sm text-gray-300 hover:bg-gray-700 flex items-center gap-2"
-              >
-                <DownloadIcon size={14} />
-                Export as CSV
-              </button>
-              <button
-                onClick={() => handleExport('json')}
-                className="w-full px-4 py-2 text-left text-sm text-gray-300 hover:bg-gray-700 flex items-center gap-2"
-              >
-                <DownloadIcon size={14} />
-                Export as JSON
-              </button>
-              <hr className="border-gray-700 my-1" />
-              <button
-                onClick={() => handleExport('pdf')}
-                className="w-full px-4 py-2 text-left text-sm text-emerald-300 hover:bg-gray-700 flex items-center gap-2"
-              >
-                <DownloadIcon size={14} />
-                Download PDF Report
-              </button>
+
+      {/* Result Tabs: Summary / Detections */}
+      <div className="flex items-center gap-1 border-b border-gray-700/50">
+        <button
+          onClick={() => setResultTab('summary')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            resultTab === 'summary'
+              ? 'border-emerald-500 text-emerald-400'
+              : 'border-transparent text-gray-400 hover:text-gray-200'
+          }`}
+        >
+          <ChartIcon size={16} />
+          Batch Summary
+        </button>
+        <button
+          onClick={() => setResultTab('detections')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            resultTab === 'detections'
+              ? 'border-emerald-500 text-emerald-400'
+              : 'border-transparent text-gray-400 hover:text-gray-200'
+          }`}
+        >
+          <TargetIcon size={16} />
+          All Detections ({filteredDetections.length})
+        </button>
+      </div>
+
+      {/* ============================================================ */}
+      {/* SUMMARY TAB                                                  */}
+      {/* ============================================================ */}
+      {resultTab === 'summary' && (
+        <div className="space-y-6">
+          {/* Top Species Bar */}
+          {stats?.topSpecies && stats.topSpecies.length > 0 && (
+            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
+              <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4">Top Detected Species / Objects</h4>
+              <div className="space-y-3">
+                {stats.topSpecies.map(([species, count]) => {
+                  const maxCount = stats.topSpecies[0][1] as number;
+                  const pct = maxCount > 0 ? ((count as number) / maxCount) * 100 : 0;
+                  return (
+                    <div key={species} className="flex items-center gap-3">
+                      <span className="text-sm text-gray-300 w-40 truncate font-medium">{species}</span>
+                      <div className="flex-1 h-3 bg-gray-700/50 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-emerald-500 to-cyan-500 rounded-full transition-all duration-500"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="text-sm text-white font-bold w-8 text-right">{count as number}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Detected Categories */}
+          {stats?.categories && stats.categories.length > 0 && (
+            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
+              <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-3">Detected Categories Across All Files</h4>
+              <div className="flex flex-wrap gap-2">
+                {stats.categories.map(cat => (
+                  <span
+                    key={cat}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-700/50 text-gray-300 border border-gray-600/50"
+                  >
+                    {getFriendlyName(cat)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* File-by-File Summary */}
+          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-gray-700/50">
+              <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">
+                File-by-File Analysis ({fileGroups.length} files)
+              </h4>
+            </div>
+            <div className="divide-y divide-gray-700/50">
+              {fileGroups.map((group) => (
+                <div
+                  key={group.filename}
+                  className="px-5 py-4 hover:bg-gray-700/20 transition-colors cursor-pointer"
+                  onClick={() => {
+                    setFilterSpecies('');
+                    setSearchTerm(group.filename);
+                    setResultTab('detections');
+                  }}
+                >
+                  <div className="flex items-start gap-4">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      {(() => {
+                        const groupThumb = getThumbnailUrl(group.detections[0]);
+                        return groupThumb ? (
+                          <img
+                            src={groupThumb}
+                            alt={shortFilename(group.filename)}
+                            className="mt-0.5 w-14 h-10 rounded-lg object-cover flex-shrink-0"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="mt-0.5 w-14 h-10 rounded-lg bg-gray-700/50 flex items-center justify-center flex-shrink-0">
+                            {group.filename.match(/\.(mp4|mov|avi|webm|mkv)$/i)
+                              ? <VideoIcon size={18} className="text-purple-400" />
+                              : <ImageIcon size={18} className="text-blue-400" />
+                            }
+                          </div>
+                        );
+                      })()}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-sm font-semibold text-white truncate">{shortFilename(group.filename)}</p>
+                          {group.sceneClassification && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-cyan-900/40 text-cyan-300 border border-cyan-500/30 flex-shrink-0">
+                              {group.sceneClassification}
+                            </span>
+                          )}
+                          {group.timeOfDay && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-purple-900/40 text-purple-300 border border-purple-500/30 flex-shrink-0">
+                              {group.timeOfDay.replace(/_/g, ' ')}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-emerald-400 font-medium mt-0.5">{group.topSpecies}</p>
+                        {group.sceneSummary && (
+                          <p className="text-xs text-gray-400 mt-1 line-clamp-2 leading-relaxed">{group.sceneSummary}</p>
+                        )}
+                        <p className="text-[10px] text-gray-500 mt-1">
+                          {group.detections.length} detection{group.detections.length !== 1 ? 's' : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-5 flex-shrink-0 pt-1">
+                      <div className="text-center">
+                        <p className="text-xs text-gray-500 mb-0.5">Objects</p>
+                        <p className="text-lg font-bold text-white">{group.totalObjects}</p>
+                      </div>
+                      <div className="text-center">
+                        <p className="text-xs text-gray-500 mb-0.5">Conf.</p>
+                        <p className={`text-lg font-bold ${getConfidenceColor(group.avgConfidence)}`}>
+                          {(group.avgConfidence * 100).toFixed(0)}%
+                        </p>
+                      </div>
+                      <div className="w-8 h-8 rounded-lg bg-gray-700/30 flex items-center justify-center">
+                        <EyeIcon size={14} className="text-gray-500" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
-      </div>
-      
-      {/* Results Count */}
-      <div className="text-sm text-gray-400">
-        Showing {filteredDetections.length} of {results.detections.length} detections
-        {filterSpecies && <span className="ml-2 text-emerald-400">(filtered by: {filterSpecies})</span>}
-      </div>
-      
-      {/* Gallery Modal */}
-      {selectedDetection && viewMode === 'gallery' && (
-        <div 
-          className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
-          onClick={() => setSelectedDetection(null)}
-        >
-          <div 
-            className="bg-gray-900 rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xl font-bold text-white">
-                  {selectedDetection.species || 'Detection Details'}
-                </h3>
-                <button 
-                  onClick={() => setSelectedDetection(null)}
-                  className="text-gray-400 hover:text-white"
+      )}
+
+      {/* ============================================================ */}
+      {/* DETECTIONS TAB                                               */}
+      {/* ============================================================ */}
+      {resultTab === 'detections' && (
+        <div className="space-y-4">
+          {/* Top Species Pill Filter */}
+          {stats?.topSpecies && stats.topSpecies.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => setFilterSpecies('')}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  !filterSpecies
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-gray-700/50 text-gray-300 hover:bg-gray-700'
+                }`}
+              >
+                All
+              </button>
+              {stats.topSpecies.map(([species]) => (
+                <button
+                  key={species}
+                  onClick={() => setFilterSpecies(filterSpecies === species ? '' : species)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                    filterSpecies === species
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-gray-700/50 text-gray-300 hover:bg-gray-700'
+                  }`}
                 >
-                  <XIcon size={24} />
+                  {species}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Filters and Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            {/* Search */}
+            <div className="relative flex-1 min-w-[200px] max-w-md">
+              <SearchIcon size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search detections..."
+                className="w-full pl-10 pr-4 py-2 bg-gray-700 text-white rounded-lg border border-gray-600 focus:border-emerald-500 focus:outline-none"
+              />
+              {searchTerm && (
+                <button
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+                >
+                  <XIcon size={14} />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {/* Sort */}
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortBy)}
+                className="bg-gray-700 text-white rounded-lg px-3 py-2 border border-gray-600 focus:border-emerald-500 focus:outline-none text-sm"
+              >
+                <option value="confidence">Sort by Confidence</option>
+                <option value="species">Sort by Species</option>
+                <option value="filename">Sort by File</option>
+                <option value="timestamp">Sort by Time</option>
+              </select>
+
+              <button
+                onClick={() => setSortAsc(!sortAsc)}
+                className="p-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600"
+                title={sortAsc ? 'Ascending' : 'Descending'}
+              >
+                {sortAsc ? <ChevronUpIcon size={18} /> : <ChevronDownIcon size={18} />}
+              </button>
+
+              {/* View Toggle */}
+              <div className="flex rounded-lg overflow-hidden border border-gray-600">
+                <button
+                  onClick={() => setViewMode('grid')}
+                  className={`p-2 ${viewMode === 'grid' ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300'}`}
+                  title="Grid View"
+                >
+                  <GridIcon size={18} />
+                </button>
+                <button
+                  onClick={() => setViewMode('list')}
+                  className={`p-2 ${viewMode === 'list' ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300'}`}
+                  title="List View"
+                >
+                  <ListIcon size={18} />
                 </button>
               </div>
-              
-              {/* Image placeholder */}
-              <div className="aspect-video bg-gray-800 rounded-xl mb-4 flex items-center justify-center">
-                {selectedDetection.frame_number !== undefined ? (
-                  <VideoIcon size={64} className="text-purple-400 opacity-50" />
-                ) : (
-                  <ImageIcon size={64} className="text-blue-400 opacity-50" />
-                )}
+
+              {/* Export */}
+              <div className="relative group">
+                <button
+                  className="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 flex items-center gap-2 disabled:opacity-50"
+                  disabled={exporting}
+                >
+                  {exporting ? <SpinnerIcon size={18} /> : <DownloadIcon size={18} />}
+                  {exporting ? 'Exporting...' : 'Export'}
+                </button>
+                <div className="absolute right-0 top-full mt-1 w-48 bg-gray-800 rounded-lg shadow-xl border border-gray-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10">
+                  <button
+                    onClick={() => handleExport('csv')}
+                    className="w-full px-4 py-2 text-left text-sm text-gray-300 hover:bg-gray-700 flex items-center gap-2 rounded-t-lg"
+                  >
+                    <DownloadIcon size={14} />
+                    Export as CSV
+                  </button>
+                  <button
+                    onClick={() => handleExport('json')}
+                    className="w-full px-4 py-2 text-left text-sm text-gray-300 hover:bg-gray-700 flex items-center gap-2"
+                  >
+                    <DownloadIcon size={14} />
+                    Export as JSON
+                  </button>
+                  <hr className="border-gray-700 my-1" />
+                  <button
+                    onClick={() => handleExport('pdf')}
+                    className="w-full px-4 py-2 text-left text-sm text-emerald-300 hover:bg-gray-700 flex items-center gap-2 rounded-b-lg"
+                  >
+                    <DownloadIcon size={14} />
+                    Download PDF Report
+                  </button>
+                </div>
               </div>
-              
-              {/* Details grid */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-                <div className="bg-gray-800 rounded-lg p-3">
-                  <div className="text-xs text-gray-400 mb-1">Confidence</div>
-                  <div className={`text-lg font-bold ${getConfidenceColor(selectedDetection.confidence)}`}>
+            </div>
+          </div>
+
+          {/* Results Count */}
+          <div className="text-sm text-gray-400">
+            Showing {filteredDetections.length} of {results.detections.length} detections
+            {filterSpecies && <span className="ml-2 text-emerald-400">(filtered: {filterSpecies})</span>}
+            {searchTerm && <span className="ml-2 text-cyan-400">(search: "{searchTerm}")</span>}
+          </div>
+
+          {/* Grid View */}
+          {viewMode === 'grid' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {filteredDetections.map((detection) => {
+                const displayName = getDisplayName(detection);
+                const fname = shortFilename(detection.source_file);
+                const objectTags = getTopObjectTags(detection);
+                const thumbUrl = getThumbnailUrl(detection);
+                return (
+                  <div
+                    key={detection.id}
+                    onClick={() => handleDetectionClick(detection)}
+                    className="bg-gray-800/50 border border-gray-700/50 rounded-xl overflow-hidden hover:border-emerald-500/50 transition-all cursor-pointer group flex flex-col"
+                  >
+                    {/* Thumbnail / Preview */}
+                    <div className="relative aspect-video bg-gray-700/30 overflow-hidden">
+                      {thumbUrl ? (
+                        <img
+                          src={thumbUrl}
+                          alt={fname}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          {detection.frame_number !== undefined ? (
+                            <VideoIcon size={32} className="text-purple-400 opacity-40" />
+                          ) : (
+                            <ImageIcon size={32} className="text-blue-400 opacity-40" />
+                          )}
+                        </div>
+                      )}
+                      {/* Confidence badge */}
+                      <div className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow ${getConfidenceBgColor(detection.confidence)}`}>
+                        {(detection.confidence * 100).toFixed(0)}%
+                      </div>
+                      {/* Frame badge */}
+                      {detection.frame_number !== undefined && (
+                        <span className="absolute top-2 left-2 text-[10px] px-1.5 py-0.5 bg-purple-600/80 backdrop-blur-sm rounded text-white shadow">
+                          Frame #{detection.frame_number}
+                        </span>
+                      )}
+                      {/* Filename overlay at bottom */}
+                      <div className="absolute bottom-0 inset-x-0 px-2.5 py-1.5 bg-gradient-to-t from-black/80 to-transparent">
+                        <div className="flex items-center gap-1.5">
+                          {detection.frame_number !== undefined ? (
+                            <VideoIcon size={12} className="text-purple-300 flex-shrink-0" />
+                          ) : (
+                            <ImageIcon size={12} className="text-blue-300 flex-shrink-0" />
+                          )}
+                          <span className="text-[11px] text-gray-200 font-medium truncate">{fname}</span>
+                        </div>
+                      </div>
+                      {/* Hover overlay */}
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                        <div className="flex items-center gap-1.5 text-white text-xs font-medium bg-emerald-600/80 px-3 py-1.5 rounded-full">
+                          <EyeIcon size={14} />
+                          View Details
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Card body */}
+                    <div className="p-3 flex-1 flex flex-col">
+                      {/* Display name */}
+                      <h4 className="font-bold text-white text-sm leading-snug mb-1">
+                        {displayName}
+                      </h4>
+
+                      {/* Scene overview snippet */}
+                      {(detection.scene_overview || detection.scene_summary) && (
+                        <p className="text-xs text-gray-400 line-clamp-2 mb-2 leading-relaxed">
+                          {detection.scene_overview || detection.scene_summary}
+                        </p>
+                      )}
+
+                      {/* Spacer to push tags to bottom */}
+                      <div className="mt-auto" />
+
+                      {/* Object tags + count */}
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        {detection.scene_classification && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-900/30 text-cyan-400 border border-cyan-500/30">
+                            {detection.scene_classification}
+                          </span>
+                        )}
+                        {objectTags.map(tag => (
+                          <span key={tag.name} className="text-[10px] px-1.5 py-0.5 rounded bg-gray-700/50 text-gray-300 border border-gray-600/50">
+                            {tag.name} <span className="text-white font-bold">{tag.count}</span>
+                          </span>
+                        ))}
+                        {detection.count > 0 && objectTags.length === 0 && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-900/30 text-emerald-400 border border-emerald-500/30">
+                            Objects: {detection.count}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            /* List View */
+            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl overflow-hidden">
+              <table className="w-full">
+                <thead className="bg-gray-700/30">
+                  <tr>
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                      File / Detection
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider hidden lg:table-cell">
+                      Scene
+                    </th>
+                    <th className="px-4 py-3 text-center text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                      Objects
+                    </th>
+                    <th className="px-4 py-3 text-center text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                      Confidence
+                    </th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                      Details
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-700/50">
+                  {filteredDetections.map((detection) => {
+                    const displayName = getDisplayName(detection);
+                    const fname = shortFilename(detection.source_file);
+                    const thumbUrl = getThumbnailUrl(detection);
+                    return (
+                      <tr
+                        key={detection.id}
+                        onClick={() => handleDetectionClick(detection)}
+                        className="hover:bg-gray-700/30 cursor-pointer transition-colors"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            {thumbUrl ? (
+                              <img
+                                src={thumbUrl}
+                                alt={fname}
+                                className="w-10 h-10 rounded-lg object-cover flex-shrink-0"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="w-10 h-10 rounded-lg bg-gray-700/50 flex items-center justify-center flex-shrink-0">
+                                {detection.frame_number !== undefined ? (
+                                  <VideoIcon size={16} className="text-purple-400" />
+                                ) : (
+                                  <ImageIcon size={16} className="text-blue-400" />
+                                )}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-white font-medium text-sm truncate">{fname}</p>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                <span className="text-xs text-emerald-400 font-medium">{displayName}</span>
+                                {detection.frame_number !== undefined && (
+                                  <span className="text-[10px] text-purple-400">Frame #{detection.frame_number}</span>
+                                )}
+                                {detection.scene_classification && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-900/30 text-cyan-400 border border-cyan-500/30">
+                                    {detection.scene_classification}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-gray-400 text-xs hidden lg:table-cell">
+                          <span className="line-clamp-2 max-w-[300px] leading-relaxed">
+                            {detection.scene_overview || detection.scene_summary || '-'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-center text-white text-sm font-medium">
+                          {detection.count || 0}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className={`font-medium text-sm ${getConfidenceColor(detection.confidence)}`}>
+                            {(detection.confidence * 100).toFixed(1)}%
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button className="p-1.5 rounded-lg bg-gray-700/50 hover:bg-emerald-600/50 text-gray-400 hover:text-white transition-colors">
+                            <EyeIcon size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* UNIFIED DETAIL MODAL — Works for all view modes              */}
+      {/* ============================================================ */}
+      {selectedDetection && (
+        <div
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-start justify-center p-4 pt-[5vh] overflow-y-auto"
+          onClick={() => setSelectedDetection(null)}
+        >
+          <div
+            className="bg-slate-900 border border-slate-700/50 rounded-2xl max-w-3xl w-full shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-700/50">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                  selectedDetection.frame_number !== undefined
+                    ? 'bg-purple-600/20'
+                    : 'bg-blue-600/20'
+                }`}>
+                  {selectedDetection.frame_number !== undefined
+                    ? <VideoIcon size={20} className="text-purple-400" />
+                    : <ImageIcon size={20} className="text-blue-400" />
+                  }
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-300 truncate">
+                    {shortFilename(selectedDetection.source_file)}
+                    {selectedDetection.frame_number !== undefined && (
+                      <span className="ml-2 text-purple-400">Frame #{selectedDetection.frame_number}</span>
+                    )}
+                  </p>
+                  <h3 className="text-lg font-bold text-white">
+                    {getDisplayName(selectedDetection)}
+                  </h3>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedDetection(null)}
+                className="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition-colors"
+              >
+                <XIcon size={18} />
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div className="px-6 py-5 space-y-5 max-h-[70vh] overflow-y-auto">
+              {/* Image Preview */}
+              {(() => {
+                const modalThumbUrl = getThumbnailUrl(selectedDetection);
+                return modalThumbUrl ? (
+                  <div className="rounded-xl overflow-hidden bg-gray-800">
+                    <img
+                      src={modalThumbUrl}
+                      alt={shortFilename(selectedDetection.source_file)}
+                      className="w-full max-h-64 object-contain"
+                    />
+                  </div>
+                ) : null;
+              })()}
+
+              {/* Key Metrics Row */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-gray-800/50 rounded-lg p-3">
+                  <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Confidence</div>
+                  <div className={`text-xl font-bold ${getConfidenceColor(selectedDetection.confidence)}`}>
                     {(selectedDetection.confidence * 100).toFixed(1)}%
                   </div>
                 </div>
-                <div className="bg-gray-800 rounded-lg p-3">
-                  <div className="text-xs text-gray-400 mb-1">Count</div>
-                  <div className="text-lg font-bold text-white">{selectedDetection.count || 0}</div>
+                <div className="bg-gray-800/50 rounded-lg p-3">
+                  <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Object Count</div>
+                  <div className="text-xl font-bold text-white">{selectedDetection.count || 0}</div>
                 </div>
-                <div className="bg-gray-800 rounded-lg p-3">
-                  <div className="text-xs text-gray-400 mb-1">File</div>
-                  <div className="text-sm text-white truncate">{selectedDetection.source_file || '-'}</div>
-                </div>
-                {selectedDetection.frame_number !== undefined && (
-                  <div className="bg-gray-800 rounded-lg p-3">
-                    <div className="text-xs text-gray-400 mb-1">Frame</div>
-                    <div className="text-lg font-bold text-purple-400">#{selectedDetection.frame_number}</div>
+                {selectedDetection.scene_classification && (
+                  <div className="bg-gray-800/50 rounded-lg p-3">
+                    <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Scene Type</div>
+                    <div className="text-sm font-bold text-cyan-400">{selectedDetection.scene_classification}</div>
+                  </div>
+                )}
+                {selectedDetection.time_of_day && (
+                  <div className="bg-gray-800/50 rounded-lg p-3">
+                    <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Time of Day</div>
+                    <div className="text-sm font-bold text-purple-400">{selectedDetection.time_of_day.replace(/_/g, ' ')}</div>
+                  </div>
+                )}
+                {selectedDetection.analysis_mode && (
+                  <div className="bg-gray-800/50 rounded-lg p-3">
+                    <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Analysis Mode</div>
+                    <div className="text-sm font-bold text-amber-400 capitalize">{selectedDetection.analysis_mode}</div>
+                  </div>
+                )}
+                {selectedDetection.decision_method && (
+                  <div className="bg-gray-800/50 rounded-lg p-3">
+                    <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Method</div>
+                    <div className="text-sm font-bold text-gray-300 uppercase">{selectedDetection.decision_method}</div>
                   </div>
                 )}
               </div>
-              
-              {/* Description */}
-              {selectedDetection.scene_summary && (
-                <div className="bg-gray-800 rounded-lg p-4 mb-4">
-                  <h4 className="text-sm font-semibold text-gray-300 mb-2">Scene Summary</h4>
-                  <p className="text-gray-200 text-sm">{selectedDetection.scene_summary}</p>
+
+              {/* Scene Overview */}
+              {(selectedDetection.scene_overview || selectedDetection.scene_summary) && (
+                <div className="bg-gray-800/30 border border-gray-700/50 rounded-xl p-4">
+                  <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+                    <FileTextIcon size={14} />
+                    Scene Overview
+                  </h4>
+                  <p className="text-gray-200 text-sm leading-relaxed">
+                    {selectedDetection.scene_overview || selectedDetection.scene_summary}
+                  </p>
                 </div>
               )}
-              
+
+              {/* Scene Explanation (if different from overview) */}
+              {selectedDetection.scene_explanation &&
+                selectedDetection.scene_explanation !== selectedDetection.scene_overview && (
+                <div className="bg-gray-800/30 border border-gray-700/50 rounded-xl p-4">
+                  <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                    Detailed Explanation
+                  </h4>
+                  <p className="text-gray-300 text-sm leading-relaxed">
+                    {selectedDetection.scene_explanation}
+                  </p>
+                </div>
+              )}
+
+              {/* Detected Objects */}
+              {selectedDetection.detected_objects && Object.keys(selectedDetection.detected_objects).length > 0 && (
+                <div className="bg-gray-800/30 border border-gray-700/50 rounded-xl p-4">
+                  <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                    <TargetIcon size={14} />
+                    Detected Objects
+                  </h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {Object.entries(selectedDetection.detected_objects).map(([category, data]) => {
+                      const info = data as { count?: number; confidence?: number; types?: string[] };
+                      return (
+                        <div key={category} className="bg-gray-700/30 rounded-lg p-3">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-medium text-gray-300">{getFriendlyName(category)}</span>
+                            <span className="text-sm font-bold text-white">{info.count ?? 0}</span>
+                          </div>
+                          {info.confidence !== undefined && (
+                            <div className="w-full h-1.5 bg-gray-600/50 rounded-full overflow-hidden mb-1">
+                              <div
+                                className={`h-full rounded-full ${getConfidenceBgColor(info.confidence)}`}
+                                style={{ width: `${(info.confidence * 100)}%` }}
+                              />
+                            </div>
+                          )}
+                          {info.types && info.types.length > 0 && (
+                            <p className="text-[10px] text-gray-500 truncate">
+                              {info.types.join(', ')}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* High Confidence Counts */}
+              {selectedDetection.high_confidence_counts && Object.keys(selectedDetection.high_confidence_counts).length > 0 && (
+                <div className="bg-gray-800/30 border border-gray-700/50 rounded-xl p-4">
+                  <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
+                    High Confidence Counts (90%+)
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {Object.entries(selectedDetection.high_confidence_counts).map(([key, count]) => (
+                      <span key={key} className="px-3 py-1.5 rounded-lg bg-emerald-900/30 text-emerald-300 border border-emerald-500/30 text-xs font-medium">
+                        {getFriendlyName(key)}: <span className="font-bold">{count}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Environment */}
+              {selectedDetection.environment && Object.keys(selectedDetection.environment).length > 0 && (
+                <div className="bg-gray-800/30 border border-gray-700/50 rounded-xl p-4">
+                  <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                    <LeafIcon size={14} />
+                    Environment
+                  </h4>
+                  <div className="grid grid-cols-2 gap-3">
+                    {Object.entries(selectedDetection.environment).map(([key, value]) => (
+                      <div key={key}>
+                        <span className="text-[10px] text-gray-500 uppercase">{key.replace(/_/g, ' ')}</span>
+                        <p className="text-sm text-gray-300">
+                          {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Ecological Assessment */}
               {selectedDetection.ecological_assessment && (
-                <div className="bg-gray-800 rounded-lg p-4">
-                  <h4 className="text-sm font-semibold text-gray-300 mb-2">Ecological Assessment</h4>
-                  <p className="text-gray-200 text-sm">{selectedDetection.ecological_assessment}</p>
+                <div className="bg-gray-800/30 border border-gray-700/50 rounded-xl p-4">
+                  <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+                    <LeafIcon size={14} />
+                    Ecological Assessment
+                  </h4>
+                  <p className="text-gray-300 text-sm leading-relaxed">{selectedDetection.ecological_assessment}</p>
                 </div>
               )}
+
+              {/* Notable Features */}
+              {selectedDetection.notable_features && selectedDetection.notable_features.length > 0 && (
+                <div className="bg-gray-800/30 border border-gray-700/50 rounded-xl p-4">
+                  <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Notable Features</h4>
+                  <ul className="space-y-1">
+                    {selectedDetection.notable_features.map((feature, idx) => (
+                      <li key={idx} className="text-sm text-gray-300 flex items-start gap-2">
+                        <span className="text-emerald-400 mt-1 flex-shrink-0">•</span>
+                        {feature}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Anomalies */}
+              {selectedDetection.anomalies_detected && selectedDetection.anomalies_detected.length > 0 && (
+                <div className="bg-red-900/20 border border-red-500/30 rounded-xl p-4">
+                  <h4 className="text-xs font-semibold text-red-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                    <AlertCircleIcon size={14} />
+                    Anomalies Detected
+                  </h4>
+                  <div className="space-y-2">
+                    {selectedDetection.anomalies_detected.map((anomaly, idx) => (
+                      <div key={idx} className="bg-red-900/20 rounded-lg p-3">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            anomaly.severity === 'critical' ? 'bg-red-600 text-white'
+                            : anomaly.severity === 'high' ? 'bg-orange-600 text-white'
+                            : anomaly.severity === 'medium' ? 'bg-yellow-600 text-white'
+                            : 'bg-gray-600 text-white'
+                          }`}>
+                            {anomaly.severity}
+                          </span>
+                          <span className="text-xs text-gray-400 capitalize">{anomaly.anomaly_type.replace(/_/g, ' ')}</span>
+                        </div>
+                        <p className="text-sm text-gray-300">{anomaly.description}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-3 border-t border-slate-700/50 flex items-center justify-between">
+              <p className="text-[10px] text-gray-500">
+                ID: {selectedDetection.id.slice(0, 12)}...
+                {selectedDetection.created_at && ` • ${new Date(selectedDetection.created_at).toLocaleString()}`}
+              </p>
+              <button
+                onClick={() => setSelectedDetection(null)}
+                className="px-4 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-sm rounded-lg transition-colors"
+              >
+                Close
+              </button>
             </div>
           </div>
-        </div>
-      )}
-      
-      {/* Results Grid */}
-      {viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filteredDetections.map((detection) => (
-            <div
-              key={detection.id}
-              onClick={() => handleDetectionClick(detection)}
-              className="bg-gray-800/50 rounded-lg overflow-hidden hover:bg-gray-800 transition-colors cursor-pointer group"
-            >
-              {/* Thumbnail placeholder */}
-              <div className="aspect-video bg-gray-700/50 flex items-center justify-center relative">
-                {detection.frame_number !== undefined ? (
-                  <VideoIcon size={32} className="text-purple-400 opacity-50" />
-                ) : (
-                  <ImageIcon size={32} className="text-blue-400 opacity-50" />
-                )}
-                {/* Confidence badge */}
-                <div className={`absolute top-2 right-2 px-2 py-1 rounded-full text-xs font-medium text-white ${getConfidenceBgColor(detection.confidence)}`}>
-                  {(detection.confidence * 100).toFixed(0)}%
-                </div>
-                {/* Hover overlay */}
-                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                  <EyeIcon size={24} className="text-white" />
-                </div>
-              </div>
-              
-              <div className="p-3">
-                <h4 className="font-semibold text-white truncate">
-                  {detection.species || 'Unknown'}
-                </h4>
-                <p className="text-sm text-gray-400 truncate">
-                  {detection.source_file || 'Unknown file'}
-                  {detection.frame_number !== undefined && (
-                    <span className="ml-1 text-purple-400">#{detection.frame_number}</span>
-                  )}
-                </p>
-                {detection.count > 0 && (
-                  <p className="text-xs text-emerald-400 mt-1">
-                    Count: {detection.count}
-                  </p>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : viewMode === 'gallery' ? (
-        /* Gallery View - Larger cards with more details */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredDetections.map((detection) => (
-            <div
-              key={detection.id}
-              onClick={() => handleDetectionClick(detection)}
-              className="bg-gray-800/50 rounded-xl overflow-hidden hover:bg-gray-800 transition-all cursor-pointer group hover:scale-[1.02] hover:shadow-xl"
-            >
-              {/* Large thumbnail */}
-              <div className="aspect-[4/3] bg-gray-700/50 flex items-center justify-center relative overflow-hidden">
-                {detection.frame_number !== undefined ? (
-                  <VideoIcon size={48} className="text-purple-400 opacity-50" />
-                ) : (
-                  <ImageIcon size={48} className="text-blue-400 opacity-50" />
-                )}
-                {/* Confidence badge */}
-                <div className={`absolute top-3 right-3 px-3 py-1.5 rounded-full text-sm font-semibold text-white shadow-lg ${getConfidenceBgColor(detection.confidence)}`}>
-                  {(detection.confidence * 100).toFixed(0)}%
-                </div>
-                {/* Type badge */}
-                {detection.frame_number !== undefined && (
-                  <div className="absolute top-3 left-3 px-2 py-1 bg-purple-600 rounded-full text-xs text-white">
-                    Frame #{detection.frame_number}
-                  </div>
-                )}
-                {/* Hover overlay */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-center pb-4">
-                  <span className="text-white text-sm font-medium">Click to view details</span>
-                </div>
-              </div>
-              
-              <div className="p-4">
-                <div className="flex items-start justify-between mb-2">
-                  <h4 className="font-bold text-lg text-white">
-                    {detection.species || 'Unknown'}
-                  </h4>
-                  {detection.count > 0 && (
-                    <span className="px-2 py-1 bg-emerald-600/50 text-emerald-200 text-xs rounded-full">
-                      Count: {detection.count}
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-gray-400 mb-3 truncate">
-                  {detection.source_file || 'Unknown file'}
-                </p>
-                {detection.scene_summary && (
-                  <p className="text-sm text-gray-300 line-clamp-2">
-                    {detection.scene_summary}
-                  </p>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        /* List View */
-        <div className="bg-gray-800/50 rounded-lg overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-700/50">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                  Species
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                  File
-                </th>
-                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                  Count
-                </th>
-                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                  Confidence
-                </th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                  Time
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-700">
-              {filteredDetections.map((detection) => (
-                <tr
-                  key={detection.id}
-                  onClick={() => handleDetectionClick(detection)}
-                  className="hover:bg-gray-700/50 cursor-pointer transition-colors"
-                >
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      {detection.frame_number !== undefined ? (
-                        <VideoIcon size={16} className="text-purple-400" />
-                      ) : (
-                        <ImageIcon size={16} className="text-blue-400" />
-                      )}
-                      <span className="text-white font-medium">
-                        {detection.species || 'Unknown'}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-gray-400 text-sm">
-                    <span className="truncate max-w-[200px] inline-block">
-                      {detection.source_file || '-'}
-                    </span>
-                    {detection.frame_number !== undefined && (
-                      <span className="ml-1 text-purple-400">#{detection.frame_number}</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-center text-white">
-                    {detection.count || 0}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <span className={`font-medium ${getConfidenceColor(detection.confidence)}`}>
-                      {(detection.confidence * 100).toFixed(1)}%
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right text-gray-400 text-sm">
-                    {new Date(detection.timestamp).toLocaleTimeString()}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       )}
     </div>

@@ -10,6 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from fastapi.staticfiles import StaticFiles
+
 from config import settings
 from app.database import engine, Base
 
@@ -29,8 +31,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         
-        # Don't set strict CSP for API responses
-        if not request.url.path.startswith("/api/docs") and not request.url.path.startswith("/api/redoc"):
+        # Don't set strict CSP for docs and static file responses
+        if not request.url.path.startswith("/api/docs") and not request.url.path.startswith("/api/redoc") and not request.url.path.startswith("/thumbnails"):
             response.headers["Content-Security-Policy"] = "default-src 'self'"
         
         return response
@@ -171,6 +173,9 @@ app.include_router(privacy.router, prefix="/api/v1/privacy", tags=["Privacy"])  
 app.include_router(organizations.router, prefix="/api/v1/organizations", tags=["Organizations"])  # Multi-tenancy API
 app.include_router(ws_api.router, prefix="/api/v1", tags=["WebSocket"])  # WebSocket API
 app.include_router(streaming_api.router)  # Streaming video analysis API - /api/v1/analyze/video/stream
+
+# Serve generated thumbnails as static files
+app.mount("/thumbnails", StaticFiles(directory=settings.THUMBNAIL_FOLDER), name="thumbnails")
 
 
 # Setup structured logging

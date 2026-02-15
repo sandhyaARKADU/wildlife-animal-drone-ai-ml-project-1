@@ -4,7 +4,7 @@
  * Prevents user interactions while processing is in progress
  */
 import React from 'react';
-import { SpinnerIcon, ImageIcon, VideoIcon, ScanIcon } from './icons/Icons';
+import { SpinnerIcon, ImageIcon, VideoIcon, ScanIcon, CompareIcon } from './icons/Icons';
 
 export interface FullPageLoaderProps {
   isVisible: boolean;
@@ -14,7 +14,7 @@ export interface FullPageLoaderProps {
   currentFile?: string;
   processedCount?: number;
   totalCount?: number;
-  mode?: 'image' | 'video' | 'batch';
+  mode?: 'image' | 'video' | 'batch' | 'compare';
 }
 
 const FullPageLoader: React.FC<FullPageLoaderProps> = ({
@@ -35,6 +35,8 @@ const FullPageLoader: React.FC<FullPageLoaderProps> = ({
         return <VideoIcon size={48} className="text-purple-400" />;
       case 'batch':
         return <ScanIcon size={48} className="text-orange-400" />;
+      case 'compare':
+        return <CompareIcon size={48} className="text-cyan-400" />;
       default:
         return <ImageIcon size={48} className="text-emerald-400" />;
     }
@@ -46,6 +48,8 @@ const FullPageLoader: React.FC<FullPageLoaderProps> = ({
         return 'from-purple-500 to-pink-500';
       case 'batch':
         return 'from-orange-500 to-amber-500';
+      case 'compare':
+        return 'from-blue-500 to-cyan-500';
       default:
         return 'from-emerald-500 to-cyan-500';
     }

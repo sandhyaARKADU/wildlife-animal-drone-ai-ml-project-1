@@ -76,13 +76,22 @@ class ComparisonImageAnalysis:
         """Get primary species for backward compatibility (persistence)"""
         animals = self.primary_objects.get('animals', [])
         if animals and len(animals) > 0:
-            result = animals[0].get('species', 'Various')
+            first = animals[0]
+            result = first.get('species', 'Various') if isinstance(first, dict) else str(first)
         elif self.primary_objects.get('trees', {}).get('total_count', 0) > 0:
             tree_types = self.primary_objects.get('trees', {}).get('types', [])
-            result = tree_types[0].get('tree_type', 'Trees') if tree_types else 'Trees'
+            if tree_types:
+                first = tree_types[0]
+                result = first.get('tree_type', 'Trees') if isinstance(first, dict) else str(first)
+            else:
+                result = 'Trees'
         else:
             other_objects = self.primary_objects.get('objects', [])
-            result = other_objects[0].get('name', 'Objects') if other_objects else 'None'
+            if other_objects:
+                first = other_objects[0]
+                result = first.get('name', 'Objects') if isinstance(first, dict) else str(first)
+            else:
+                result = 'None'
         return result[:100] if len(result) > 100 else result
 
     @property
@@ -90,13 +99,14 @@ class ComparisonImageAnalysis:
         """Get primary object count for backward compatibility"""
         animals = self.primary_objects.get('animals', [])
         if animals and len(animals) > 0:
-            return animals[0].get('count', 0)
+            first = animals[0]
+            return first.get('count', 0) if isinstance(first, dict) else 1
         trees = self.primary_objects.get('trees', {})
-        if trees.get('total_count', 0) > 0:
+        if isinstance(trees, dict) and trees.get('total_count', 0) > 0:
             return trees.get('total_count', 0)
         other_objects = self.primary_objects.get('objects', [])
         if other_objects:
-            return sum(obj.get('count', 1) for obj in other_objects)
+            return sum(obj.get('count', 1) if isinstance(obj, dict) else 1 for obj in other_objects)
         return self.objects_count or 0
 
     @property
@@ -104,7 +114,8 @@ class ComparisonImageAnalysis:
         """Get behavior for backward compatibility"""
         animals = self.primary_objects.get('animals', [])
         if animals and len(animals) > 0:
-            return animals[0].get('behavior', '')
+            first = animals[0]
+            return first.get('behavior', '') if isinstance(first, dict) else ''
         return ''
 
     @property

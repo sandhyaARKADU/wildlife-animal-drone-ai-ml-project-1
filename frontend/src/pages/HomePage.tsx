@@ -129,7 +129,7 @@ const HomePage: React.FC = () => {
 
               {/* Main Navigation - horizontal menu (tabs) + More dropdown */}
               <nav className="tab-nav flex-shrink min-w-0 flex items-center" role="navigation" aria-label="Main views">
-                <div className="flex flex-nowrap items-center gap-1" role="tablist" aria-label="Analysis, Compare, Reports, Bulk Upload">
+                <div className="tab-list-scroll flex flex-nowrap items-center gap-1" role="tablist" aria-label="Analysis, Compare, Reports, Bulk Upload">
                   {navItems.map((item) => (
                     <button
                       key={item.id}

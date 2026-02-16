@@ -377,7 +377,7 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: 8px;
 }
 
-/* Tab Navigation - horizontal menu, no dropdown for main tabs */
+/* Tab Navigation - horizontal menu; overflow only on tablist so More dropdown is not clipped */
 .tab-nav {
   display: flex;
   flex-wrap: nowrap;
@@ -387,9 +387,13 @@ h1, h2, h3, h4, h5, h6 {
   background: rgba(15, 23, 42, 0.6);
   border-radius: 12px;
   border: 1px solid rgba(71, 85, 105, 0.3);
+}
+
+.tab-nav .tab-list-scroll {
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: visible;
   -webkit-overflow-scrolling: touch;
+  min-width: 0;
 }
 
 .tab-item {

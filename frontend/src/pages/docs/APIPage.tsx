@@ -1,5 +1,6 @@
 import React from 'react';
 import { CodeIcon, ZapIcon } from '../../components/icons/Icons';
+import { BACKEND_BASE, SWAGGER_URL } from './config';
 
 const APIPage: React.FC = () => {
   return (
@@ -11,10 +12,10 @@ const APIPage: React.FC = () => {
       
       <div className="bg-blue-900/20 border border-blue-500/30 rounded-lg p-4 mb-6">
         <p className="text-blue-300 text-sm">
-          All API endpoints are available at <code className="bg-gray-900 px-2 py-1 rounded">http://localhost:5001/api/v1</code>
+          All API endpoints are available at <code className="bg-gray-900 px-2 py-1 rounded">{BACKEND_BASE}/api/v1</code>
         </p>
         <p className="text-blue-300 text-sm mt-2">
-          Interactive API documentation: <a href="http://localhost:5001/api/docs" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">http://localhost:5001/api/docs</a>
+          Interactive API documentation: <a href={SWAGGER_URL} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">{SWAGGER_URL}</a>
         </p>
       </div>
 
@@ -22,7 +23,7 @@ const APIPage: React.FC = () => {
       <div className="bg-gradient-to-r from-emerald-900/30 to-cyan-900/30 border border-emerald-500/50 rounded-lg p-4 mb-6">
         <div className="flex items-center gap-2 mb-2">
           <ZapIcon size={20} className="text-emerald-400" />
-          <span className="font-bold text-emerald-400">Smart Analysis (v3.0)</span>
+          <span className="font-bold text-emerald-400">Smart Analysis (v4.1)</span>
         </div>
         <p className="text-sm text-gray-300">
           The analysis endpoints now use automatic method selection. The Decision Engine analyzes image characteristics 
@@ -31,6 +32,15 @@ const APIPage: React.FC = () => {
       </div>
 
       <div className="space-y-4">
+        <APIEndpointGroup
+          title="Auth"
+          endpoints={[
+            { method: 'POST', path: '/api/v1/auth/login', description: 'Login (cookie-based session)' },
+            { method: 'POST', path: '/api/v1/auth/logout', description: 'Logout' },
+            { method: 'GET', path: '/api/v1/auth/me', description: 'Get current user' },
+          ]}
+        />
+
         <APIEndpointGroup
           title="Analysis Endpoints (Unified)"
           endpoints={[
@@ -107,7 +117,7 @@ const APIPage: React.FC = () => {
 
       {/* Example Request - Updated */}
       <div className="bg-gray-800/50 rounded-lg p-4">
-        <h4 className="text-lg font-bold text-white mb-3">Example Request (v3.0 - No Mode Selection)</h4>
+        <h4 className="text-lg font-bold text-white mb-3">Example Request (v4.1 - No Mode Selection)</h4>
         <div className="bg-gray-900 rounded-lg p-4 font-mono text-sm overflow-x-auto">
           <pre className="text-emerald-400">
 {`POST /api/v1/analyze/image

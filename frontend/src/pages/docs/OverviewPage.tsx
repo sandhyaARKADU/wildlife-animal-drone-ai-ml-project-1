@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import {
   SearchIcon,
   TreeIcon,
@@ -27,27 +28,27 @@ const OverviewPage: React.FC = () => {
 
       {/* Recent Updates */}
       <div className="bg-gradient-to-r from-blue-900/30 to-purple-900/30 border border-blue-500/50 rounded-lg p-5">
-        <h3 className="text-lg font-bold text-blue-400 mb-3">🚀 Recent Updates (v3.0.0)</h3>
+        <h3 className="text-lg font-bold text-blue-400 mb-3">🚀 Recent Updates (v4.1.0)</h3>
         <ul className="text-sm text-gray-300 space-y-2">
           <li className="flex items-start gap-2">
             <span className="text-blue-400">•</span>
-            <span><strong>Frame Deduplication:</strong> Video analysis now skips identical/similar frames, reducing processing time and API costs</span>
+            <span><strong>Streaming Video Analysis:</strong> Real-time SSE streaming for progressive frame results during video analysis</span>
           </li>
           <li className="flex items-start gap-2">
             <span className="text-blue-400">•</span>
-            <span><strong>Improved Scene Classification:</strong> More accurate scene type detection (forest, urban, coastal, etc.)</span>
+            <span><strong>Multi-Provider LLM:</strong> Gemini, OpenAI GPT-4V, Anthropic Claude with automatic fallback</span>
           </li>
           <li className="flex items-start gap-2">
             <span className="text-blue-400">•</span>
-            <span><strong>Enhanced Object Display:</strong> User-friendly names and grouped object categories in results</span>
+            <span><strong>Landing & Auth:</strong> Public landing page, login, and sign out with cookie-based auth</span>
           </li>
           <li className="flex items-start gap-2">
             <span className="text-blue-400">•</span>
-            <span><strong>Pan & Zoom:</strong> Interactive image viewer for annotated images</span>
+            <span><strong>Activity Detection & People Counting:</strong> Zone-based monitoring, intrusion detection, heatmaps, dwell time</span>
           </li>
           <li className="flex items-start gap-2">
             <span className="text-blue-400">•</span>
-            <span><strong>Bounding Box Fix:</strong> Proper coordinate scaling for LLM-detected objects</span>
+            <span><strong>Setup & Testing Guide:</strong> See <Link to="/docs/setup-testing" className="text-emerald-400 hover:underline">Setup & Testing</Link> and <code className="text-emerald-400 bg-slate-800 px-1 rounded">docs/SETUP_CONTRIBUTE_AND_TEST.md</code></span>
           </li>
         </ul>
       </div>
@@ -107,7 +108,7 @@ const OverviewPage: React.FC = () => {
           <TechBadge name="MySQL" version="8.0" color="orange" />
           <TechBadge name="Gemini AI" version="2.0 Flash" color="purple" />
           <TechBadge name="YOLO11" version="Medium" color="pink" />
-          <TechBadge name="Decision Engine" version="v3.0" color="cyan" />
+          <TechBadge name="Decision Engine" version="v4.1" color="cyan" />
           <TechBadge name="Tailwind" version="4.0" color="red" />
         </div>
       </div>

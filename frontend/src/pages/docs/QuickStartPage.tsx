@@ -1,10 +1,12 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import {
   RocketIcon,
   CheckCircleIcon,
   AlertTriangleIcon,
   ZapIcon,
 } from '../../components/icons/Icons';
+import { BACKEND_BASE } from './config';
 
 const QuickStartPage: React.FC = () => {
   return (
@@ -16,7 +18,8 @@ const QuickStartPage: React.FC = () => {
       
       <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-lg p-4 mb-6">
         <p className="text-emerald-300 text-sm">
-          Get Image/Video Analysis v3.0 up and running in minutes. This guide covers the essential setup steps for local development.
+          Get VisionAI up and running in minutes. This guide covers the essential setup steps for local development.
+          For full setup, contribution, and testing details see <Link to="/docs/setup-testing" className="text-white font-medium hover:underline">Setup & Testing</Link> and <code className="bg-slate-800 px-1 rounded text-xs">docs/SETUP_CONTRIBUTE_AND_TEST.md</code>.
         </p>
       </div>
 
@@ -138,7 +141,7 @@ DEBUG=true`}
                 <div className="bg-gray-900 rounded-lg p-3 font-mono text-xs">
                   <code className="text-emerald-400">uvicorn app.main:app --reload --host 0.0.0.0 --port 5001</code>
                 </div>
-                <p className="text-xs text-gray-400 mt-2">Backend will be available at <code className="text-emerald-400">http://localhost:5001</code></p>
+                <p className="text-xs text-gray-400 mt-2">Backend will be available at <code className="text-emerald-400">{BACKEND_BASE}</code></p>
                 <p className="text-xs text-emerald-400 mt-1">You should see: "[OK] Analysis Engine: Decision Engine + ML/LLM Orchestrator"</p>
               </div>
             </div>
@@ -180,23 +183,23 @@ DEBUG=true`}
             <div className="space-y-3">
               <div className="bg-gray-800/50 rounded-lg p-4">
                 <h5 className="text-md font-bold text-white mb-2">1. Check Backend Health</h5>
-                <p className="text-sm text-gray-400 mb-2">Visit: <a href="http://localhost:5001/health" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">http://localhost:5001/health</a></p>
-                <p className="text-xs text-gray-500">Should return: <code className="text-emerald-400">{"{ \"status\": \"healthy\", \"version\": \"3.0.0\" }"}</code></p>
+                <p className="text-sm text-gray-400 mb-2">Visit: <a href={`${BACKEND_BASE}/health`} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">{BACKEND_BASE}/health</a></p>
+                <p className="text-xs text-gray-500">Should return: <code className="text-emerald-400">{"{ \"status\": \"healthy\", \"version\": \"4.1.0\" }"}</code></p>
               </div>
               <div className="bg-gray-800/50 rounded-lg p-4">
                 <h5 className="text-md font-bold text-white mb-2">2. Verify Smart Analysis Engine</h5>
-                <p className="text-sm text-gray-400 mb-2">Visit: <a href="http://localhost:5001/api/v1/analyze/methods" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">http://localhost:5001/api/v1/analyze/methods</a></p>
+                <p className="text-sm text-gray-400 mb-2">Visit: <a href={`${BACKEND_BASE}/api/v1/analyze/methods`} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">{BACKEND_BASE}/api/v1/analyze/methods</a></p>
                 <p className="text-xs text-gray-500">Should show ML, LLM, and Hybrid methods with auto-selection info</p>
               </div>
               <div className="bg-gray-800/50 rounded-lg p-4">
                 <h5 className="text-md font-bold text-white mb-2">3. Check API Documentation</h5>
-                <p className="text-sm text-gray-400 mb-2">Visit: <a href="http://localhost:5001/api/docs" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">http://localhost:5001/api/docs</a></p>
+                <p className="text-sm text-gray-400 mb-2">Visit: <a href={`${BACKEND_BASE}/api/docs`} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">{BACKEND_BASE}/api/docs</a></p>
                 <p className="text-xs text-gray-500">Should show Swagger UI with all API endpoints including /batch</p>
               </div>
               <div className="bg-gray-800/50 rounded-lg p-4">
                 <h5 className="text-md font-bold text-white mb-2">4. Test Frontend</h5>
-                <p className="text-sm text-gray-400 mb-2">Visit: <a href="http://localhost:5173" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">http://localhost:5173</a></p>
-                <p className="text-xs text-gray-500">Detection page should show "Smart Analysis Engine" info box</p>
+                <p className="text-sm text-gray-400 mb-2">Open the app at your dev URL (e.g. http://localhost:5173). Use <Link to="/" className="text-emerald-400 hover:underline">/</Link> for landing, <Link to="/login" className="text-emerald-400 hover:underline">/login</Link>, <Link to="/app" className="text-emerald-400 hover:underline">/app</Link> for main app. Detection tab should show Smart Analysis Engine.</p>
+                <p className="text-xs text-gray-500">Landing at /, Login at /login, main app at /app</p>
               </div>
             </div>
           }

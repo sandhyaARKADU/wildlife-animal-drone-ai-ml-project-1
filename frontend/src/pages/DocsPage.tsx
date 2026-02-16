@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, Routes, Route, useLocation } from 'react-router-dom';
+import { Link, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import OverviewPage from './docs/OverviewPage';
 import ArchitecturePage from './docs/ArchitecturePage';
 import APIPage from './docs/APIPage';
@@ -8,6 +8,8 @@ import CostEstimationPage from './docs/CostEstimationPage';
 import QuickStartPage from './docs/QuickStartPage';
 import FeaturesPage from './docs/FeaturesPage';
 import UserFlowsPage from './docs/UserFlowsPage';
+import SetupTestingPage from './docs/SetupTestingPage';
+import { SWAGGER_URL, HEALTH_URL } from './docs/config';
 import {
   LeafIcon,
   BookIcon,
@@ -21,15 +23,18 @@ import {
   HeartIcon,
   LayersIcon,
   ZapIcon,
+  SettingsIcon,
 } from '../components/icons/Icons';
 
 const DocsPage: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = location.pathname;
 
   const docSections = [
     { path: '/docs', label: 'Overview', icon: <BookIcon size={18} />, description: 'Project introduction' },
     { path: '/docs/quick-start', label: 'Quick Start', icon: <RocketIcon size={18} />, description: 'Get up and running' },
+    { path: '/docs/setup-testing', label: 'Setup & Testing', icon: <SettingsIcon size={18} />, description: 'Contributing & test guide' },
     { path: '/docs/features', label: 'Features', icon: <LayersIcon size={18} />, description: 'All platform features' },
     { path: '/docs/user-flows', label: 'User Flows', icon: <ZapIcon size={18} />, description: 'Diagrams & workflows' },
     { path: '/docs/architecture', label: 'Architecture', icon: <ServerIcon size={18} />, description: 'System design' },
@@ -65,7 +70,7 @@ const DocsPage: React.FC = () => {
               </div>
             </div>
             <Link
-              to="/"
+              to="/app"
               className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/80 transition-all"
             >
               <ArrowLeftIcon size={16} />
@@ -76,7 +81,23 @@ const DocsPage: React.FC = () => {
 
         <div className="flex-1 flex w-[92%] mx-auto">
           {/* Sidebar Navigation */}
-          <aside className="hidden md:block w-72 border-r border-slate-800/50 bg-slate-900/30 p-6 overflow-y-auto">
+          {/* Mobile doc nav */}
+          <div className="md:hidden w-full px-4 py-3 border-b border-slate-800/50 bg-slate-900/50">
+            <label htmlFor="docs-nav-mobile" className="sr-only">Jump to doc section</label>
+            <select
+              id="docs-nav-mobile"
+              value={currentPath}
+              onChange={(e) => navigate(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+              aria-label="Documentation section"
+            >
+              {docSections.map((s) => (
+                <option key={s.path} value={s.path}>{s.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <aside className="hidden md:block w-72 border-r border-slate-800/50 bg-slate-900/30 p-6 overflow-y-auto" aria-label="Documentation navigation">
             <div className="mb-6">
               <h2 className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-4">Navigation</h2>
             </div>
@@ -112,7 +133,7 @@ const DocsPage: React.FC = () => {
               <h2 className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-4">Quick Links</h2>
               <div className="space-y-2">
                 <a 
-                  href="http://localhost:5001/api/docs" 
+                  href={SWAGGER_URL} 
                   target="_blank" 
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 text-sm text-slate-400 hover:text-emerald-400 transition-colors"
@@ -120,7 +141,7 @@ const DocsPage: React.FC = () => {
                   <LinkIcon size={14} /> Swagger UI
                 </a>
                 <a 
-                  href="http://localhost:5001/health" 
+                  href={HEALTH_URL} 
                   target="_blank" 
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 text-sm text-slate-400 hover:text-emerald-400 transition-colors"
@@ -138,6 +159,7 @@ const DocsPage: React.FC = () => {
                 <Routes>
                   <Route index element={<OverviewPage />} />
                   <Route path="quick-start" element={<QuickStartPage />} />
+                  <Route path="setup-testing" element={<SetupTestingPage />} />
                   <Route path="features" element={<FeaturesPage />} />
                   <Route path="user-flows" element={<UserFlowsPage />} />
                   <Route path="architecture" element={<ArchitecturePage />} />

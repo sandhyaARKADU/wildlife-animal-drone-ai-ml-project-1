@@ -170,7 +170,19 @@ class MetricsCollector:
             'Total bytes transferred',
             ['provider', 'direction']  # direction: upload, download
         )
-    
+
+        # =============================================================================
+        # Cache Metrics
+        # =============================================================================
+        self.cache_hits_total = Counter(
+            'ecoscan_cache_hits_total',
+            'Analysis cache hits'
+        )
+        self.cache_misses_total = Counter(
+            'ecoscan_cache_misses_total',
+            'Analysis cache misses'
+        )
+
     def record_http_request(
         self,
         method: str,

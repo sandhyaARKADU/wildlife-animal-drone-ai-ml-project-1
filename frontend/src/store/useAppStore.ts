@@ -1,0 +1,44 @@
+/**
+ * Global app state (Zustand)
+ * Use for UI state shared across routes or components that don't want prop drilling
+ */
+import { create } from 'zustand';
+
+interface AppState {
+  // Bulk upload flow (HomePage <-> BulkUploadComponent <-> JobProgressTracker / BatchResultsView)
+  activeJobId: string | null;
+  completedJobId: string | null;
+  bulkUploadError: string | null;
+
+  setActiveJobId: (id: string | null) => void;
+  setCompletedJobId: (id: string | null) => void;
+  setBulkUploadError: (error: string | null) => void;
+  onJobSubmitted: (jobId: string) => void;
+  onJobComplete: (jobId: string) => void;
+  onBulkError: (error: string) => void;
+  clearBulkState: () => void;
+}
+
+export const useAppStore = create<AppState>((set) => ({
+  activeJobId: null,
+  completedJobId: null,
+  bulkUploadError: null,
+
+  setActiveJobId: (id) => set({ activeJobId: id }),
+  setCompletedJobId: (id) => set({ completedJobId: id }),
+  setBulkUploadError: (error) => set({ bulkUploadError: error }),
+
+  onJobSubmitted: (jobId) =>
+    set({ activeJobId: jobId, completedJobId: null, bulkUploadError: null }),
+
+  onJobComplete: (jobId) =>
+    set((s) => ({
+      activeJobId: s.activeJobId === jobId ? null : s.activeJobId,
+      completedJobId: jobId,
+    })),
+
+  onBulkError: (error) => set({ bulkUploadError: error }),
+
+  clearBulkState: () =>
+    set({ activeJobId: null, completedJobId: null, bulkUploadError: null }),
+}));

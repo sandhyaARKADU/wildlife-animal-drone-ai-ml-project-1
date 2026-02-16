@@ -52,9 +52,9 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     ENVIRONMENT: str = "development"
     
-    # Security - MUST be overridden in production
-    SECRET_KEY: str = "dev-secret-key-change-in-production"
-    JWT_SECRET_KEY: str = "jwt-dev-secret-change-in-production"
+    # Security - MUST be overridden in production (empty = not configured)
+    SECRET_KEY: str = ""
+    JWT_SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
@@ -70,45 +70,48 @@ class Settings(BaseSettings):
     MAX_LOGIN_ATTEMPTS: int = 5
     LOGIN_LOCKOUT_MINUTES: int = 15
     
+    # Explicit opt-in for test user in development (never use DEBUG alone)
+    ENABLE_TEST_USER: bool = False
+
     @model_validator(mode='after')
     def validate_production_secrets(self):
         """Ensure secrets are properly configured in production"""
         is_production = self.ENVIRONMENT.lower() == 'production'
-        is_dev_secret_key = self.SECRET_KEY == "dev-secret-key-change-in-production"
-        is_dev_jwt_key = self.JWT_SECRET_KEY == "jwt-dev-secret-change-in-production"
-        
+        is_secret_empty = not (self.SECRET_KEY and self.SECRET_KEY.strip())
+        is_jwt_empty = not (self.JWT_SECRET_KEY and self.JWT_SECRET_KEY.strip())
+
         if is_production:
             # In production, we MUST have secure secrets
-            if is_dev_secret_key or is_dev_jwt_key:
+            if is_secret_empty or is_jwt_empty:
                 print(_PROD_SECRET_ERROR, file=sys.stderr)
                 sys.exit(1)
-            
+
             # Validate key length
             if len(self.SECRET_KEY) < 32:
                 print("SECURITY ERROR: SECRET_KEY must be at least 32 characters", file=sys.stderr)
                 sys.exit(1)
-            
+
             if len(self.JWT_SECRET_KEY) < 32:
                 print("SECURITY ERROR: JWT_SECRET_KEY must be at least 32 characters", file=sys.stderr)
                 sys.exit(1)
-            
+
             # Force DEBUG off in production
             if self.DEBUG:
                 print("WARNING: DEBUG mode automatically disabled in production", file=sys.stderr)
                 object.__setattr__(self, 'DEBUG', False)
         else:
-            # In development, warn about default secrets
-            if is_dev_secret_key or is_dev_jwt_key:
+            # In development, warn if secrets are empty or default
+            if is_secret_empty or is_jwt_empty:
                 print(_DEV_SECRET_WARNING, file=sys.stderr)
-        
+
         return self
     
     # Database
     # Default uses Docker MySQL on port 3307 (docker-compose.local.yml)
     # For local MySQL on 3306, override via .env file
     DATABASE_URL: str = "mysql+pymysql://ecoscan:ecoscan_password@localhost:3307/ecoscan_db"
-    DATABASE_POOL_SIZE: int = 5
-    DATABASE_MAX_OVERFLOW: int = 10
+    DATABASE_POOL_SIZE: int = 10
+    DATABASE_MAX_OVERFLOW: int = 20
     DATABASE_POOL_RECYCLE: int = 300
     DATABASE_POOL_PRE_PING: bool = True
     

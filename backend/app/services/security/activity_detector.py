@@ -89,11 +89,29 @@ class ActivityDetectionService:
     - Anomaly detection
     """
     
-    def __init__(self):
+    def __init__(
+        self,
+        max_frame_history: int = 300,
+        max_object_history_entries: int = 5000,
+        object_history_ttl_seconds: float = 300.0,
+        max_loiter_entries_per_zone: int = 200,
+    ):
+        """
+        Args:
+            max_frame_history: Max frames to keep for temporal analysis (~10s at 30fps).
+            max_object_history_entries: Max total (object_id, position) history entries.
+            object_history_ttl_seconds: Drop position points older than this.
+            max_loiter_entries_per_zone: Max object IDs per zone in loiter_trackers.
+        """
         self.zones: Dict[str, Zone] = {}
-        self.object_history: Dict[str, List[Tuple[float, float, float]]] = {}  # object_id -> [(x, y, timestamp), ...]
+        self.object_history: Dict[str, List[Tuple[float, float, float]]] = {}
         self.frame_history: List[FrameAnalysis] = []
-        self.loiter_trackers: Dict[str, Dict] = {}  # zone_id -> {object_id: enter_time}
+        self.loiter_trackers: Dict[str, Dict] = {}
+
+        self._max_frame_history = max_frame_history
+        self._max_object_history_entries = max_object_history_entries
+        self._object_history_ttl_seconds = object_history_ttl_seconds
+        self._max_loiter_entries_per_zone = max_loiter_entries_per_zone
     
     # =========================================================================
     # Zone Management
@@ -200,11 +218,11 @@ class ActivityDetectionService:
         )
         
         self.frame_history.append(analysis)
-        
-        # Keep only last 300 frames (10 seconds at 30fps)
-        if len(self.frame_history) > 300:
-            self.frame_history = self.frame_history[-300:]
-        
+
+        if len(self.frame_history) > self._max_frame_history:
+            self.frame_history = self.frame_history[-self._max_frame_history:]
+
+        self._cleanup_old_data()
         return analysis
     
     # =========================================================================
@@ -417,11 +435,52 @@ class ActivityDetectionService:
                     break
         
         return activities
-    
+
+    def _cleanup_old_data(self) -> None:
+        """Enforce bounds and TTL on object_history and loiter_trackers."""
+        now_ts = datetime.utcnow()
+        ttl_cutoff = (now_ts - timedelta(seconds=self._object_history_ttl_seconds)).timestamp()
+
+        # object_history: drop points older than TTL, then trim total entries per object
+        for obj_id in list(self.object_history.keys()):
+            self.object_history[obj_id] = [
+                p for p in self.object_history[obj_id]
+                if p[2] >= ttl_cutoff
+            ]
+            if not self.object_history[obj_id]:
+                del self.object_history[obj_id]
+
+        total_entries = sum(len(v) for v in self.object_history.values())
+        max_per_object = 200
+        if total_entries > self._max_object_history_entries:
+            for obj_id in list(self.object_history.keys()):
+                points = self.object_history[obj_id]
+                if len(points) <= max_per_object:
+                    continue
+                points.sort(key=lambda p: p[2])
+                self.object_history[obj_id] = points[-max_per_object:]
+            total_entries = sum(len(v) for v in self.object_history.values())
+            while total_entries > self._max_object_history_entries and self.object_history:
+                # Remove object with most points
+                worst = max(self.object_history.items(), key=lambda x: len(x[1]))
+                obj_id, points = worst
+                del self.object_history[obj_id]
+                total_entries -= len(points)
+
+        # loiter_trackers: cap entries per zone (evict oldest by enter_time)
+        for zone_id in list(self.loiter_trackers.keys()):
+            d = self.loiter_trackers[zone_id]
+            if len(d) <= self._max_loiter_entries_per_zone:
+                continue
+            # enter_time may be datetime or timestamp
+            by_time = sorted(d.items(), key=lambda x: x[1])
+            for obj_id, _ in by_time[: len(d) - self._max_loiter_entries_per_zone]:
+                del d[obj_id]
+
     # =========================================================================
     # Video Analysis
     # =========================================================================
-    
+
     def analyze_video_frames(
         self,
         frame_detections: List[Dict[str, Any]]

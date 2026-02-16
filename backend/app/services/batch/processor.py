@@ -20,6 +20,7 @@ import traceback
 
 from sqlalchemy.orm import Session
 from app.database import SessionLocal
+from app.auth_utils import get_guest_user_id
 
 # Check if Celery is available
 CELERY_AVAILABLE = False
@@ -278,7 +279,7 @@ class BatchProcessor:
         db: Session,
         files_data: List[Tuple[str, bytes]],
         mission_id: str,
-        user_id: str = 'guest-user-uuid-0001',
+        user_id: Optional[str] = None,
         source_type: str = 'local_upload',
         analysis_options: Optional[Dict[str, Any]] = None
     ) -> str:
@@ -296,6 +297,7 @@ class BatchProcessor:
         Returns:
             job_id for tracking
         """
+        user_id = user_id or get_guest_user_id()
         from app.models.batch_job import BatchJob
         from app.models.mission import Mission
         
@@ -415,7 +417,7 @@ class BatchProcessor:
         storage_config_id: str,
         paths: List[str],
         mission_id: str,
-        user_id: str = 'guest-user-uuid-0001',
+        user_id: Optional[str] = None,
         recursive: bool = False,
         extensions: Optional[List[str]] = None,
         max_files: int = 100,
@@ -438,6 +440,7 @@ class BatchProcessor:
         Returns:
             job_id for tracking
         """
+        user_id = user_id or get_guest_user_id()
         from app.models.batch_job import BatchJob
         from app.models.storage_config import StorageConfig
         from app.models.mission import Mission

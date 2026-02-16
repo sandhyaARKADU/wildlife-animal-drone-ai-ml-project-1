@@ -5,6 +5,7 @@
 import React, { useState, useRef } from 'react';
 import apiService from '../services/apiService';
 import { groupDetections, getFriendlyName } from '../utils/nameMapper';
+import { sanitizeText } from '../utils/sanitize';
 import {
   CompareIcon,
   CameraIcon,
@@ -397,7 +398,7 @@ const EnvironmentComparison: React.FC = () => {
                             </span>
                             <span className="text-sm text-gray-400 capitalize">{change.category}</span>
                           </div>
-                          <p className="text-white font-medium mt-1">{change.description}</p>
+                          <p className="text-white font-medium mt-1">{sanitizeText(change.description || '')}</p>
                         </div>
                       </div>
                       <div className="text-sm text-gray-400">
@@ -452,7 +453,7 @@ const EnvironmentComparison: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-gray-300 text-sm mb-3">
-                    {img.scene_overview || img.scene_summary}
+                    {sanitizeText(img.scene_overview || img.scene_summary || '')}
                   </p>
                   {groups.length > 0 && (
                     <div className="mt-3 pt-3 border-t border-gray-700">

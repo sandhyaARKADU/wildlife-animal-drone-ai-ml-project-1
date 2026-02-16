@@ -1,6 +1,6 @@
 """
 Model Manager - Handles loading and managing ML models
-Supports YOLO11 and other ML models
+Supports YOLO11 and other ML models with LRU eviction to bound memory.
 """
 import os
 from typing import Dict, Optional, Any
@@ -12,37 +12,38 @@ logger = get_logger(__name__)
 
 
 class ModelManager:
-    """Manages ML model loading and caching"""
-    
-    _instance: Optional['ModelManager'] = None
-    
+    """Manages ML model loading and caching with LRU eviction."""
+
+    _instance: Optional["ModelManager"] = None
+
     def __new__(cls, *args, **kwargs):
         """Singleton pattern for model manager"""
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._initialized = False
         return cls._instance
-    
-    def __init__(self, models_dir: str = None):
+
+    def __init__(self, models_dir: str = None, max_models: int = 3):
         """
         Initialize model manager.
-        
+
         Args:
             models_dir: Directory containing model files
+            max_models: Maximum number of models to keep in memory (LRU eviction)
         """
         if self._initialized:
             return
-            
+
         self.models_dir = models_dir or os.path.join(
-            os.path.dirname(__file__), 
-            '..', '..', '..', 'ml_models'
+            os.path.dirname(__file__),
+            "..", "..", "..", "ml_models"
         )
         self.models_dir = os.path.abspath(self.models_dir)
-        
-        # Ensure models directory exists
+        self._max_models = max(1, max_models)
+
         os.makedirs(self.models_dir, exist_ok=True)
-        
-        # Model cache
+
+        # Model cache (dict preserves insertion order in Python 3.7+; used for LRU)
         self._models: Dict[str, Any] = {}
         
         # Available models configuration
@@ -100,19 +101,28 @@ class ModelManager:
     
     def get_model(self, model_name: str = None) -> Any:
         """
-        Get a loaded model, loading if necessary.
-        
+        Get a loaded model, loading if necessary. Uses LRU eviction when at capacity.
+
         Args:
             model_name: Name of model to load
-        
+
         Returns:
             Loaded model instance
         """
         model_name = model_name or self.default_model
-        
+
         if model_name in self._models:
-            return self._models[model_name]
-        
+            # Touch for LRU: move to end (most recently used)
+            model = self._models.pop(model_name)
+            self._models[model_name] = model
+            return model
+
+        # Evict least recently used if at capacity
+        while len(self._models) >= self._max_models:
+            evict_key = next(iter(self._models))
+            del self._models[evict_key]
+            logger.info("model_evicted_lru", model=evict_key, max_models=self._max_models)
+
         model = self._load_model(model_name)
         self._models[model_name] = model
         return model

@@ -247,27 +247,29 @@ class AnalysisOrchestrator:
         return self._cache
     
     def analyze(
-        self, 
-        image_data: bytes, 
-        options: AnalysisOptions = None
+        self,
+        image_data: bytes,
+        options: AnalysisOptions = None,
+        user_id: Optional[str] = None,
     ) -> AnalysisResult:
         """
         Analyze an image using the optimal analysis method.
-        
+
         The method is automatically selected based on image characteristics
-        unless overridden by options.
-        
+        unless overridden by options. Cache is namespaced by user_id when provided.
+
         Args:
             image_data: Raw image bytes
             options: Analysis options
-            
+            user_id: Optional user/tenant ID for cache namespacing (avoids cross-tenant cache hits)
+
         Returns:
             AnalysisResult with comprehensive detection results
         """
         options = options or AnalysisOptions()
-        
-        # Step 0: Check cache for identical image + options
-        cache_key = self._compute_cache_key(image_data, options)
+
+        # Step 0: Check cache for identical image + options (namespaced by user_id)
+        cache_key = self._compute_cache_key(image_data, options, user_id=user_id)
         if self.cache:
             cached = self.cache.get(cache_key)
             if cached:
@@ -332,14 +334,17 @@ class AnalysisOrchestrator:
         
         return result
     
-    def _compute_cache_key(self, image_data: bytes, options: AnalysisOptions) -> str:
-        """Compute a cache key from image content hash + analysis options"""
+    def _compute_cache_key(
+        self, image_data: bytes, options: AnalysisOptions, user_id: Optional[str] = None
+    ) -> str:
+        """Compute a cache key from tenant (user_id), image content hash, and analysis options."""
+        namespace = (user_id or "guest").replace(":", "_")[:36]
         content_hash = hashlib.sha256(image_data).hexdigest()
         options_hash = hashlib.md5(
             f"{options.analysis_mode}:{options.sensitivity}:{options.min_confidence}"
             f":{options.enable_anomaly_detection}:{options.prefer_speed}:{options.prefer_detail}".encode()
         ).hexdigest()[:12]
-        return f"analysis:{content_hash[:24]}:{options_hash}"
+        return f"analysis:{namespace}:{content_hash[:24]}:{options_hash}"
     
     def analyze_with_method(
         self,

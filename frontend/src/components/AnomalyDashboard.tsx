@@ -11,6 +11,7 @@ import {
   FileTextIcon,
 } from './icons/Icons';
 import type { DetectedAnomaly, AnomalySeverity, AnomalyType } from '../types/analysis';
+import { sanitizeText } from '../utils/sanitize';
 
 interface AnomalyDashboardProps {
   anomalies: DetectedAnomaly[];
@@ -190,7 +191,7 @@ const AnomalyDashboard: React.FC<AnomalyDashboardProps> = ({
               </span>
             </div>
 
-            <p className="text-sm text-gray-300 mb-2">{anomaly.description}</p>
+            <p className="text-sm text-gray-300 mb-2">{sanitizeText(anomaly.description || '')}</p>
 
             <div className="flex items-center gap-4 text-xs text-gray-400">
               {anomaly.location && (

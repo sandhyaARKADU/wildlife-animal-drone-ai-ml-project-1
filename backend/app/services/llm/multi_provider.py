@@ -13,6 +13,8 @@ from enum import Enum
 
 from config import settings
 from app.observability.logging import get_logger
+from app.utils.retry import call_with_retry
+from app.utils.circuit_breaker import get_circuit, CircuitOpenError
 
 logger = get_logger(__name__)
 
@@ -110,23 +112,24 @@ class GeminiProvider(BaseLLMProvider):
                     response_schema=schema
                 )
             
-            response = client.models.generate_content(
-                model=self.model_name,
-                contents=[
-                    prompt,
-                    types.Part.from_bytes(data=image_data, mime_type="image/jpeg")
-                ],
-                config=config if config else None
+            circuit = get_circuit(f"llm:{self.name}")
+            response = circuit.call(
+                lambda: call_with_retry(
+                    lambda: client.models.generate_content(
+                        model=self.model_name,
+                        contents=[
+                            prompt,
+                            types.Part.from_bytes(data=image_data, mime_type="image/jpeg")
+                        ],
+                        config=config if config else None
+                    )
+                )
             )
-            
             latency = (time.time() - start_time) * 1000
-            
-            # Parse response
             try:
                 content = json.loads(response.text) if schema else {"text": response.text}
             except json.JSONDecodeError:
                 content = {"text": response.text}
-            
             return LLMResponse(
                 success=True,
                 provider=self.name,
@@ -134,7 +137,14 @@ class GeminiProvider(BaseLLMProvider):
                 raw_response=response.text,
                 latency_ms=latency
             )
-            
+        except CircuitOpenError:
+            return LLMResponse(
+                success=False,
+                provider=self.name,
+                content={},
+                error="Service temporarily unavailable (circuit open)",
+                latency_ms=(time.time() - start_time) * 1000
+            )
         except Exception as e:
             return LLMResponse(
                 success=False,
@@ -215,13 +225,17 @@ class OpenAIProvider(BaseLLMProvider):
                 messages[0]["content"][0]["text"] += "\n\nRespond with valid JSON only."
                 response_format = {"type": "json_object"}
             
-            response = client.chat.completions.create(
-                model=self.model_name,
-                messages=messages,
-                max_tokens=4096,
-                response_format=response_format
+            circuit = get_circuit(f"llm:{self.name}")
+            response = circuit.call(
+                lambda: call_with_retry(
+                    lambda: client.chat.completions.create(
+                        model=self.model_name,
+                        messages=messages,
+                        max_tokens=4096,
+                        response_format=response_format
+                    )
+                )
             )
-            
             latency = (time.time() - start_time) * 1000
             raw_content = response.choices[0].message.content
             
@@ -242,6 +256,14 @@ class OpenAIProvider(BaseLLMProvider):
                 tokens_used=tokens
             )
             
+        except CircuitOpenError:
+            return LLMResponse(
+                success=False,
+                provider=self.name,
+                content={},
+                error="Service temporarily unavailable (circuit open)",
+                latency_ms=(time.time() - start_time) * 1000
+            )
         except ImportError as e:
             return LLMResponse(
                 success=False,
@@ -320,30 +342,34 @@ class AnthropicProvider(BaseLLMProvider):
             if schema:
                 full_prompt += "\n\nRespond with valid JSON only matching this structure."
             
-            response = client.messages.create(
-                model=self.model_name,
-                max_tokens=4096,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
+            circuit = get_circuit(f"llm:{self.name}")
+            response = circuit.call(
+                lambda: call_with_retry(
+                    lambda: client.messages.create(
+                        model=self.model_name,
+                        max_tokens=4096,
+                        messages=[
                             {
-                                "type": "image",
-                                "source": {
-                                    "type": "base64",
-                                    "media_type": media_type,
-                                    "data": image_b64,
-                                },
-                            },
-                            {
-                                "type": "text",
-                                "text": full_prompt
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "image",
+                                        "source": {
+                                            "type": "base64",
+                                            "media_type": media_type,
+                                            "data": image_b64,
+                                        },
+                                    },
+                                    {
+                                        "type": "text",
+                                        "text": full_prompt
+                                    }
+                                ],
                             }
                         ],
-                    }
-                ],
+                    )
+                )
             )
-            
             latency = (time.time() - start_time) * 1000
             raw_content = response.content[0].text
             
@@ -364,6 +390,14 @@ class AnthropicProvider(BaseLLMProvider):
                 tokens_used=tokens
             )
             
+        except CircuitOpenError:
+            return LLMResponse(
+                success=False,
+                provider=self.name,
+                content={},
+                error="Service temporarily unavailable (circuit open)",
+                latency_ms=(time.time() - start_time) * 1000
+            )
         except ImportError as e:
             return LLMResponse(
                 success=False,

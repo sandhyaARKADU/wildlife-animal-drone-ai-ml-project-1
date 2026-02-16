@@ -51,18 +51,19 @@ class AnalysisCache:
     
     @property
     def redis(self):
-        """Lazy-load Redis connection"""
+        """Lazy-load Redis connection with connection pool"""
         if self._redis is None:
             try:
                 import redis
                 from config import settings
-                self._redis = redis.from_url(
+                pool = redis.ConnectionPool.from_url(
                     settings.REDIS_URL,
                     decode_responses=True,
                     socket_connect_timeout=2,
                     socket_timeout=2,
+                    max_connections=10,
                 )
-                # Test connection
+                self._redis = redis.Redis(connection_pool=pool)
                 self._redis.ping()
                 self._available = True
                 logger.info("analysis_cache_connected", ttl=self.ttl)
@@ -91,10 +92,17 @@ class AnalysisCache:
         """
         if not self.is_available:
             return None
-        
+
         try:
             data = self.redis.get(cache_key)
             if data:
+                try:
+                    from app.observability.metrics import get_metrics_collector
+                    m = get_metrics_collector()
+                    if getattr(m, "cache_hits_total", None):
+                        m.cache_hits_total.inc()
+                except Exception:
+                    pass
                 result_dict = json.loads(data)
                 # Reconstruct AnalysisResult from cached dict
                 from app.core.analysis_orchestrator import AnalysisResult
@@ -131,8 +139,14 @@ class AnalysisCache:
                 return result
         except Exception as e:
             logger.debug("cache_get_error", key=cache_key[:20], error=str(e))
-        
-        return None
+        try:
+            from app.observability.metrics import get_metrics_collector
+            m = get_metrics_collector()
+            if getattr(m, "cache_misses_total", None):
+                m.cache_misses_total.inc()
+        except Exception:
+            pass
+        return None  # cache miss or error
     
     def set(self, cache_key: str, result) -> bool:
         """
@@ -167,28 +181,39 @@ class AnalysisCache:
         except Exception:
             return False
     
-    def clear_all(self) -> int:
-        """Clear all analysis cache entries. Returns count of deleted keys."""
+    def clear_all(self, pattern: str = "analysis:*") -> int:
+        """Clear all analysis cache entries matching pattern. Uses SCAN (non-blocking). Returns count of deleted keys."""
         if not self.is_available:
             return 0
         try:
-            keys = self.redis.keys("analysis:*")
-            if keys:
-                return self.redis.delete(*keys)
-            return 0
+            deleted = 0
+            cursor = 0
+            while True:
+                cursor, keys = self.redis.scan(cursor=cursor, match=pattern, count=100)
+                if keys:
+                    deleted += self.redis.delete(*keys)
+                if cursor == 0:
+                    break
+            return deleted
         except Exception:
             return 0
-    
-    def stats(self) -> dict:
-        """Get cache statistics"""
+
+    def stats(self, pattern: str = "analysis:*") -> dict:
+        """Get cache statistics. Uses SCAN for key count (non-blocking)."""
         if not self.is_available:
             return {"available": False}
         try:
-            keys = self.redis.keys("analysis:*")
+            count = 0
+            cursor = 0
+            while True:
+                cursor, keys = self.redis.scan(cursor=cursor, match=pattern, count=100)
+                count += len(keys)
+                if cursor == 0:
+                    break
             info = self.redis.info("memory")
             return {
                 "available": True,
-                "cached_entries": len(keys),
+                "cached_entries": count,
                 "ttl_seconds": self.ttl,
                 "memory_used_bytes": info.get("used_memory", 0),
             }

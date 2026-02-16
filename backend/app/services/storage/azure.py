@@ -9,6 +9,7 @@ from azure.storage.blob import BlobServiceClient, generate_blob_sas, BlobSasPerm
 from azure.core.exceptions import ResourceNotFoundError
 
 from app.services.storage.base import BaseStorageService, StorageFile
+from app.utils.retry import call_with_retry
 
 
 class AzureBlobStorageService(BaseStorageService):
@@ -48,14 +49,12 @@ class AzureBlobStorageService(BaseStorageService):
     def connect(self) -> bool:
         """Test connection to Azure Blob Storage."""
         try:
-            # Check if container exists
-            self.container_client.get_container_properties()
+            call_with_retry(lambda: self.container_client.get_container_properties())
             self._connected = True
             return True
         except ResourceNotFoundError:
-            # Container doesn't exist, try to create it
             try:
-                self.container_client.create_container()
+                call_with_retry(lambda: self.container_client.create_container())
                 self._connected = True
                 return True
             except Exception as e:
@@ -77,12 +76,12 @@ class AzureBlobStorageService(BaseStorageService):
         if prefix:
             prefix += '/'
         
-        # List blobs
-        if recursive:
-            blobs = self.container_client.list_blobs(name_starts_with=prefix)
-        else:
-            blobs = self.container_client.walk_blobs(name_starts_with=prefix)
-        
+        def _list():
+            if recursive:
+                return list(self.container_client.list_blobs(name_starts_with=prefix))
+            return list(self.container_client.walk_blobs(name_starts_with=prefix))
+        blobs = call_with_retry(_list)
+
         for blob in blobs:
             # Skip "folders" (blob prefixes)
             if hasattr(blob, 'prefix'):
@@ -117,21 +116,23 @@ class AzureBlobStorageService(BaseStorageService):
             
             blob_client = self.container_client.get_blob_client(remote_path)
             
-            with open(local_path, 'wb') as f:
-                download_stream = blob_client.download_blob()
-                f.write(download_stream.readall())
-            
+            def _download():
+                with open(local_path, 'wb') as f:
+                    download_stream = blob_client.download_blob()
+                    f.write(download_stream.readall())
+            call_with_retry(_download)
             return True
         except Exception as e:
             print(f"Azure Blob download error: {str(e)}")
             return False
-    
+
     def download_to_memory(self, remote_path: str) -> bytes:
         """Download blob to memory."""
         try:
             blob_client = self.container_client.get_blob_client(remote_path)
-            download_stream = blob_client.download_blob()
-            return download_stream.readall()
+            return call_with_retry(
+                lambda: blob_client.download_blob().readall()
+            )
         except Exception as e:
             print(f"Azure Blob download to memory error: {str(e)}")
             raise
@@ -150,14 +151,15 @@ class AzureBlobStorageService(BaseStorageService):
             import mimetypes
             content_type, _ = mimetypes.guess_type(local_path)
             
-            with open(local_path, 'rb') as f:
-                blob_client.upload_blob(
-                    f,
-                    overwrite=True,
-                    content_settings={'content_type': content_type} if content_type else None,
-                    metadata=metadata
-                )
-            
+            def _upload():
+                with open(local_path, 'rb') as f:
+                    blob_client.upload_blob(
+                        f,
+                        overwrite=True,
+                        content_settings={'content_type': content_type} if content_type else None,
+                        metadata=metadata
+                    )
+            call_with_retry(_upload)
             return blob_client.url
         except Exception as e:
             print(f"Azure Blob upload error: {str(e)}")
@@ -177,13 +179,14 @@ class AzureBlobStorageService(BaseStorageService):
             from azure.storage.blob import ContentSettings
             content_settings = ContentSettings(content_type=content_type) if content_type else None
             
-            blob_client.upload_blob(
-                data,
-                overwrite=True,
-                content_settings=content_settings,
-                metadata=metadata
+            call_with_retry(
+                lambda: blob_client.upload_blob(
+                    data,
+                    overwrite=True,
+                    content_settings=content_settings,
+                    metadata=metadata
+                )
             )
-            
             return blob_client.url
         except Exception as e:
             print(f"Azure Blob upload from memory error: {str(e)}")

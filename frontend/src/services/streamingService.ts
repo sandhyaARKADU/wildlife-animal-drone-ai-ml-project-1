@@ -3,6 +3,8 @@
  * Uses Server-Sent Events (SSE) to receive real-time video analysis updates
  */
 
+import type { BoundingBox, DetectedAnomaly, PrimaryObjects, Environment } from '../types/analysis';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api/v1';
 
 // Event types received from SSE
@@ -52,22 +54,16 @@ export interface FrameResult {
   time_of_day?: string;
   lighting_conditions?: string;
   scene_explanation?: string;
-  detected_objects?: Record<string, any>;
-  anomalies_detected?: Array<{
-    type: string;
-    severity: string;
-    description: string;
-    location: string;
-    confidence: number;
-  }>;
-  primary_objects?: any;
-  environment?: any;
+  detected_objects?: Record<string, { count: number; confidence: number; types: string[] }>;
+  anomalies_detected?: DetectedAnomaly[];
+  primary_objects?: PrimaryObjects;
+  environment?: Environment;
   notable_features?: string[];
   high_confidence_counts?: Record<string, number>;
   confidence?: number;
   objects_count?: number;
   detected_categories?: string[];
-  bounding_boxes?: any[];
+  bounding_boxes?: BoundingBox[];
   frame_timestamp: number;
   frame_timestamp_formatted: string;
   frame_number: number;
@@ -128,7 +124,7 @@ export interface SummaryEvent {
   type: 'summary';
   analysis_summary: AnalysisSummary;
   video_summary: VideoSummary;
-  anomalies?: Array<any>;
+  anomalies?: DetectedAnomaly[] | null;
   timestamp: string;
 }
 
@@ -213,6 +209,7 @@ export async function streamVideoAnalysis(
       method: 'POST',
       body: formData,
       signal: controller.signal,
+      credentials: 'include',
     });
     
     if (!response.ok) {
@@ -290,11 +287,11 @@ export async function streamVideoAnalysis(
       }
     }
     
-  } catch (error: any) {
-    if (error.name === 'AbortError') {
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === 'AbortError') {
       console.log('Stream aborted by user');
     } else {
-      callbacks.onError?.(error.message || 'Stream failed');
+      callbacks.onError?.(error instanceof Error ? error.message : 'Stream failed');
     }
   }
   
@@ -310,7 +307,7 @@ export async function checkStreamingStatus(): Promise<{
   defaultSettings: StreamingOptions;
 }> {
   try {
-    const response = await fetch(`${API_BASE_URL}/analyze/video/stream/status`);
+    const response = await fetch(`${API_BASE_URL}/analyze/video/stream/status`, { credentials: 'include' });
     if (!response.ok) {
       return { enabled: false, supportedEvents: [], defaultSettings: {} };
     }

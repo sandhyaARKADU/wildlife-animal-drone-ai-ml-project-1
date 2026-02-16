@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
 from jose import JWTError, jwt
 from passlib.context import CryptContext
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,30 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # HTTP Bearer token scheme
 security = HTTPBearer()
+
+
+def get_guest_user_id() -> str:
+    """
+    Return the guest user ID for unauthenticated requests.
+    Centralized so we can later require auth or use nullable user_id.
+    """
+    return "guest-user-uuid-0001"
+
+
+def get_token_from_request(request: Request) -> Optional[str]:
+    """
+    Get JWT from Authorization header or from httpOnly cookie (access_token).
+    Cookie is preferred for browser clients to avoid XSS exposure.
+    """
+    # Cookie (httpOnly) - preferred for web
+    token = request.cookies.get("access_token")
+    if token:
+        return token
+    # Fallback: Bearer header (e.g. mobile, programmatic clients)
+    auth = request.headers.get("Authorization")
+    if auth and auth.startswith("Bearer "):
+        return auth[7:].strip()
+    return None
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -115,23 +139,29 @@ def decode_token(token: str) -> Dict[str, Any]:
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    request: Request,
     db: Session = Depends(get_db)
 ):
     """
-    Get current authenticated user from JWT token
-    
+    Get current authenticated user from JWT token (cookie or Authorization header).
+
     Args:
-        credentials: HTTP Bearer credentials
+        request: FastAPI request (for cookie or header)
         db: Database session
-    
+
     Returns:
         Current user object
-    
+
     Raises:
         HTTPException: If token is invalid or user not found
     """
-    token = credentials.credentials
+    token = get_token_from_request(request)
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     payload = decode_token(token)
     
     # Check token type
@@ -215,26 +245,24 @@ def require_role(required_role: str):
 
 
 async def get_optional_user(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False)),
+    request: Request,
     db: Session = Depends(get_db)
 ) -> Optional[Any]:
     """
     Get current user if authenticated, otherwise return None.
-    
-    In production mode (ENVIRONMENT != 'development'), returns None for unauthenticated requests.
-    In development mode, returns a test user for convenience.
-    
+    Reads token from cookie (access_token) or Authorization header.
+
     Args:
-        credentials: HTTP Bearer credentials (optional)
+        request: FastAPI request (for cookie or header)
         db: Database session
-    
+
     Returns:
         User object if authenticated, None otherwise
     """
-    if credentials is None:
-        # Check if we're in development mode
-        if settings.ENVIRONMENT == 'development' and settings.DEBUG:
-            # Development only: return a test user for convenience
+    token = get_token_from_request(request)
+    if not token:
+        # Test user only when explicitly enabled (never use DEBUG alone)
+        if getattr(settings, 'ENABLE_TEST_USER', False):
             from app.models.user import User
             try:
                 test_user = db.query(User).filter(User.email == 'test@test.com').first()
@@ -251,15 +279,11 @@ async def get_optional_user(
                     db.refresh(test_user)
                 return test_user
             except Exception:
-                # If user creation fails, return None
                 return None
-        else:
-            # Production mode: no auto-user creation
-            return None
-    
-    # If credentials provided, validate them
+        return None
+
+    # Validate token
     try:
-        token = credentials.credentials
         payload = decode_token(token)
         
         if payload.get("type") != "access":

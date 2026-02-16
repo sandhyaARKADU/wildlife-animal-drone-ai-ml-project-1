@@ -35,14 +35,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy Python packages from builder
-COPY --from=builder /root/.local /root/.local
-ENV PATH=/root/.local/bin:$PATH
+COPY --from=builder /root/.local /app/.local
+ENV PATH=/app/.local/bin:$PATH
 
-# Create directories
-RUN mkdir -p /app/uploads /app/thumbnails /app/reports
+# Create non-root user for security
+RUN groupadd --gid 1000 appuser \
+    && useradd --uid 1000 --gid appuser --shell /bin/bash --create-home appuser
+
+# Create directories and set ownership
+RUN mkdir -p /app/uploads /app/thumbnails /app/reports \
+    && chown -R appuser:appuser /app
 
 # Copy application code
 COPY . .
+
+# Ownership for application files
+RUN chown -R appuser:appuser /app
 
 # Environment variables
 ENV PYTHONUNBUFFERED=1
@@ -50,6 +58,9 @@ ENV PYTHONDONTWRITEBYTECODE=1
 ENV ENVIRONMENT=production
 ENV HOST=0.0.0.0
 ENV PORT=5001
+
+# Run as non-root
+USER appuser
 
 # Expose port
 EXPOSE 5001

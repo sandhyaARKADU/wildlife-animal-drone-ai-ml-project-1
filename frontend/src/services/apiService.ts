@@ -17,7 +17,10 @@ import type {
   VideoAnalysisResponse,
   AnalysisMode,
   DetectedObjects,
-  DetectedAnomaly
+  DetectedAnomaly,
+  PrimaryObjects,
+  Environment,
+  BoundingBox,
 } from '../types/analysis';
 
 // Types
@@ -45,11 +48,11 @@ export interface Detection {
   behavior?: string;
   description?: string;
   scene_summary?: string;
-  primary_objects?: any;
-  environment?: any;
+  primary_objects?: PrimaryObjects;
+  environment?: Environment;
   notable_features?: string[];
   ecological_assessment?: string;
-  bounding_boxes?: any[];
+  bounding_boxes?: BoundingBox[];
   timestamp: string;
   // New generalized fields
   scene_overview?: string;
@@ -123,6 +126,7 @@ class ApiServiceClass {
     const response = await fetch(`${this.baseUrl}/analyze/image`, {
       method: 'POST',
       body: formData,
+      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -161,6 +165,7 @@ class ApiServiceClass {
     const response = await fetch(`${this.baseUrl}/analyze/video`, {
       method: 'POST',
       body: formData,
+      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -187,6 +192,7 @@ class ApiServiceClass {
     const response = await fetch(`${this.baseUrl}/analyze/batch`, {
       method: 'POST',
       body: formData,
+      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -219,7 +225,7 @@ class ApiServiceClass {
       }
     });
 
-    const response = await fetch(`${this.baseUrl}/detections?${queryParams}`);
+    const response = await fetch(`${this.baseUrl}/detections?${queryParams}`, { credentials: 'include' });
     if (!response.ok) {
       throw new Error('Failed to fetch detections');
     }
@@ -231,7 +237,7 @@ class ApiServiceClass {
    * Get a single detection by ID
    */
   async getDetection(id: string): Promise<Detection> {
-    const response = await fetch(`${this.baseUrl}/detections/${id}`);
+    const response = await fetch(`${this.baseUrl}/detections/${id}`, { credentials: 'include' });
     if (!response.ok) {
       throw new Error(`Failed to fetch detection ${id}`);
     }
@@ -246,6 +252,7 @@ class ApiServiceClass {
   async deleteDetection(id: string): Promise<void> {
     const response = await fetch(`${this.baseUrl}/detections/${id}`, {
       method: 'DELETE',
+      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -261,7 +268,7 @@ class ApiServiceClass {
    * Get all missions
    */
   async getMissions(): Promise<any[]> {
-    const response = await fetch(`${this.baseUrl}/missions`);
+    const response = await fetch(`${this.baseUrl}/missions`, { credentials: 'include' });
     if (!response.ok) {
       throw new Error('Failed to fetch missions');
     }
@@ -282,6 +289,7 @@ class ApiServiceClass {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(mission),
+      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -295,7 +303,7 @@ class ApiServiceClass {
    * Get mission by ID
    */
   async getMission(id: string): Promise<any> {
-    const response = await fetch(`${this.baseUrl}/missions/${id}`);
+    const response = await fetch(`${this.baseUrl}/missions/${id}`, { credentials: 'include' });
     if (!response.ok) {
       throw new Error(`Failed to fetch mission ${id}`);
     }
@@ -311,7 +319,7 @@ class ApiServiceClass {
    * Generic GET request
    */
   async get<T>(endpoint: string): Promise<T> {
-    const response = await fetch(`${this.baseUrl}${endpoint}`);
+    const response = await fetch(`${this.baseUrl}${endpoint}`, { credentials: 'include' });
     if (!response.ok) {
       throw new Error(`GET ${endpoint} failed`);
     }
@@ -321,11 +329,12 @@ class ApiServiceClass {
   /**
    * Generic POST request with JSON body
    */
-  async post<T>(endpoint: string, data: any): Promise<T> {
+  async post<T>(endpoint: string, data: unknown): Promise<T> {
     const response = await fetch(`${this.baseUrl}${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
+      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -343,6 +352,7 @@ class ApiServiceClass {
     const response = await fetch(`${this.baseUrl}${endpoint}`, {
       method: 'POST',
       body: formData,
+      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -359,6 +369,7 @@ class ApiServiceClass {
   async delete(endpoint: string): Promise<void> {
     const response = await fetch(`${this.baseUrl}${endpoint}`, {
       method: 'DELETE',
+      credentials: 'include',
     });
 
     if (!response.ok) {

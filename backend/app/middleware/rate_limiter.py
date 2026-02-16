@@ -67,7 +67,8 @@ def setup_rate_limiter(app: FastAPI) -> None:
         app: FastAPI application instance
     """
     if not SLOWAPI_AVAILABLE or limiter is None:
-        print("[WARNING] Rate limiting not available - slowapi not installed")
+        import logging
+        logging.getLogger(__name__).warning("Rate limiting not available - slowapi not installed")
         return
     
     # Store limiter in app state
@@ -89,7 +90,8 @@ def setup_rate_limiter(app: FastAPI) -> None:
     # Add middleware
     app.add_middleware(SlowAPIMiddleware)
     
-    print("[OK] Rate limiting enabled")
+    import logging
+    logging.getLogger(__name__).info("Rate limiting enabled")
 
 
 # Rate limit decorators for common use cases

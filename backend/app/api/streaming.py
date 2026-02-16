@@ -15,72 +15,22 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.auth_utils import get_optional_user
+from app.auth_utils import get_optional_user, get_guest_user_id
+from app.observability.logging import get_logger
+
+logger = get_logger(__name__)
 from app.models.user import User
 from app.models.mission import Mission
 from app.models.detection import Detection, BoundingBox
-from app.core.analysis_orchestrator import AnalysisOrchestrator, AnalysisOptions, get_orchestrator
+from app.core.analysis_orchestrator import AnalysisOrchestrator, get_orchestrator
 from app.utils.security import InputValidator, FileValidationError
+from app.utils.video_utils import (
+    get_key_frame_indices,
+    get_frame_analysis_options,
+    generate_video_summary,
+)
 
 router = APIRouter(prefix="/api/v1/analyze", tags=["streaming"])
-
-
-def _get_key_frame_indices(total_frames: int, analysis_quality: str) -> set:
-    """Determine which frame indices should receive detailed (LLM) analysis."""
-    if total_frames == 0:
-        return set()
-    
-    if analysis_quality == 'fast':
-        return {0, max(0, total_frames - 1)}
-    elif analysis_quality == 'detailed':
-        return set(range(total_frames))
-    else:  # 'balanced'
-        key_frames = {0, max(0, total_frames - 1)}
-        if total_frames > 4:
-            step = max(2, total_frames // 5)
-            for i in range(step, total_frames - 1, step):
-                key_frames.add(i)
-        return key_frames
-
-
-def _get_frame_analysis_options(
-    sensitivity: str,
-    analysis_quality: str,
-    is_key_frame: bool,
-    analysis_mode: str = 'general',
-    enable_anomaly_detection: bool = False
-) -> AnalysisOptions:
-    """Get analysis options for a video frame."""
-    if analysis_quality == 'fast':
-        return AnalysisOptions(
-            sensitivity=sensitivity,
-            prefer_speed=not is_key_frame,
-            prefer_detail=False,
-            detect_all_objects=True,
-            detailed_analysis=is_key_frame,
-            analysis_mode=analysis_mode,
-            enable_anomaly_detection=enable_anomaly_detection and is_key_frame
-        )
-    elif analysis_quality == 'detailed':
-        return AnalysisOptions(
-            sensitivity=sensitivity,
-            prefer_speed=False,
-            prefer_detail=True,
-            detect_all_objects=True,
-            detailed_analysis=True,
-            analysis_mode=analysis_mode,
-            enable_anomaly_detection=enable_anomaly_detection
-        )
-    else:  # 'balanced'
-        return AnalysisOptions(
-            sensitivity=sensitivity,
-            prefer_speed=False,
-            prefer_detail=is_key_frame,
-            detect_all_objects=True,
-            detailed_analysis=is_key_frame,
-            analysis_mode=analysis_mode,
-            enable_anomaly_detection=enable_anomaly_detection and is_key_frame
-        )
 
 
 async def stream_video_analysis(
@@ -150,7 +100,7 @@ async def stream_video_analysis(
         yield f"data: {json.dumps(frame_count_event)}\n\n"
         
         # Determine key frames
-        key_frame_indices = _get_key_frame_indices(total_frames, analysis_quality)
+        key_frame_indices = get_key_frame_indices(total_frames, analysis_quality)
         
         # Track aggregated data
         all_objects = {}
@@ -171,7 +121,7 @@ async def stream_video_analysis(
             is_key_frame = extraction_index in key_frame_indices
             
             # Get analysis options
-            options = _get_frame_analysis_options(
+            options = get_frame_analysis_options(
                 sensitivity=sensitivity,
                 analysis_quality=analysis_quality,
                 is_key_frame=is_key_frame,
@@ -206,7 +156,7 @@ async def stream_video_analysis(
                         size=(160, 120)
                     )
                 except Exception as img_err:
-                    print(f"Frame image processing error: {img_err}")
+                    logger.warning("frame_image_processing_error", error=str(img_err))
                 
                 # Build frame result
                 frame_result = {
@@ -278,7 +228,7 @@ async def stream_video_analysis(
                 await asyncio.sleep(0.01)
                 
             except Exception as e:
-                print(f"Error analyzing frame {frame_number}: {e}")
+                logger.warning("error_analyzing_frame", frame_number=frame_number, error=str(e))
                 error_event = {
                     "type": "frame_error",
                     "frame_index": extraction_index,
@@ -288,54 +238,15 @@ async def stream_video_analysis(
                 }
                 yield f"data: {json.dumps(error_event)}\n\n"
         
-        # Generate video summary
         primary_method = max(set(analysis_methods_used), key=analysis_methods_used.count) if analysis_methods_used else 'hybrid'
         key_frames_analyzed = sum(1 for f in frame_results if f.get('is_key_frame', False))
-        
-        # Collect scene summaries for overall description
-        scene_summaries = [r.get('scene_summary') or r.get('scene_brief', '') for r in frame_results if r.get('scene_summary') or r.get('scene_brief')]
-        
-        # Get most common scene type
-        scene_types = [r.get('environment', {}).get('scene_type', 'unknown') if r.get('environment') else 'unknown' for r in frame_results]
-        scene_types = [s for s in scene_types if s and s != 'unknown']
-        primary_scene = max(set(scene_types), key=scene_types.count) if scene_types else 'mixed'
-        
-        # Calculate average confidence
-        confidences = [r.get('confidence', 0) for r in frame_results]
-        avg_confidence = sum(confidences) / len(confidences) if confidences else 0
-        
-        # Generate key observations
-        key_observations = []
-        if 'animals' in all_objects and all_objects['animals']:
-            species_counts = {}
-            for animal in all_objects['animals']:
-                if isinstance(animal, dict):
-                    species = animal.get('species', 'unknown')
-                    count = animal.get('count', 1)
-                    species_counts[species] = species_counts.get(species, 0) + count
-            for species, count in sorted(species_counts.items(), key=lambda x: x[1], reverse=True)[:5]:
-                key_observations.append(f"{species}: {count} detected")
-        
-        if 'people' in all_objects and all_objects['people']:
-            total_people = sum(p.get('count', 1) for p in all_objects['people'] if isinstance(p, dict))
-            key_observations.append(f"People: {total_people} detected")
-        
-        # Build overall description
-        duration = video_metadata.get('duration', 0)
-        base_summary = scene_summaries[0][:200] if scene_summaries else "Video footage analyzed"
-        overall_description = f"{base_summary}. Analysis covered {total_frames} frames over {duration:.1f} seconds."
-        
-        if all_categories:
-            overall_description += f" Detected categories: {', '.join(sorted(all_categories)[:10])}."
-        
-        video_summary = {
-            "overall_description": overall_description,
-            "key_observations": key_observations[:10],
-            "scene_type": primary_scene,
-            "confidence": round(avg_confidence, 3),
-            "frames_with_detections": sum(1 for r in frame_results if (r.get('objects_count') or 0) > 0),
-            "duration_seconds": duration
-        }
+
+        video_summary = generate_video_summary(
+            frame_results,
+            video_metadata,
+            all_objects=all_objects,
+            all_categories=all_categories,
+        )
         
         # Collect all anomalies
         all_anomalies = []
@@ -382,7 +293,7 @@ async def stream_video_analysis(
         yield f"data: {json.dumps(complete_event)}\n\n"
         
     except Exception as e:
-        print(f"Streaming video analysis error: {e}")
+        logger.exception("streaming_video_analysis_error", error=str(e))
         import traceback
         traceback.print_exc()
         error_event = {
@@ -442,7 +353,7 @@ async def analyze_video_stream(
         except FileValidationError as e:
             raise HTTPException(status_code=400, detail=f"File validation failed: {e.message}")
         
-        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        user_id = current_user.id if current_user else get_guest_user_id()
         
         # Get or create mission
         mission = db.query(Mission).filter(Mission.id == mission_id).first()

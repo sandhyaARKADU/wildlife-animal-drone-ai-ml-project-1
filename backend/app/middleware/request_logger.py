@@ -221,4 +221,5 @@ def setup_request_logging(
         slow_request_threshold_ms=slow_threshold_ms,
     )
     
-    print("[OK] Request logging middleware enabled")
+    import logging
+    logging.getLogger(__name__).info("Request logging middleware enabled")

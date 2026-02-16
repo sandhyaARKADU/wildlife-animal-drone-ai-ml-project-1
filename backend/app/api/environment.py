@@ -8,7 +8,7 @@ from typing import Optional
 from datetime import datetime
 
 from app.database import get_db
-from app.auth_utils import get_current_user, get_optional_user
+from app.auth_utils import get_current_user, get_optional_user, get_guest_user_id
 from app.models.user import User
 from app.models.detection import Detection, BoundingBox
 from app.models.mission import Mission
@@ -50,7 +50,7 @@ async def analyze_environment_image(
     """
     try:
         # Get user ID with guest fallback
-        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        user_id = current_user.id if current_user else get_guest_user_id()
         
         # Get or create mission
         mission = db.query(Mission).filter(
@@ -276,7 +276,7 @@ async def analyze_environment_video(
     """
     try:
         # Get user ID with guest fallback
-        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        user_id = current_user.id if current_user else get_guest_user_id()
         
         # Verify mission
         mission = db.query(Mission).filter(

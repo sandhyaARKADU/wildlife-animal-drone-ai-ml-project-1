@@ -11,7 +11,7 @@ from pydantic import BaseModel
 import json
 
 from app.database import get_db
-from app.auth_utils import get_current_user, get_optional_user
+from app.auth_utils import get_current_user, get_optional_user, get_guest_user_id
 from app.models.user import User
 from app.services.batch.processor import BatchProcessor, get_batch_processor, BatchJobStatus
 from app.services.batch.poller import StoragePoller, get_storage_poller
@@ -87,7 +87,7 @@ async def submit_bulk_upload(
         if not mission_id:
             mission_id = f"bulk-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}"
         
-        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        user_id = current_user.id if current_user else get_guest_user_id()
         
         # Validate and read all files
         files_data = []
@@ -197,7 +197,7 @@ async def submit_s3_import(
         if not mission_id:
             mission_id = f"s3-import-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}"
         
-        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        user_id = current_user.id if current_user else get_guest_user_id()
         
         # Analysis options
         analysis_options = {
@@ -276,7 +276,7 @@ async def submit_gdrive_import(
         if not mission_id:
             mission_id = f"gdrive-import-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}"
         
-        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        user_id = current_user.id if current_user else get_guest_user_id()
         
         # Analysis options
         analysis_options = {

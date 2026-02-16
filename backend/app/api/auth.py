@@ -1,11 +1,13 @@
 """
 Authentication API Routes - FastAPI
 """
+import re
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
+from config import settings
 from app.database import get_db
 from app.models.user import User
 from app.auth_utils import (
@@ -18,6 +20,69 @@ from app.auth_utils import (
 )
 
 router = APIRouter()
+
+# Cookie names and options for httpOnly auth (XSS-safe)
+ACCESS_TOKEN_COOKIE = "access_token"
+REFRESH_TOKEN_COOKIE = "refresh_token"
+COOKIE_MAX_AGE_ACCESS = 60 * 60  # 1 hour in seconds
+COOKIE_MAX_AGE_REFRESH = 7 * 24 * 60 * 60  # 7 days in seconds
+
+
+def _set_auth_cookies(response: Response, access_token: str, refresh_token: str) -> None:
+    """Set httpOnly cookies for access and refresh tokens."""
+    is_secure = settings.ENVIRONMENT.lower() == "production"
+    response.set_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        value=access_token,
+        max_age=COOKIE_MAX_AGE_ACCESS,
+        httponly=True,
+        secure=is_secure,
+        samesite="lax",
+        path="/",
+    )
+    response.set_cookie(
+        key=REFRESH_TOKEN_COOKIE,
+        value=refresh_token,
+        max_age=COOKIE_MAX_AGE_REFRESH,
+        httponly=True,
+        secure=is_secure,
+        samesite="lax",
+        path="/",
+    )
+
+
+def validate_password(password: str) -> None:
+    """Validate password against policy. Raises HTTPException if invalid."""
+    if not password or not password.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password cannot be empty"
+        )
+    if len(password) < settings.PASSWORD_MIN_LENGTH:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password must be at least {settings.PASSWORD_MIN_LENGTH} characters"
+        )
+    if settings.PASSWORD_REQUIRE_UPPERCASE and not re.search(r"[A-Z]", password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must contain at least one uppercase letter"
+        )
+    if settings.PASSWORD_REQUIRE_LOWERCASE and not re.search(r"[a-z]", password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must contain at least one lowercase letter"
+        )
+    if settings.PASSWORD_REQUIRE_DIGIT and not re.search(r"\d", password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must contain at least one digit"
+        )
+    if settings.PASSWORD_REQUIRE_SPECIAL and not re.search(r"[!@#$%^&*(),.?\":{}|<>]", password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must contain at least one special character"
+        )
 
 
 # Pydantic models for request/response
@@ -35,6 +100,10 @@ class UserLoginRequest(BaseModel):
 class UserUpdateRequest(BaseModel):
     name: Optional[str] = None
     password: Optional[str] = None
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
 
 
 class TokenResponse(BaseModel):
@@ -64,38 +133,36 @@ class AuthResponse(BaseModel):
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-async def register(user_data: UserRegisterRequest, db: Session = Depends(get_db)):
+async def register(
+    user_data: UserRegisterRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     """
-    Register a new user
-    
-    Request body:
-    - **email**: User email address
-    - **password**: User password (min 6 characters recommended)
-    - **name**: Optional user display name
+    Register a new user. Sets httpOnly cookies for tokens (XSS-safe).
     """
-    # Check if user exists
+    validate_password(user_data.password)
+
     existing_user = db.query(User).filter(User.email == user_data.email).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Email already registered"
         )
-    
-    # Create user
+
     user = User(
         email=user_data.email,
         name=user_data.name,
         password_hash=get_password_hash(user_data.password)
     )
-    
     db.add(user)
     db.commit()
     db.refresh(user)
-    
-    # Generate tokens
+
     access_token = create_access_token(data={"sub": user.id})
     refresh_token = create_refresh_token(data={"sub": user.id})
-    
+    _set_auth_cookies(response, access_token, refresh_token)
+
     return AuthResponse(
         message="User registered successfully",
         user=UserResponse.model_validate(user),
@@ -105,34 +172,31 @@ async def register(user_data: UserRegisterRequest, db: Session = Depends(get_db)
 
 
 @router.post("/login", response_model=AuthResponse)
-async def login(credentials: UserLoginRequest, db: Session = Depends(get_db)):
+async def login(
+    credentials: UserLoginRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     """
-    Login and get access token
-    
-    Request body:
-    - **email**: User email address
-    - **password**: User password
+    Login and get access token. Sets httpOnly cookies for tokens (XSS-safe).
     """
-    # Find user
     user = db.query(User).filter(User.email == credentials.email).first()
-    
     if not user or not verify_password(credentials.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated"
         )
-    
-    # Generate tokens
+
     access_token = create_access_token(data={"sub": user.id})
     refresh_token = create_refresh_token(data={"sub": user.id})
-    
+    _set_auth_cookies(response, access_token, refresh_token)
+
     return AuthResponse(
         message="Login successful",
         user=UserResponse.model_validate(user),
@@ -142,44 +206,57 @@ async def login(credentials: UserLoginRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/refresh", response_model=TokenResponse)
-async def refresh_token(refresh_token: str, db: Session = Depends(get_db)):
+async def refresh_token(
+    body: RefreshTokenRequest,
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
+):
     """
-    Refresh access token using refresh token
-    
-    Request body:
-    - **refresh_token**: Valid refresh token
+    Refresh access token. Accepts refresh_token in body or cookie.
+    Sets httpOnly cookies for new tokens.
     """
-    payload = decode_token(refresh_token)
-    
-    # Check token type
+    refresh = body.refresh_token or request.cookies.get(REFRESH_TOKEN_COOKIE)
+    if not refresh:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="refresh_token required in body or cookie"
+        )
+    payload = decode_token(refresh)
     if payload.get("type") != "refresh":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token type"
         )
-    
     user_id = payload.get("sub")
     if not user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token"
         )
-    
-    # Verify user exists
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found"
         )
-    
-    # Generate new access token
     new_access_token = create_access_token(data={"sub": user_id})
-    
+    new_refresh_token = create_refresh_token(data={"sub": user_id})
+    _set_auth_cookies(response, new_access_token, new_refresh_token)
     return TokenResponse(
         access_token=new_access_token,
-        refresh_token=refresh_token
+        refresh_token=new_refresh_token
     )
+
+
+@router.post("/logout")
+async def logout(response: Response):
+    """
+    Logout: clear httpOnly auth cookies.
+    """
+    response.delete_cookie(key=ACCESS_TOKEN_COOKIE, path="/")
+    response.delete_cookie(key=REFRESH_TOKEN_COOKIE, path="/")
+    return {"message": "Logged out"}
 
 
 @router.get("/me", response_model=UserResponse)
@@ -207,8 +284,9 @@ async def update_me(
     """
     if user_data.name is not None:
         current_user.name = user_data.name
-    
+
     if user_data.password is not None:
+        validate_password(user_data.password)
         current_user.password_hash = get_password_hash(user_data.password)
     
     db.commit()

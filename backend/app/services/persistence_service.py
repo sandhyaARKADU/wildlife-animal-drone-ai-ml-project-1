@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 import uuid
 
+from app.auth_utils import get_guest_user_id
 from app.services.ai_service import DetectionResult
 from app.services.environment_comparison_service import ComparisonResult
 
@@ -57,7 +58,7 @@ class PersistenceService:
             if not mission:
                 mission = Mission(
                     id=mission_id,
-                    user_id='guest-user-uuid-0001',  # Default guest user
+                    user_id=get_guest_user_id(),
                     name=f"Analysis {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
                     source_type='upload',
                     status='processing'

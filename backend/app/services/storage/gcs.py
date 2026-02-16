@@ -9,6 +9,7 @@ from google.cloud import storage
 from google.cloud.exceptions import NotFound
 
 from app.services.storage.base import BaseStorageService, StorageFile
+from app.utils.retry import call_with_retry
 
 
 class GCSStorageService(BaseStorageService):
@@ -52,8 +53,7 @@ class GCSStorageService(BaseStorageService):
         """Test connection to GCS."""
         try:
             self.bucket = self.client.bucket(self.bucket_name)
-            # Check if bucket exists by trying to get its metadata
-            self.bucket.reload()
+            call_with_retry(lambda: self.bucket.reload())
             self._connected = True
             return True
         except Exception as e:
@@ -75,12 +75,12 @@ class GCSStorageService(BaseStorageService):
         # Use delimiter if not recursive
         delimiter = None if recursive else '/'
         
-        blobs = self.client.list_blobs(
-            self.bucket_name,
-            prefix=prefix,
-            delimiter=delimiter
-        )
-        
+        def _list():
+            return list(self.client.list_blobs(
+                self.bucket_name, prefix=prefix, delimiter=delimiter
+            ))
+        blobs = call_with_retry(_list)
+
         for blob in blobs:
             # Skip "folders"
             if blob.name.endswith('/'):
@@ -108,9 +108,8 @@ class GCSStorageService(BaseStorageService):
         """Download file from GCS to local path."""
         try:
             os.makedirs(os.path.dirname(local_path), exist_ok=True)
-            
             blob = self.bucket.blob(remote_path)
-            blob.download_to_filename(local_path)
+            call_with_retry(lambda: blob.download_to_filename(local_path))
             return True
         except Exception as e:
             print(f"GCS download error: {str(e)}")
@@ -120,7 +119,7 @@ class GCSStorageService(BaseStorageService):
         """Download file to memory."""
         try:
             blob = self.bucket.blob(remote_path)
-            return blob.download_as_bytes()
+            return call_with_retry(lambda: blob.download_as_bytes())
         except Exception as e:
             print(f"GCS download to memory error: {str(e)}")
             raise
@@ -138,8 +137,7 @@ class GCSStorageService(BaseStorageService):
             if metadata:
                 blob.metadata = metadata
             
-            blob.upload_from_filename(local_path)
-            
+            call_with_retry(lambda: blob.upload_from_filename(local_path))
             return f"gs://{self.bucket_name}/{remote_path}"
         except Exception as e:
             print(f"GCS upload error: {str(e)}")
@@ -159,11 +157,9 @@ class GCSStorageService(BaseStorageService):
             if metadata:
                 blob.metadata = metadata
             
-            blob.upload_from_string(
-                data,
-                content_type=content_type
+            call_with_retry(
+                lambda: blob.upload_from_string(data, content_type=content_type)
             )
-            
             return f"gs://{self.bucket_name}/{remote_path}"
         except Exception as e:
             print(f"GCS upload from memory error: {str(e)}")

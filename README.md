@@ -137,6 +137,8 @@ npm run dev
 - **API Docs**: http://localhost:5001/api/docs
 - **Health Check**: http://localhost:5001/health
 
+**Full setup, contribution, and testing:** See [docs/SETUP_CONTRIBUTE_AND_TEST.md](docs/SETUP_CONTRIBUTE_AND_TEST.md) for detailed environment setup, database/Redis, contribution guidelines, and manual test scenarios.
+
 ---
 
 ## SDK Usage

@@ -11,6 +11,7 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload, MediaFileUpload, MediaIoBaseUpload
 
 from app.services.storage.base import BaseStorageService, StorageFile
+from app.utils.retry import call_with_retry
 
 
 class GoogleDriveStorageService(BaseStorageService):
@@ -57,16 +58,16 @@ class GoogleDriveStorageService(BaseStorageService):
     def connect(self) -> bool:
         """Test connection to Google Drive."""
         try:
-            # Try to get the folder info
             if self.folder_id:
-                self.service.files().get(
-                    fileId=self.folder_id,
-                    fields='id, name'
-                ).execute()
+                call_with_retry(
+                    lambda: self.service.files().get(
+                        fileId=self.folder_id, fields='id, name'
+                    ).execute()
+                )
             else:
-                # Just check we can list files
-                self.service.files().list(pageSize=1).execute()
-            
+                call_with_retry(
+                    lambda: self.service.files().list(pageSize=1).execute()
+                )
             self._connected = True
             return True
         except Exception as e:
@@ -101,15 +102,16 @@ class GoogleDriveStorageService(BaseStorageService):
         
         query = " and ".join(query_parts)
         
-        # Execute query with pagination
         page_token = None
         while True:
-            response = self.service.files().list(
-                q=query,
-                spaces='drive',
-                fields='nextPageToken, files(id, name, mimeType, size, modifiedTime)',
-                pageToken=page_token
-            ).execute()
+            response = call_with_retry(
+                lambda: self.service.files().list(
+                    q=query,
+                    spaces='drive',
+                    fields='nextPageToken, files(id, name, mimeType, size, modifiedTime)',
+                    pageToken=page_token
+                ).execute()
+            )
             
             for file in response.get('files', []):
                 filename = file['name']

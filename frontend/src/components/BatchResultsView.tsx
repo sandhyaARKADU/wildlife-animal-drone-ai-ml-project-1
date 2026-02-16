@@ -4,10 +4,14 @@
  * Grid/list view with thumbnails, filtering, export, batch summary, and rich detail modal
  */
 import React, { useState, useEffect, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import batchService from '../services/batchService';
 import type { Detection, JobResults } from '../services/batchService';
 import { BatchJobWebSocket, type JobProgressMessage } from '../services/websocketService';
 import { getFriendlyName } from '../utils/nameMapper';
+import { sanitizeText } from '../utils/sanitize';
+import { useBatchJobResults } from '../api/hooks';
+import { queryKeys } from '../api/queryKeys';
 import {
   GridIcon,
   ListIcon,
@@ -120,9 +124,16 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
   onDetectionClick,
   showProgress = true,
 }) => {
-  const [results, setResults] = useState<JobResults | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const {
+    data: results = null,
+    isLoading: loading,
+    error: queryError,
+    refetch,
+  } = useBatchJobResults(jobId, true);
+
+  const error = queryError != null ? (queryError instanceof Error ? queryError.message : String(queryError)) : null;
+
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('confidence');
@@ -130,18 +141,13 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
   const [filterSpecies, setFilterSpecies] = useState<string>('');
   const [resultTab, setResultTab] = useState<ResultTab>('summary');
 
-  // Detail panel state — works for all view modes
   const [selectedDetection, setSelectedDetection] = useState<Detection | null>(null);
-
-  // Progress tracking state
   const [progress, setProgress] = useState<ProgressState | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-
-  // Export state
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  // WebSocket connection
+  // WebSocket: progress updates and refetch results on job_complete
   useEffect(() => {
     if (!showProgress) return;
 
@@ -158,11 +164,10 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
           failed_files: message.failed_files || 0,
           detection_count: message.detection_count || 0,
         });
-
         setIsProcessing(message.status === 'processing' || message.status === 'queued');
       } else if (message.type === 'job_complete') {
         setIsProcessing(false);
-        loadResults();
+        queryClient.invalidateQueries({ queryKey: queryKeys.batchJobResults(jobId) });
       }
     });
 
@@ -174,26 +179,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
     return () => {
       ws.disconnect();
     };
-  }, [jobId, showProgress]);
-
-  // Load results
-  useEffect(() => {
-    loadResults();
-  }, [jobId]);
-
-  const loadResults = async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const data = await batchService.getJobResults(jobId, true);
-      setResults(data);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [jobId, showProgress, queryClient]);
 
   // Get unique display names for filter
   const uniqueSpecies = useMemo(() => {
@@ -443,7 +429,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
         <AlertCircleIcon size={32} className="mx-auto mb-3 text-red-400" />
         <p className="text-red-200 mb-4">{error}</p>
         <button
-          onClick={loadResults}
+          onClick={() => refetch()}
           className="px-4 py-2 bg-red-600/50 hover:bg-red-600 text-white rounded-lg"
         >
           Retry
@@ -904,7 +890,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
                       {/* Scene overview snippet */}
                       {(detection.scene_overview || detection.scene_summary) && (
                         <p className="text-xs text-gray-400 line-clamp-2 mb-2 leading-relaxed">
-                          {detection.scene_overview || detection.scene_summary}
+                          {sanitizeText(detection.scene_overview || detection.scene_summary || '')}
                         </p>
                       )}
 
@@ -1004,7 +990,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
                         </td>
                         <td className="px-4 py-3 text-gray-400 text-xs hidden lg:table-cell">
                           <span className="line-clamp-2 max-w-[300px] leading-relaxed">
-                            {detection.scene_overview || detection.scene_summary || '-'}
+                            {sanitizeText(detection.scene_overview || detection.scene_summary || '') || '-'}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-center text-white text-sm font-medium">
@@ -1137,7 +1123,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
                     Scene Overview
                   </h4>
                   <p className="text-gray-200 text-sm leading-relaxed">
-                    {selectedDetection.scene_overview || selectedDetection.scene_summary}
+                    {sanitizeText(selectedDetection.scene_overview || selectedDetection.scene_summary || '')}
                   </p>
                 </div>
               )}
@@ -1150,7 +1136,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
                     Detailed Explanation
                   </h4>
                   <p className="text-gray-300 text-sm leading-relaxed">
-                    {selectedDetection.scene_explanation}
+                    {sanitizeText(selectedDetection.scene_explanation || '')}
                   </p>
                 </div>
               )}
@@ -1274,7 +1260,7 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
                           </span>
                           <span className="text-xs text-gray-400 capitalize">{anomaly.anomaly_type.replace(/_/g, ' ')}</span>
                         </div>
-                        <p className="text-sm text-gray-300">{anomaly.description}</p>
+                        <p className="text-sm text-gray-300">{sanitizeText(anomaly.description || '')}</p>
                       </div>
                     ))}
                   </div>

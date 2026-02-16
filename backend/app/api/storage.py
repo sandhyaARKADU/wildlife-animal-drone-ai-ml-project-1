@@ -81,22 +81,14 @@ async def list_providers():
 
 @router.get("/configs")
 async def list_storage_configs(
-    current_user: User = Depends(get_optional_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """List all storage configurations for the current user"""
+    """List all storage configurations for the current user. Requires authentication."""
     try:
         # Import here to avoid circular imports
         from app.models.storage_config import StorageConfig
-        
-        # If no user is logged in, return empty configs
-        if not current_user:
-            return {
-                "success": True,
-                "configs": [],
-                "message": "No user logged in - showing no configs"
-            }
-        
+
         configs = db.query(StorageConfig).filter(
             StorageConfig.user_id == current_user.id
         ).all()
@@ -187,9 +179,10 @@ async def get_storage_config(
         if not config:
             raise HTTPException(status_code=404, detail="Storage configuration not found")
         
+        # Never return decrypted config/credentials to client
         return {
             "success": True,
-            "config": config.to_dict(include_config=True)
+            "config": config.to_dict(include_config=False)
         }
     except HTTPException:
         raise

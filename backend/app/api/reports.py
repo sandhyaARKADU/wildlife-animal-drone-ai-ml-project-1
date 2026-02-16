@@ -4,7 +4,7 @@ Provides endpoints for viewing detection history, statistics, and exports
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import func, desc, and_
 from typing import Optional, List
 from datetime import datetime, timedelta
@@ -13,6 +13,10 @@ import csv
 import io
 
 from app.database import get_db
+from app.observability.logging import get_logger
+
+logger = get_logger(__name__)
+DASHBOARD_CACHE_TTL = 300  # 5 minutes
 from app.auth_utils import get_optional_user
 from app.models.user import User
 from app.models.detection import Detection, BoundingBox
@@ -27,6 +31,18 @@ router = APIRouter(prefix="/api/v1/reports", tags=["Reports"])
 # DASHBOARD / OVERVIEW
 # =============================================================================
 
+def _get_dashboard_cache(days: int):
+    """Get Redis client for dashboard cache (lazy). Returns None if Redis unavailable."""
+    try:
+        import redis
+        from config import settings
+        r = redis.from_url(settings.REDIS_URL, decode_responses=True, socket_connect_timeout=1)
+        r.ping()
+        return r
+    except Exception:
+        return None
+
+
 @router.get("/dashboard")
 async def get_dashboard_stats(
     days: int = Query(30, description="Number of days to include in stats"),
@@ -34,14 +50,21 @@ async def get_dashboard_stats(
     db: Session = Depends(get_db)
 ):
     """
-    Get dashboard statistics and summary.
-    
-    Returns:
-        Overview statistics including total analyses, detections, etc.
+    Get dashboard statistics and summary. Cached for 5 minutes in Redis when available.
     """
+    cache_key = f"reports:dashboard:{days}"
+    redis_client = _get_dashboard_cache(days)
+    if redis_client:
+        try:
+            cached = redis_client.get(cache_key)
+            if cached:
+                return json.loads(cached)
+        except Exception as e:
+            logger.debug("dashboard_cache_get_error", error=str(e))
+
     try:
         cutoff_date = datetime.utcnow() - timedelta(days=days)
-        
+
         # Total counts
         total_detections = db.query(func.count(Detection.id)).scalar() or 0
         total_missions = db.query(func.count(Mission.id)).scalar() or 0
@@ -92,7 +115,7 @@ async def get_dashboard_stats(
             func.count(Mission.id)
         ).group_by(Mission.status).all()
         
-        return {
+        response = {
             "success": True,
             "period_days": days,
             "summary": {
@@ -106,7 +129,7 @@ async def get_dashboard_stats(
             },
             "by_analysis_mode": by_mode,
             "top_detected": [
-                {"species": species, "count": count} 
+                {"species": species, "count": count}
                 for species, count in top_species
             ],
             "daily_trend": [
@@ -114,12 +137,22 @@ async def get_dashboard_stats(
                 for date, count in daily_trend
             ],
             "mission_status": {
-                status or 'unknown': count 
+                status or 'unknown': count
                 for status, count in mission_status
             },
             "generated_at": datetime.utcnow().isoformat()
         }
-        
+        if redis_client:
+            try:
+                redis_client.setex(
+                    cache_key,
+                    DASHBOARD_CACHE_TTL,
+                    json.dumps(response, default=str),
+                )
+            except Exception as e:
+                logger.debug("dashboard_cache_set_error", error=str(e))
+        return response
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -295,12 +328,16 @@ async def get_missions_report(
                 pass
         
         total = query.count()
-        
-        missions = query.order_by(
-            desc(Mission.created_at)
-        ).offset(offset).limit(limit).all()
-        
-        # Include detection count for each mission
+
+        missions = (
+            query.options(selectinload(Mission.detections))
+            .order_by(desc(Mission.created_at))
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+
+        # Include detection count for each mission (detections already loaded)
         mission_data = []
         for m in missions:
             data = m.to_dict()

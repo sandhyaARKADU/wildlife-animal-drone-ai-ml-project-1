@@ -4,11 +4,15 @@ Usage-based billing integration with Stripe
 """
 import os
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Callable, TypeVar
 from dataclasses import dataclass
 from enum import Enum
 
 from config import settings
+from app.utils.retry import call_with_retry
+from app.utils.circuit_breaker import get_circuit
+
+T = TypeVar("T")
 
 
 class BillingTier(str, Enum):
@@ -132,6 +136,11 @@ class StripeService:
             except ImportError:
                 raise ImportError("stripe package not installed")
         return self._stripe
+
+    def _api_call(self, fn: Callable[[], T]) -> T:
+        """Run a Stripe API call with retry and circuit breaker."""
+        circuit = get_circuit("stripe")
+        return circuit.call(lambda: call_with_retry(fn))
     
     # =========================================================================
     # Customer Management
@@ -162,7 +171,7 @@ class StripeService:
             if name:
                 customer_data["name"] = name
             
-            customer = stripe.Customer.create(**customer_data)
+            customer = self._api_call(lambda: stripe.Customer.create(**customer_data))
             
             return {
                 "id": customer.id,
@@ -181,7 +190,7 @@ class StripeService:
         
         try:
             stripe = self._get_stripe()
-            customer = stripe.Customer.retrieve(customer_id)
+            customer = self._api_call(lambda: stripe.Customer.retrieve(customer_id))
             
             return {
                 "id": customer.id,
@@ -226,7 +235,9 @@ class StripeService:
             if trial_days > 0:
                 subscription_data["trial_period_days"] = trial_days
             
-            subscription = stripe.Subscription.create(**subscription_data)
+            subscription = self._api_call(
+                lambda: stripe.Subscription.create(**subscription_data)
+            )
             
             return {
                 "id": subscription.id,
@@ -252,12 +263,15 @@ class StripeService:
             stripe = self._get_stripe()
             
             if at_period_end:
-                subscription = stripe.Subscription.modify(
-                    subscription_id,
-                    cancel_at_period_end=True
+                subscription = self._api_call(
+                    lambda: stripe.Subscription.modify(
+                        subscription_id, cancel_at_period_end=True
+                    )
                 )
             else:
-                subscription = stripe.Subscription.delete(subscription_id)
+                subscription = self._api_call(
+                    lambda: stripe.Subscription.delete(subscription_id)
+                )
             
             return {
                 "id": subscription.id,
@@ -280,15 +294,19 @@ class StripeService:
         try:
             stripe = self._get_stripe()
             
-            subscription = stripe.Subscription.retrieve(subscription_id)
+            subscription = self._api_call(
+                lambda: stripe.Subscription.retrieve(subscription_id)
+            )
             
-            stripe.Subscription.modify(
-                subscription_id,
-                items=[{
-                    "id": subscription["items"]["data"][0].id,
-                    "price": new_plan_id,
-                }],
-                proration_behavior="create_prorations"
+            self._api_call(
+                lambda: stripe.Subscription.modify(
+                    subscription_id,
+                    items=[{
+                        "id": subscription["items"]["data"][0].id,
+                        "price": new_plan_id,
+                    }],
+                    proration_behavior="create_prorations"
+                )
             )
             
             return {
@@ -318,11 +336,13 @@ class StripeService:
         try:
             stripe = self._get_stripe()
             
-            usage_record = stripe.SubscriptionItem.create_usage_record(
-                subscription_item_id,
-                quantity=quantity,
-                timestamp=timestamp or int(datetime.utcnow().timestamp()),
-                action=action,
+            usage_record = self._api_call(
+                lambda: stripe.SubscriptionItem.create_usage_record(
+                    subscription_item_id,
+                    quantity=quantity,
+                    timestamp=timestamp or int(datetime.utcnow().timestamp()),
+                    action=action,
+                )
             )
             
             return {
@@ -353,9 +373,10 @@ class StripeService:
             if not end_date:
                 end_date = datetime.utcnow()
             
-            summaries = stripe.SubscriptionItem.list_usage_record_summaries(
-                subscription_item_id,
-                limit=100
+            summaries = self._api_call(
+                lambda: stripe.SubscriptionItem.list_usage_record_summaries(
+                    subscription_item_id, limit=100
+                )
             )
             
             return {
@@ -386,7 +407,9 @@ class StripeService:
         try:
             stripe = self._get_stripe()
             
-            invoice = stripe.Invoice.upcoming(customer=customer_id)
+            invoice = self._api_call(
+                lambda: stripe.Invoice.upcoming(customer=customer_id)
+            )
             
             return {
                 "amount_due": invoice.amount_due,
@@ -418,7 +441,9 @@ class StripeService:
         try:
             stripe = self._get_stripe()
             
-            invoices = stripe.Invoice.list(customer=customer_id, limit=limit)
+            invoices = self._api_call(
+                lambda: stripe.Invoice.list(customer=customer_id, limit=limit)
+            )
             
             return [
                 {
@@ -447,8 +472,10 @@ class StripeService:
         try:
             stripe = self._get_stripe()
             
-            event = stripe.Webhook.construct_event(
-                payload, signature, self.webhook_secret
+            event = self._api_call(
+                lambda: stripe.Webhook.construct_event(
+                    payload, signature, self.webhook_secret
+                )
             )
             
             return {

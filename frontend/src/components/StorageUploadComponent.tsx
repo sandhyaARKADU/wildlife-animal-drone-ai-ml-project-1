@@ -16,6 +16,7 @@ import {
   FileTextIcon,
   ImageIcon,
 } from './icons/Icons';
+import { useStorageConfigs, useInvalidateStorageConfigs } from '../api/hooks';
 
 // Type definitions
 interface StorageProvider {
@@ -75,7 +76,8 @@ const StorageUploadComponent: React.FC<StorageUploadComponentProps> = ({
 }) => {
   const [uploadSource, setUploadSource] = useState<UploadSource>('local');
   const [providers, setProviders] = useState<StorageProvider[]>([]);
-  const [configs, setConfigs] = useState<StorageConfig[]>([]);
+  const { data: configs = [] } = useStorageConfigs();
+  const invalidateStorageConfigs = useInvalidateStorageConfigs();
   const [selectedConfigId, setSelectedConfigId] = useState<string>('');
   const [storageFiles, setStorageFiles] = useState<StorageFile[]>([]);
   const [currentPath, setCurrentPath] = useState<string>('');
@@ -83,8 +85,7 @@ const StorageUploadComponent: React.FC<StorageUploadComponentProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [showConfigDialog, setShowConfigDialog] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
-  
-  // Config form state
+
   const [configForm, setConfigForm] = useState({
     name: '',
     provider: 's3',
@@ -102,8 +103,13 @@ const StorageUploadComponent: React.FC<StorageUploadComponentProps> = ({
 
   useEffect(() => {
     loadProviders();
-    loadConfigs();
   }, []);
+
+  useEffect(() => {
+    if (configs.length > 0 && !selectedConfigId) {
+      setSelectedConfigId(configs[0].id);
+    }
+  }, [configs, selectedConfigId]);
 
   useEffect(() => {
     if (selectedConfigId && uploadSource !== 'local') {
@@ -115,20 +121,8 @@ const StorageUploadComponent: React.FC<StorageUploadComponentProps> = ({
     try {
       const providerList = await storageService.getProviders();
       setProviders(providerList);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load providers:', err);
-    }
-  };
-
-  const loadConfigs = async () => {
-    try {
-      const configList = await storageService.listConfigs();
-      setConfigs(configList);
-      if (configList.length > 0 && !selectedConfigId) {
-        setSelectedConfigId(configList[0].id);
-      }
-    } catch (err: any) {
-      console.error('Failed to load configs:', err);
     }
   };
 
@@ -267,8 +261,7 @@ const StorageUploadComponent: React.FC<StorageUploadComponentProps> = ({
         config
       );
 
-      // Reload configs and close dialog
-      await loadConfigs();
+      invalidateStorageConfigs();
       setShowConfigDialog(false);
       setConfigForm({
         name: '',

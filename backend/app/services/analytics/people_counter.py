@@ -86,36 +86,48 @@ class PeopleCountingService:
         self,
         iou_threshold: float = 0.3,
         max_missing_frames: int = 30,
-        heatmap_resolution: int = 20
+        heatmap_resolution: int = 20,
+        max_tracked_people: int = 500,
+        max_people_history: int = 2000,
+        tracked_ttl_seconds: float = 300.0,
+        hourly_counts_max_keys: int = 48,
     ):
         """
         Initialize the people counting service.
-        
+
         Args:
             iou_threshold: IoU threshold for matching detections
             max_missing_frames: Max frames before considering a person left
             heatmap_resolution: Grid resolution for heatmap (NxN)
+            max_tracked_people: Max active tracked people; evict oldest by last_seen
+            max_people_history: Max size of people_history; drop oldest when exceeded
+            tracked_ttl_seconds: Evict tracked person if not seen for this many seconds
+            hourly_counts_max_keys: Keep only this many recent hour keys
         """
         self.iou_threshold = iou_threshold
         self.max_missing_frames = max_missing_frames
         self.heatmap_resolution = heatmap_resolution
-        
+        self.max_tracked_people = max_tracked_people
+        self.max_people_history = max_people_history
+        self.tracked_ttl_seconds = tracked_ttl_seconds
+        self.hourly_counts_max_keys = hourly_counts_max_keys
+
         # Tracking state
         self.tracked_people: Dict[str, TrackedPerson] = {}
         self.counting_lines: Dict[str, CountingLine] = {}
         self.frame_count = 0
         self.last_positions: Dict[str, Tuple[float, float]] = {}
-        
+
         # Counts
         self.entry_counts: Dict[str, int] = defaultdict(int)
         self.exit_counts: Dict[str, int] = defaultdict(int)
         self.total_unique_people = 0
-        
+
         # Heatmap
         self.heatmap: List[List[int]] = [
             [0] * heatmap_resolution for _ in range(heatmap_resolution)
         ]
-        
+
         # Historical data
         self.hourly_counts: Dict[str, int] = defaultdict(int)  # hour -> count
         self.people_history: List[TrackedPerson] = []
@@ -228,18 +240,20 @@ class PeopleCountingService:
         for track_id in unmatched_tracks:
             person = self.tracked_people[track_id]
             frames_missing = self.frame_count - len(person.positions)
-            
+
             if frames_missing > self.max_missing_frames:
                 # Person has left the scene
                 self.people_history.append(person)
                 del self.tracked_people[track_id]
                 if track_id in self.last_positions:
                     del self.last_positions[track_id]
-        
+
+        self._evict_and_trim()
+
         # Update hourly counts
         hour_key = datetime.utcnow().strftime("%Y-%m-%d-%H")
         self.hourly_counts[hour_key] = len(self.tracked_people)
-        
+
         return {
             "frame_number": frame_number,
             "timestamp": timestamp,
@@ -330,7 +344,45 @@ class PeopleCountingService:
         
         if 0 <= row < self.heatmap_resolution and 0 <= col < self.heatmap_resolution:
             self.heatmap[row][col] += 1
-    
+
+    def _evict_and_trim(self) -> None:
+        """Enforce bounds and TTL: evict stale/old tracked people, cap history and hourly counts."""
+        now = datetime.utcnow()
+        ttl_cutoff = now - timedelta(seconds=self.tracked_ttl_seconds)
+
+        # Evict by TTL: remove tracked people not seen since ttl_cutoff
+        to_remove = [
+            tid for tid, p in self.tracked_people.items()
+            if p.last_seen < ttl_cutoff
+        ]
+        for track_id in to_remove:
+            person = self.tracked_people.pop(track_id, None)
+            if person is not None:
+                self.people_history.append(person)
+            self.last_positions.pop(track_id, None)
+
+        # Evict by max_tracked_people: remove oldest by last_seen until under 90% of max
+        target_max = max(1, int(self.max_tracked_people * 0.9))
+        if len(self.tracked_people) > target_max:
+            by_last_seen = sorted(
+                self.tracked_people.items(),
+                key=lambda x: x[1].last_seen
+            )
+            for track_id, person in by_last_seen[: len(self.tracked_people) - target_max]:
+                self.people_history.append(person)
+                del self.tracked_people[track_id]
+                self.last_positions.pop(track_id, None)
+
+        # Cap people_history
+        if len(self.people_history) > self.max_people_history:
+            self.people_history = self.people_history[-self.max_people_history:]
+
+        # Trim hourly_counts to last N keys (keep most recent)
+        if len(self.hourly_counts) > self.hourly_counts_max_keys:
+            keys_sorted = sorted(self.hourly_counts.keys(), reverse=True)
+            for k in keys_sorted[self.hourly_counts_max_keys:]:
+                del self.hourly_counts[k]
+
     # =========================================================================
     # Analytics
     # =========================================================================

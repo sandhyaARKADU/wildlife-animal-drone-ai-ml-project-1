@@ -8,6 +8,8 @@ import boto3
 from botocore.exceptions import ClientError
 
 from app.services.storage.base import BaseStorageService, StorageFile
+from app.utils.retry import call_with_retry
+from app.utils.circuit_breaker import get_circuit
 
 
 class S3StorageService(BaseStorageService):
@@ -48,11 +50,15 @@ class S3StorageService(BaseStorageService):
             aws_secret_access_key=secret_key or os.getenv('AWS_SECRET_ACCESS_KEY')
         )
         self._connected = False
-    
+
+    def _with_circuit(self, fn):
+        """Run an S3 operation through circuit breaker and retry."""
+        return get_circuit("storage:s3").call(lambda: call_with_retry(fn))
+
     def connect(self) -> bool:
         """Test connection to S3."""
         try:
-            self.s3_client.head_bucket(Bucket=self.bucket_name)
+            self._with_circuit(lambda: self.s3_client.head_bucket(Bucket=self.bucket_name))
             self._connected = True
             return True
         except ClientError as e:
@@ -78,8 +84,9 @@ class S3StorageService(BaseStorageService):
         params = {'Bucket': self.bucket_name, 'Prefix': prefix}
         if not recursive:
             params['Delimiter'] = '/'
-        
-        for page in paginator.paginate(**params):
+
+        pages = self._with_circuit(lambda: list(paginator.paginate(**params)))
+        for page in pages:
             for obj in page.get('Contents', []):
                 key = obj['Key']
                 
@@ -108,13 +115,11 @@ class S3StorageService(BaseStorageService):
     def download_file(self, remote_path: str, local_path: str) -> bool:
         """Download file from S3 to local path."""
         try:
-            # Ensure local directory exists
             os.makedirs(os.path.dirname(local_path), exist_ok=True)
-            
-            self.s3_client.download_file(
-                self.bucket_name,
-                remote_path,
-                local_path
+            self._with_circuit(
+                lambda: self.s3_client.download_file(
+                    self.bucket_name, remote_path, local_path
+                )
             )
             return True
         except ClientError as e:
@@ -124,9 +129,10 @@ class S3StorageService(BaseStorageService):
     def download_to_memory(self, remote_path: str) -> bytes:
         """Download file to memory."""
         try:
-            response = self.s3_client.get_object(
-                Bucket=self.bucket_name,
-                Key=remote_path
+            response = self._with_circuit(
+                lambda: self.s3_client.get_object(
+                    Bucket=self.bucket_name, Key=remote_path
+                )
             )
             return response['Body'].read()
         except ClientError as e:
@@ -151,13 +157,14 @@ class S3StorageService(BaseStorageService):
             if content_type:
                 extra_args['ContentType'] = content_type
             
-            self.s3_client.upload_file(
-                local_path,
-                self.bucket_name,
-                remote_path,
-                ExtraArgs=extra_args if extra_args else None
+            self._with_circuit(
+                lambda: self.s3_client.upload_file(
+                    local_path,
+                    self.bucket_name,
+                    remote_path,
+                    ExtraArgs=extra_args if extra_args else None
+                )
             )
-            
             return f"s3://{self.bucket_name}/{remote_path}"
         except ClientError as e:
             print(f"S3 upload error: {str(e)}")
@@ -178,13 +185,14 @@ class S3StorageService(BaseStorageService):
             if metadata:
                 extra_args['Metadata'] = metadata
             
-            self.s3_client.put_object(
-                Bucket=self.bucket_name,
-                Key=remote_path,
-                Body=data,
-                **extra_args
+            self._with_circuit(
+                lambda: self.s3_client.put_object(
+                    Bucket=self.bucket_name,
+                    Key=remote_path,
+                    Body=data,
+                    **extra_args
+                )
             )
-            
             return f"s3://{self.bucket_name}/{remote_path}"
         except ClientError as e:
             print(f"S3 upload from memory error: {str(e)}")
@@ -193,9 +201,10 @@ class S3StorageService(BaseStorageService):
     def delete_file(self, remote_path: str) -> bool:
         """Delete file from S3."""
         try:
-            self.s3_client.delete_object(
-                Bucket=self.bucket_name,
-                Key=remote_path
+            self._with_circuit(
+                lambda: self.s3_client.delete_object(
+                    Bucket=self.bucket_name, Key=remote_path
+                )
             )
             return True
         except ClientError as e:
@@ -205,15 +214,16 @@ class S3StorageService(BaseStorageService):
     def get_file_url(self, remote_path: str, expiry_seconds: int = 3600) -> str:
         """Generate pre-signed URL for file."""
         try:
-            url = self.s3_client.generate_presigned_url(
-                'get_object',
-                Params={
-                    'Bucket': self.bucket_name,
-                    'Key': remote_path
-                },
-                ExpiresIn=expiry_seconds
+            return self._with_circuit(
+                lambda: self.s3_client.generate_presigned_url(
+                    'get_object',
+                    Params={
+                        'Bucket': self.bucket_name,
+                        'Key': remote_path
+                    },
+                    ExpiresIn=expiry_seconds
+                )
             )
-            return url
         except ClientError as e:
             print(f"S3 URL generation error: {str(e)}")
             raise
@@ -221,28 +231,27 @@ class S3StorageService(BaseStorageService):
     def file_exists(self, remote_path: str) -> bool:
         """Check if file exists in S3."""
         try:
-            self.s3_client.head_object(
-                Bucket=self.bucket_name,
-                Key=remote_path
+            self._with_circuit(
+                lambda: self.s3_client.head_object(
+                    Bucket=self.bucket_name, Key=remote_path
+                )
             )
             return True
         except ClientError as e:
             if e.response.get('Error', {}).get('Code') == '404':
                 return False
             raise
-    
+
     def get_file_metadata(self, remote_path: str) -> Optional[StorageFile]:
         """Get file metadata from S3."""
         try:
-            response = self.s3_client.head_object(
-                Bucket=self.bucket_name,
-                Key=remote_path
+            response = self._with_circuit(
+                lambda: self.s3_client.head_object(
+                    Bucket=self.bucket_name, Key=remote_path
+                )
             )
-            
-            filename = os.path.basename(remote_path)
-            
             return StorageFile(
-                name=filename,
+                name=os.path.basename(remote_path),
                 path=remote_path,
                 size=response['ContentLength'],
                 mime_type=response.get('ContentType'),

@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import ObjectDetector from '../components/ObjectDetector';
+import authService from '../services/authService';
 import EnvironmentComparison from '../components/EnvironmentComparison';
 import ReportsModule from '../components/ReportsModule';
 import BulkUploadComponent from '../components/BulkUploadComponent';
@@ -24,8 +25,14 @@ import { useAppStore } from '../store/useAppStore';
 type ViewType = 'detection' | 'compare' | 'reports' | 'bulk';
 
 const HomePage: React.FC = () => {
+  const navigate = useNavigate();
   const [currentView, setCurrentView] = useState<ViewType>('detection');
   const [showMenu, setShowMenu] = useState(false);
+
+  const handleSignOut = useCallback(async () => {
+    await authService.logout();
+    navigate('/', { replace: true });
+  }, [navigate]);
 
   const activeJobId = useAppStore((s) => s.activeJobId);
   const completedJobId = useAppStore((s) => s.completedJobId);
@@ -108,9 +115,9 @@ const HomePage: React.FC = () => {
         {/* Header */}
         <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800/50" role="banner">
           <div className="w-[92%] mx-auto py-4">
-            <div className="flex flex-wrap justify-between items-center gap-4">
+            <div className="flex flex-nowrap items-center justify-between gap-4 min-w-0">
               {/* Logo */}
-              <Link to="/" className="flex items-center gap-3 group" aria-label="VisionAI home">
+              <Link to="/app" className="flex items-center gap-3 group flex-shrink-0" aria-label="VisionAI app home">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:shadow-emerald-500/40 transition-shadow">
                   <LeafIcon size={22} />
                 </div>
@@ -120,11 +127,11 @@ const HomePage: React.FC = () => {
                 </div>
               </Link>
 
-              {/* Main Navigation */}
-              <nav className="tab-nav" role="navigation" aria-label="Main views">
-                <div role="tablist" aria-label="Analysis, Compare, Reports, Bulk Upload">
-                  {navItems.map((item, index) => (
-                    <button 
+              {/* Main Navigation - horizontal menu (tabs) + More dropdown */}
+              <nav className="tab-nav flex-shrink min-w-0 flex items-center" role="navigation" aria-label="Main views">
+                <div className="flex flex-nowrap items-center gap-1" role="tablist" aria-label="Analysis, Compare, Reports, Bulk Upload">
+                  {navItems.map((item) => (
+                    <button
                       key={item.id}
                       role="tab"
                       aria-selected={currentView === item.id}
@@ -132,16 +139,15 @@ const HomePage: React.FC = () => {
                       id={`tab-${item.id}`}
                       tabIndex={currentView === item.id ? 0 : -1}
                       onClick={() => setCurrentView(item.id)}
-                      className={`tab-item flex items-center gap-2 ${currentView === item.id ? 'active' : ''}`}
+                      className={`tab-item flex items-center gap-2 flex-shrink-0 ${currentView === item.id ? 'active' : ''}`}
                     >
                       {item.icon}
                       <span className="hidden sm:inline">{item.label}</span>
                     </button>
                   ))}
                 </div>
-                
-                {/* More Menu */}
-                <div className="relative" ref={menuRef} onKeyDown={onKeyDownMenu}>
+                {/* More - dropdown unchanged */}
+                <div className="relative flex-shrink-0 ml-1" ref={menuRef} onKeyDown={onKeyDownMenu}>
                   <button 
                     type="button"
                     onClick={() => setShowMenu(!showMenu)}
@@ -192,13 +198,23 @@ const HomePage: React.FC = () => {
                 </div>
               </nav>
 
-              {/* Status Indicator */}
-              <div className="flex items-center gap-3 px-4 py-2 bg-slate-800/50 rounded-full border border-slate-700/50" role="status" aria-live="polite" aria-label="System status: online">
-                <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-                </span>
-                <span className="text-xs text-emerald-400 font-semibold tracking-wide">SYSTEM ONLINE</span>
+              {/* Status & Sign out */}
+              <div className="flex items-center gap-3 flex-shrink-0">
+                <div className="flex items-center gap-3 px-4 py-2 bg-slate-800/50 rounded-full border border-slate-700/50" role="status" aria-live="polite" aria-label="System status: online">
+                  <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                  </span>
+                  <span className="text-xs text-emerald-400 font-semibold tracking-wide">SYSTEM ONLINE</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="text-sm text-slate-400 hover:text-white transition-colors px-3 py-1.5 rounded-lg hover:bg-slate-800/80"
+                  aria-label="Sign out"
+                >
+                  Sign out
+                </button>
               </div>
             </div>
           </div>

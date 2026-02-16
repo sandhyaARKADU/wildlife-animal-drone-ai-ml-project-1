@@ -3,6 +3,8 @@ import { Routes, Route } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import FullPageLoader from './components/FullPageLoader';
 
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const DocsPage = lazy(() => import('./pages/DocsPage'));
 const TrainingPage = lazy(() => import('./pages/TrainingPage'));
@@ -15,7 +17,9 @@ const App: React.FC = () => {
     <ErrorBoundary>
       <Suspense fallback={<FullPageLoader />}>
         <Routes>
-          <Route path="/" element={<ErrorBoundary><HomePage /></ErrorBoundary>} />
+          <Route path="/" element={<ErrorBoundary><LandingPage /></ErrorBoundary>} />
+          <Route path="/login" element={<ErrorBoundary><LoginPage /></ErrorBoundary>} />
+          <Route path="/app" element={<ErrorBoundary><HomePage /></ErrorBoundary>} />
           <Route path="/batch" element={<ErrorBoundary><BatchUploadPage /></ErrorBoundary>} />
           <Route path="/storage" element={<ErrorBoundary><StoragePage /></ErrorBoundary>} />
           <Route path="/training" element={<ErrorBoundary><TrainingPage /></ErrorBoundary>} />

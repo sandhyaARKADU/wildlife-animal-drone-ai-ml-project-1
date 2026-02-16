@@ -377,14 +377,19 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: 8px;
 }
 
-/* Tab Navigation */
+/* Tab Navigation - horizontal menu, no dropdown for main tabs */
 .tab-nav {
   display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 4px;
   padding: 4px;
   background: rgba(15, 23, 42, 0.6);
   border-radius: 12px;
   border: 1px solid rgba(71, 85, 105, 0.3);
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tab-item {

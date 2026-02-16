@@ -15,6 +15,7 @@ from app.models.user import User
 from app.services.ml_service import MLService
 from app.services.ai_service import AIService, AnalysisOptions
 from app.services.training_service import TrainingService
+from app.utils.security import InputValidator, FileValidationError
 
 router = APIRouter(prefix="/api/v1/ml", tags=["ML Models"])
 
@@ -326,7 +327,13 @@ async def detect_objects(
         Detection results with bounding boxes and classifications
     """
     try:
-        image_data = await file.read()
+        # Validate the uploaded file
+        try:
+            image_data, safe_filename = await InputValidator.validate_upload_file(
+                file, file_type='image'
+            )
+        except FileValidationError as e:
+            raise HTTPException(status_code=400, detail=f"File validation failed: {e.message}")
         
         # Use the MLService with specified model
         ml_service = MLService(model_name=model_id)
@@ -339,6 +346,8 @@ async def detect_objects(
             "timestamp": datetime.utcnow().isoformat()
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -384,16 +393,24 @@ async def start_training(
             "validation_split": validation_split
         }
         
-        # Save uploaded files if any
+        # Validate and save uploaded files if any
         training_data = []
+        validation_errors = []
         if files:
             for file in files:
-                data = await file.read()
-                training_data.append({
-                    "filename": file.filename,
-                    "data": data,
-                    "content_type": file.content_type
-                })
+                try:
+                    # Validate the file (allow images for training)
+                    data, safe_filename = await InputValidator.validate_upload_file(
+                        file, file_type='image'
+                    )
+                    training_data.append({
+                        "filename": safe_filename,
+                        "data": data,
+                        "content_type": file.content_type
+                    })
+                except FileValidationError as e:
+                    validation_errors.append({"filename": file.filename, "error": e.message})
+                    continue
         
         # Start training job
         job_id = training_service.create_training_job(config, training_data)
@@ -499,14 +516,23 @@ async def evaluate_model(
     try:
         training_service = get_training_service()
         
-        # Load test data
+        # Validate and load test data
         test_data = []
         for file in files:
-            data = await file.read()
-            test_data.append({
-                "filename": file.filename,
-                "data": data
-            })
+            try:
+                data, safe_filename = await InputValidator.validate_upload_file(
+                    file, file_type='image'
+                )
+                test_data.append({
+                    "filename": safe_filename,
+                    "data": data
+                })
+            except FileValidationError as e:
+                # Skip invalid files but continue with valid ones
+                continue
+        
+        if not test_data:
+            raise HTTPException(status_code=400, detail="No valid test files provided")
         
         # Run evaluation
         metrics = training_service.evaluate_model(model_id, test_data)
@@ -607,6 +633,578 @@ async def export_model(
             "format": request.export_format,
             "path": export_path,
             "message": f"Model exported to {request.export_format} format"
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# =============================================================================
+# ENHANCED YOLO TRAINING ENDPOINTS (v4.1)
+# =============================================================================
+
+# Lazy load YOLO trainer
+_yolo_trainer = None
+
+def get_yolo_trainer():
+    """Get YOLO trainer instance"""
+    global _yolo_trainer
+    if _yolo_trainer is None:
+        try:
+            from app.services.ml.training import get_yolo_trainer as _get_trainer
+            _yolo_trainer = _get_trainer()
+        except Exception as e:
+            print(f"Failed to load YOLO trainer: {e}")
+            _yolo_trainer = None
+    return _yolo_trainer
+
+
+class YOLOTrainingRequest(BaseModel):
+    """Request model for YOLO training"""
+    dataset_yaml: str
+    classes: List[str]
+    base_model: str = "yolo11m"
+    training_mode: str = "fine_tune"  # fine_tune, transfer, from_scratch
+    epochs: int = 100
+    batch_size: int = 16
+    image_size: int = 640
+    learning_rate: float = 0.01
+    patience: int = 50
+    augment: bool = True
+    use_case: Optional[str] = None  # wildlife, security, retail
+
+
+class DatasetCreateRequest(BaseModel):
+    """Request model for creating a dataset"""
+    name: str
+    classes: List[str]
+    description: Optional[str] = None
+
+
+class AnnotationRequest(BaseModel):
+    """Request model for adding annotations"""
+    class_id: int
+    x_center: float
+    y_center: float
+    width: float
+    height: float
+
+
+@router.post("/training/datasets")
+async def create_training_dataset(
+    request: DatasetCreateRequest,
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Create a new training dataset structure.
+    
+    Args:
+        request: Dataset configuration with name and classes
+    
+    Returns:
+        Dataset paths and configuration
+    """
+    try:
+        trainer = get_yolo_trainer()
+        if not trainer:
+            raise HTTPException(status_code=500, detail="YOLO trainer not available")
+        
+        # Create dataset structure
+        structure = trainer.dataset_preparer.create_dataset_structure(request.name)
+        
+        # Create YAML config
+        yaml_path = trainer.dataset_preparer.create_dataset_yaml(
+            structure['root'],
+            request.classes
+        )
+        
+        return {
+            "success": True,
+            "dataset_name": request.name,
+            "classes": request.classes,
+            "num_classes": len(request.classes),
+            "yaml_path": str(yaml_path),
+            "paths": {
+                "root": str(structure['root']),
+                "train_images": str(structure['train_images']),
+                "val_images": str(structure['val_images']),
+                "train_labels": str(structure['train_labels']),
+                "val_labels": str(structure['val_labels']),
+            },
+            "message": f"Dataset '{request.name}' created. Upload images and annotations to train."
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/training/datasets/{dataset_name}/samples")
+async def add_training_sample(
+    dataset_name: str,
+    file: UploadFile = File(...),
+    annotations: str = Form(...),  # JSON string of annotations
+    is_validation: bool = Form(False),
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Add a training sample (image + annotations) to a dataset.
+    
+    Args:
+        dataset_name: Name of the dataset
+        file: Image file
+        annotations: JSON array of annotations
+        is_validation: If True, add to validation set
+    
+    Returns:
+        Status of the addition
+    """
+    try:
+        trainer = get_yolo_trainer()
+        if not trainer:
+            raise HTTPException(status_code=500, detail="YOLO trainer not available")
+        
+        # Validate image file
+        try:
+            image_data, safe_filename = await InputValidator.validate_upload_file(
+                file, file_type='image'
+            )
+        except FileValidationError as e:
+            raise HTTPException(status_code=400, detail=f"Invalid image: {e.message}")
+        
+        # Parse annotations
+        try:
+            ann_list = json.loads(annotations)
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=400, detail="Invalid annotations JSON")
+        
+        # Add to dataset
+        dataset_dir = trainer.datasets_dir / dataset_name
+        if not dataset_dir.exists():
+            raise HTTPException(status_code=404, detail=f"Dataset '{dataset_name}' not found")
+        
+        # Remove extension for filename
+        filename_base = safe_filename.rsplit('.', 1)[0]
+        
+        trainer.dataset_preparer.add_training_sample(
+            dataset_dir,
+            image_data,
+            ann_list,
+            filename_base,
+            is_validation
+        )
+        
+        return {
+            "success": True,
+            "dataset": dataset_name,
+            "filename": safe_filename,
+            "annotations_count": len(ann_list),
+            "split": "validation" if is_validation else "train",
+            "message": "Sample added to dataset"
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/training/datasets/{dataset_name}/stats")
+async def get_dataset_stats(
+    dataset_name: str,
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Get statistics for a training dataset.
+    
+    Args:
+        dataset_name: Name of the dataset
+    
+    Returns:
+        Dataset statistics (images, annotations, class distribution)
+    """
+    try:
+        trainer = get_yolo_trainer()
+        if not trainer:
+            raise HTTPException(status_code=500, detail="YOLO trainer not available")
+        
+        dataset_dir = trainer.datasets_dir / dataset_name
+        if not dataset_dir.exists():
+            raise HTTPException(status_code=404, detail=f"Dataset '{dataset_name}' not found")
+        
+        stats = trainer.dataset_preparer.get_dataset_stats(dataset_dir)
+        
+        # Load class names from yaml
+        yaml_path = dataset_dir / "data.yaml"
+        class_names = {}
+        if yaml_path.exists():
+            import yaml
+            with open(yaml_path) as f:
+                config = yaml.safe_load(f)
+                class_names = config.get('names', {})
+        
+        return {
+            "success": True,
+            "dataset_name": dataset_name,
+            "stats": stats,
+            "class_names": class_names,
+            "yaml_path": str(yaml_path)
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/training/yolo/start")
+async def start_yolo_training(
+    background_tasks: BackgroundTasks,
+    request: YOLOTrainingRequest,
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Start YOLO model training with custom configuration.
+    
+    This uses the real Ultralytics YOLO training with:
+    - Fine-tuning on pre-trained weights
+    - Data augmentation
+    - Validation and early stopping
+    - Model checkpointing
+    
+    Args:
+        request: Training configuration
+    
+    Returns:
+        Training job ID and status
+    """
+    try:
+        trainer = get_yolo_trainer()
+        if not trainer:
+            raise HTTPException(status_code=500, detail="YOLO trainer not available. Ensure ultralytics is installed.")
+        
+        # Create training config based on use case
+        from app.services.ml.training import TrainingConfig
+        
+        if request.use_case == 'wildlife':
+            config = TrainingConfig.for_wildlife()
+        elif request.use_case == 'security':
+            config = TrainingConfig.for_security()
+        elif request.use_case == 'retail':
+            config = TrainingConfig.for_retail()
+        else:
+            config = TrainingConfig()
+        
+        # Override with request parameters
+        config.base_model = request.base_model
+        config.training_mode = request.training_mode
+        config.epochs = request.epochs
+        config.batch_size = request.batch_size
+        config.image_size = request.image_size
+        config.learning_rate = request.learning_rate
+        config.patience = request.patience
+        config.augment = request.augment
+        
+        # Get dataset stats
+        import os
+        yaml_dir = os.path.dirname(request.dataset_yaml)
+        stats = trainer.dataset_preparer.get_dataset_stats(yaml_dir) if os.path.exists(yaml_dir) else {}
+        
+        # Create training job
+        job = trainer.create_training_job(
+            dataset_yaml=request.dataset_yaml,
+            classes=request.classes,
+            config=config,
+            num_train=stats.get('num_train_images', 0),
+            num_val=stats.get('num_val_images', 0)
+        )
+        
+        # Start training in background
+        background_tasks.add_task(trainer.start_training, job.job_id)
+        
+        return {
+            "success": True,
+            "job_id": job.job_id,
+            "status": job.status.value,
+            "message": "YOLO training job started",
+            "config": {
+                "base_model": config.base_model,
+                "training_mode": config.training_mode,
+                "epochs": config.epochs,
+                "batch_size": config.batch_size,
+                "image_size": config.image_size,
+                "learning_rate": config.learning_rate,
+                "augment": config.augment,
+                "device": trainer.device,
+            },
+            "dataset": {
+                "yaml_path": request.dataset_yaml,
+                "classes": request.classes,
+                "num_classes": len(request.classes),
+                "train_images": stats.get('num_train_images', 0),
+                "val_images": stats.get('num_val_images', 0),
+            }
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/training/yolo/{job_id}")
+async def get_yolo_training_status(
+    job_id: str,
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Get status of a YOLO training job.
+    
+    Args:
+        job_id: Training job ID
+    
+    Returns:
+        Training progress, metrics, and model paths
+    """
+    try:
+        trainer = get_yolo_trainer()
+        if not trainer:
+            raise HTTPException(status_code=500, detail="YOLO trainer not available")
+        
+        status = trainer.get_job_status(job_id)
+        if not status:
+            raise HTTPException(status_code=404, detail=f"Training job {job_id} not found")
+        
+        return {
+            "success": True,
+            "job": status
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/training/yolo/{job_id}/stop")
+async def stop_yolo_training(
+    job_id: str,
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Stop a running YOLO training job.
+    
+    Args:
+        job_id: Training job ID
+    
+    Returns:
+        Stop status
+    """
+    try:
+        trainer = get_yolo_trainer()
+        if not trainer:
+            raise HTTPException(status_code=500, detail="YOLO trainer not available")
+        
+        success = trainer.stop_training(job_id)
+        if not success:
+            raise HTTPException(status_code=404, detail=f"Training job {job_id} not found or already stopped")
+        
+        return {
+            "success": True,
+            "job_id": job_id,
+            "message": "Training stop signal sent"
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/training/yolo/jobs")
+async def list_yolo_training_jobs(
+    status: Optional[str] = None,
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    List all YOLO training jobs.
+    
+    Args:
+        status: Filter by status (pending, running, completed, failed, stopped)
+    
+    Returns:
+        List of training jobs
+    """
+    try:
+        trainer = get_yolo_trainer()
+        if not trainer:
+            raise HTTPException(status_code=500, detail="YOLO trainer not available")
+        
+        jobs = trainer.list_jobs(status)
+        
+        return {
+            "success": True,
+            "count": len(jobs),
+            "jobs": jobs
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/training/yolo/validate")
+async def validate_trained_model(
+    model_path: str = Form(...),
+    dataset_yaml: str = Form(...),
+    conf_threshold: float = Form(0.25),
+    iou_threshold: float = Form(0.6),
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Validate a trained model on a dataset.
+    
+    Args:
+        model_path: Path to trained model weights
+        dataset_yaml: Path to dataset configuration
+        conf_threshold: Confidence threshold
+        iou_threshold: IoU threshold
+    
+    Returns:
+        Validation metrics (mAP, precision, recall)
+    """
+    try:
+        trainer = get_yolo_trainer()
+        if not trainer:
+            raise HTTPException(status_code=500, detail="YOLO trainer not available")
+        
+        metrics = trainer.validate_model(
+            model_path,
+            dataset_yaml,
+            conf_threshold,
+            iou_threshold
+        )
+        
+        return {
+            "success": True,
+            "model_path": model_path,
+            "metrics": metrics
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/training/yolo/export")
+async def export_trained_model(
+    model_path: str = Form(...),
+    export_format: str = Form("onnx"),
+    dynamic: bool = Form(False),
+    simplify: bool = Form(True),
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Export a trained model to different formats.
+    
+    Args:
+        model_path: Path to PyTorch model weights
+        export_format: Target format (onnx, torchscript, tflite, engine)
+        dynamic: Use dynamic axes for ONNX
+        simplify: Simplify ONNX graph
+    
+    Returns:
+        Path to exported model
+    """
+    try:
+        trainer = get_yolo_trainer()
+        if not trainer:
+            raise HTTPException(status_code=500, detail="YOLO trainer not available")
+        
+        export_path = trainer.export_model(
+            model_path,
+            export_format,
+            dynamic,
+            simplify
+        )
+        
+        return {
+            "success": True,
+            "original_model": model_path,
+            "exported_model": export_path,
+            "format": export_format,
+            "message": f"Model exported to {export_format} format"
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/training/configs")
+async def get_training_configs(
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Get available training configuration presets.
+    
+    Returns:
+        Pre-configured training configs for different use cases
+    """
+    try:
+        from app.services.ml.training import TrainingConfig
+        
+        configs = {
+            "default": TrainingConfig().to_dict(),
+            "wildlife": TrainingConfig.for_wildlife().to_dict(),
+            "security": TrainingConfig.for_security().to_dict(),
+            "retail": TrainingConfig.for_retail().to_dict(),
+        }
+        
+        return {
+            "success": True,
+            "configs": configs,
+            "description": {
+                "default": "General purpose training configuration",
+                "wildlife": "Optimized for wildlife/animal detection with various poses",
+                "security": "Optimized for security/CCTV with variable lighting",
+                "retail": "Optimized for retail analytics and product detection"
+            }
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/confidence-thresholds")
+async def get_confidence_thresholds(
+    current_user: User = Depends(get_optional_user)
+):
+    """
+    Get recommended confidence thresholds by use case.
+    
+    Returns:
+        Threshold recommendations for different sensitivity levels
+    """
+    try:
+        from app.services.ml.detector import CONFIDENCE_THRESHOLDS, get_confidence_threshold
+        
+        # Convert enum keys to strings
+        thresholds = {}
+        for use_case, levels in CONFIDENCE_THRESHOLDS.items():
+            thresholds[use_case] = {
+                level.value: value for level, value in levels.items()
+            }
+        
+        return {
+            "success": True,
+            "thresholds": thresholds,
+            "sensitivity_levels": ["low", "medium", "high"],
+            "description": {
+                "low": "High precision - fewer detections, fewer false positives",
+                "medium": "Balanced - recommended for most use cases",
+                "high": "High recall - more detections, may have more false positives"
+            }
         }
         
     except Exception as e:

@@ -4,6 +4,7 @@
  */
 import React, { useState, useRef } from 'react';
 import apiService from '../services/apiService';
+import { groupDetections, getFriendlyName } from '../utils/nameMapper';
 import {
   CompareIcon,
   CameraIcon,
@@ -15,31 +16,34 @@ import {
   ChartIcon,
   AlertCircleIcon,
 } from './icons/Icons';
+import FullPageLoader from './FullPageLoader';
 
 interface ChangeItem {
   type: string;
   category: string;
   description: string;
-  before_value?: any;
-  after_value?: any;
+  before_value?: unknown;
+  after_value?: unknown;
   severity: string;
   confidence: number;
-  location?: any;
+  location?: unknown;
+}
+
+interface ImageAnalysisInResult {
+  scene_summary: string;
+  primary_objects: Record<string, unknown>;
+  environment: Record<string, unknown>;
+  confidence: number;
+  timestamp?: string | null;
+  detected_objects?: Record<string, unknown>;
+  scene_overview?: string;
+  scene_classification?: string;
+  time_of_day?: string;
 }
 
 interface ComparisonResult {
-  image1: {
-    scene_summary: string;
-    primary_objects: any;
-    environment: any;
-    confidence: number;
-  };
-  image2: {
-    scene_summary: string;
-    primary_objects: any;
-    environment: any;
-    confidence: number;
-  };
+  image1: ImageAnalysisInResult;
+  image2: ImageAnalysisInResult;
   changes: ChangeItem[];
   summary: string;
   overall_change_score: number;
@@ -140,8 +144,23 @@ const EnvironmentComparison: React.FC = () => {
     }
   };
 
+  /** Change score bar: green < 30%, yellow 30–60%, red > 60% */
+  const getChangeScoreBarColor = (score: number) => {
+    if (score < 0.3) return 'bg-emerald-500';
+    if (score < 0.6) return 'bg-amber-500';
+    return 'bg-red-500';
+  };
+
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="w-[92%] mx-auto space-y-6">
+      {/* Full Page Loader */}
+      <FullPageLoader
+        isVisible={loading}
+        title="Comparing Images..."
+        subtitle="AI is analyzing both images — detecting objects, environmental changes, and scene differences."
+        mode="compare"
+      />
+
       {/* Header */}
       <div className="glass-panel rounded-xl p-6">
         <h2 className="text-3xl font-bold text-white flex items-center gap-3 mb-2">
@@ -288,17 +307,42 @@ const EnvironmentComparison: React.FC = () => {
       {/* Comparison Results */}
       {comparisonResult && (
         <div className="space-y-6">
-          {/* Summary Card */}
+          {/* Side-by-side images in results */}
+          {preview1 && preview2 && (
+            <div className="glass-panel rounded-xl p-4">
+              <h3 className="text-lg font-bold text-white mb-3">Compared Images</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-lg overflow-hidden bg-gray-900">
+                  <img src={preview1} alt={label1} className="w-full h-48 object-contain" />
+                  <div className="px-3 py-2 bg-gray-800/80 text-sm font-medium text-white">{label1}</div>
+                </div>
+                <div className="rounded-lg overflow-hidden bg-gray-900">
+                  <img src={preview2} alt={label2} className="w-full h-48 object-contain" />
+                  <div className="px-3 py-2 bg-gray-800/80 text-sm font-medium text-white">{label2}</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Summary Card with change score visualization */}
           <div className="glass-panel rounded-xl p-6">
             <h3 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
               <ChartIcon size={24} className="text-emerald-400" />
               Comparison Summary
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-              <div className="bg-gradient-to-r from-emerald-900/30 to-cyan-900/30 border border-emerald-500/50 rounded-lg p-4">
+              <div className="bg-gray-800/50 border border-gray-700 rounded-lg p-4">
                 <div className="text-sm text-gray-400 mb-1">Overall Change Score</div>
-                <div className="text-3xl font-bold text-emerald-400">
-                  {(comparisonResult.overall_change_score * 100).toFixed(0)}%
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 h-3 bg-gray-700 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${getChangeScoreBarColor(comparisonResult.overall_change_score)}`}
+                      style={{ width: `${Math.min(100, comparisonResult.overall_change_score * 100)}%` }}
+                    />
+                  </div>
+                  <span className="text-2xl font-bold text-white min-w-[3rem]">
+                    {(comparisonResult.overall_change_score * 100).toFixed(0)}%
+                  </span>
                 </div>
               </div>
               <div className="bg-gray-800/50 border border-gray-700 rounded-lg p-4">
@@ -308,9 +352,19 @@ const EnvironmentComparison: React.FC = () => {
                 </div>
               </div>
               <div className="bg-gray-800/50 border border-gray-700 rounded-lg p-4">
-                <div className="text-sm text-gray-400 mb-1">Change Categories</div>
-                <div className="text-3xl font-bold text-white">
-                  {Object.keys(comparisonResult.change_categories).length}
+                <div className="text-sm text-gray-400 mb-2">Changes by Category</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(comparisonResult.change_categories).map(([cat, count]) => (
+                    <span
+                      key={cat}
+                      className="px-2 py-0.5 rounded text-xs font-medium bg-emerald-900/40 text-emerald-300 border border-emerald-500/40"
+                    >
+                      {getFriendlyName(cat)} {count}
+                    </span>
+                  ))}
+                  {Object.keys(comparisonResult.change_categories).length === 0 && (
+                    <span className="text-gray-500 text-sm">—</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -371,26 +425,58 @@ const EnvironmentComparison: React.FC = () => {
             </div>
           </div>
 
-          {/* Image Analyses */}
+          {/* Image Analyses (rich: detected_objects, scene_classification, time_of_day) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="glass-panel rounded-xl p-5">
-              <h4 className="text-lg font-bold text-white mb-3">{label1} Analysis</h4>
-              <div className="space-y-2 text-sm">
-                <p className="text-gray-300">{comparisonResult.image1.scene_summary}</p>
-                <div className="text-gray-400">
-                  Confidence: <span className="text-white font-bold">{(comparisonResult.image1.confidence * 100).toFixed(0)}%</span>
+            {[comparisonResult.image1, comparisonResult.image2].map((img, idx) => {
+              const isFirst = idx === 0;
+              const imgLabel = isFirst ? label1 : label2;
+              const groups = img.detected_objects
+                ? groupDetections(img.detected_objects as Record<string, unknown>)
+                : [];
+              return (
+                <div key={idx} className="glass-panel rounded-xl p-5">
+                  <h4 className="text-lg font-bold text-white mb-3">{imgLabel} Analysis</h4>
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    {img.scene_classification && (
+                      <span className="px-2 py-1 rounded text-xs font-medium bg-cyan-900/40 text-cyan-300 border border-cyan-500/40">
+                        {img.scene_classification}
+                      </span>
+                    )}
+                    {img.time_of_day && (
+                      <span className="px-2 py-1 rounded text-xs font-medium bg-purple-900/40 text-purple-300 border border-purple-500/40">
+                        {img.time_of_day.replace(/_/g, ' ')}
+                      </span>
+                    )}
+                    <span className="text-gray-400 text-sm">
+                      Confidence: <span className="text-white font-bold">{(img.confidence * 100).toFixed(0)}%</span>
+                    </span>
+                  </div>
+                  <p className="text-gray-300 text-sm mb-3">
+                    {img.scene_overview || img.scene_summary}
+                  </p>
+                  {groups.length > 0 && (
+                    <div className="mt-3 pt-3 border-t border-gray-700">
+                      <div className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Detected</div>
+                      <div className="flex flex-wrap gap-2">
+                        {groups.map((g) => (
+                          <div key={g.group} className="space-y-1">
+                            {g.items.map((item) => (
+                              <span
+                                key={`${g.group}-${item.name}`}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gray-800 text-gray-300 text-xs"
+                              >
+                                <span className="font-medium">{item.displayName}</span>
+                                <span className="text-white">{item.count}</span>
+                              </span>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            </div>
-            <div className="glass-panel rounded-xl p-5">
-              <h4 className="text-lg font-bold text-white mb-3">{label2} Analysis</h4>
-              <div className="space-y-2 text-sm">
-                <p className="text-gray-300">{comparisonResult.image2.scene_summary}</p>
-                <div className="text-gray-400">
-                  Confidence: <span className="text-white font-bold">{(comparisonResult.image2.confidence * 100).toFixed(0)}%</span>
-                </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
         </div>
       )}

@@ -231,6 +231,32 @@ class BatchProcessor:
         ext = filename.split('.')[-1].lower() if '.' in filename else ''
         return ext in self.IMAGE_EXTENSIONS or ext in self.VIDEO_EXTENSIONS
     
+    def _save_thumbnail(self, detection_id: str, image_data: bytes) -> Optional[str]:
+        """
+        Generate a JPEG thumbnail and save it to the thumbnails folder.
+        Returns the relative path (e.g. 'batch/<id>.jpg') or None on failure.
+        """
+        try:
+            from config import settings
+            from app.services.processing import ProcessingService
+            
+            processing = ProcessingService()
+            thumb_bytes = processing.create_thumbnail(image_data, size=(320, 240))
+            
+            batch_dir = os.path.join(settings.THUMBNAIL_FOLDER, 'batch')
+            os.makedirs(batch_dir, exist_ok=True)
+            
+            thumb_filename = f"{detection_id}.jpg"
+            thumb_full_path = os.path.join(batch_dir, thumb_filename)
+            
+            with open(thumb_full_path, 'wb') as f:
+                f.write(thumb_bytes)
+            
+            return f"batch/{thumb_filename}"
+        except Exception as e:
+            print(f"Warning: failed to save thumbnail for {detection_id}: {e}")
+            return None
+    
     def _update_job_in_db(
         self,
         db: Session,
@@ -590,9 +616,14 @@ class BatchProcessor:
                         # Process image
                         result = self.orchestrator.analyze(file_data)
                         
+                        det_id = str(uuid.uuid4())
+                        
+                        # Generate and save thumbnail
+                        thumb_path = self._save_thumbnail(det_id, file_data)
+                        
                         # Save detection
                         detection = Detection(
-                            id=str(uuid.uuid4()),
+                            id=det_id,
                             mission_id=mission_id,
                             species=result.species,
                             count=result.count,
@@ -607,6 +638,7 @@ class BatchProcessor:
                             analysis_mode=result.analysis_method.value,
                             source_file=filename,
                             batch_job_id=job_id,
+                            thumbnail_path=thumb_path,
                             timestamp=datetime.utcnow()
                         )
                         db.add(detection)
@@ -816,9 +848,14 @@ class BatchProcessor:
                 # Analyze frame
                 result = self.orchestrator.analyze(frame.frame_data)
                 
+                det_id = str(uuid.uuid4())
+                
+                # Generate and save thumbnail from frame
+                thumb_path = self._save_thumbnail(det_id, frame.frame_data)
+                
                 # Save detection
                 detection = Detection(
-                    id=str(uuid.uuid4()),
+                    id=det_id,
                     mission_id=mission_id,
                     species=result.species,
                     count=result.count,
@@ -834,6 +871,7 @@ class BatchProcessor:
                     analysis_mode=result.analysis_method.value,
                     source_file=filename,
                     frame_number=frame.frame_number,
+                    thumbnail_path=thumb_path,
                     timestamp=datetime.utcnow()
                 )
                 db.add(detection)

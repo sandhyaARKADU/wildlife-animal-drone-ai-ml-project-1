@@ -16,14 +16,25 @@ except ImportError:
 
 
 class SceneType(Enum):
-    """Detected scene types"""
+    """Detected scene types - comprehensive for all environments"""
+    # Urban & Built
     URBAN = "urban"
     URBAN_WATERFRONT = "urban_waterfront"
+    VILLAGE = "village"
+    INDUSTRIAL = "industrial"
+    STADIUM = "stadium"
+    # Natural Landscapes
     FOREST = "forest"
     VEGETATION = "vegetation"
+    MOUNTAIN = "mountain"
+    DESERT = "desert"
+    SNOW = "snow"
+    AGRICULTURAL = "agricultural"
+    # Water
     WATER = "water"
     COASTAL = "coastal"
     WATERFRONT_NATURE = "waterfront_nature"
+    # Mixed / Other
     MIXED_LANDSCAPE = "mixed_landscape"
     AERIAL_VIEW = "aerial_view"
     OUTDOOR_SCENE = "outdoor_scene"
@@ -46,6 +57,12 @@ class ColorAnalysis:
     water_likely: bool
     brown_percent: float
     gray_percent: float
+    # New fields for expanded scene detection
+    white_percent: float = 0.0       # Snow/ice/bright surfaces
+    yellow_percent: float = 0.0      # Sand/desert/dry grass
+    is_very_bright: bool = False     # Snow or overexposed
+    is_very_dark: bool = False       # Night scene
+    has_warm_tones: bool = False     # Sunset/desert/arid
 
 
 @dataclass
@@ -148,6 +165,11 @@ class SceneAnalyzer:
                 'sky_percent': result.colors.sky_percent,
                 'vegetation_percent': result.colors.vegetation_percent,
                 'water_likely': result.colors.water_likely,
+                'white_percent': result.colors.white_percent,
+                'yellow_percent': result.colors.yellow_percent,
+                'is_very_bright': result.colors.is_very_bright,
+                'is_very_dark': result.colors.is_very_dark,
+                'has_warm_tones': result.colors.has_warm_tones,
             },
             'texture': {
                 'edge_density': result.texture.edge_density,
@@ -196,11 +218,17 @@ class SceneAnalyzer:
             vegetation_percent=hsv_data['green_percent'],
             water_likely=hsv_data['blue_percent'] > 20 and brightness > 100,
             brown_percent=hsv_data['brown_percent'],
-            gray_percent=hsv_data['gray_percent']
+            gray_percent=hsv_data['gray_percent'],
+            # New fields
+            white_percent=hsv_data.get('white_percent', 0),
+            yellow_percent=hsv_data.get('yellow_percent', 0),
+            is_very_bright=brightness > 200,
+            is_very_dark=brightness < 50,
+            has_warm_tones=(r > 150 and g > 100 and b < 120),
         )
     
     def _analyze_hsv(self, img_array: np.ndarray) -> Dict[str, float]:
-        """Analyze HSV color distribution"""
+        """Analyze HSV color distribution for comprehensive scene detection"""
         try:
             img_pil = Image.fromarray(img_array)
             hsv_img = img_pil.convert('HSV')
@@ -214,15 +242,24 @@ class SceneAnalyzer:
             green_mask = (h >= 60) & (h <= 140) & (s > 30)
             brown_mask = (h >= 15) & (h <= 50) & (s > 20) & (s < 150)
             gray_mask = (s < 30) & (v > 50)
+            # New: white (snow, ice, bright surfaces) = very low saturation + very high value
+            white_mask = (s < 25) & (v > 200)
+            # New: yellow/sand (desert, dry grass, sand) = warm hue + moderate saturation
+            yellow_mask = (h >= 20) & (h <= 45) & (s > 40) & (v > 100)
             
             return {
                 'blue_percent': float(np.sum(blue_mask) / total_pixels * 100),
                 'green_percent': float(np.sum(green_mask) / total_pixels * 100),
                 'brown_percent': float(np.sum(brown_mask) / total_pixels * 100),
-                'gray_percent': float(np.sum(gray_mask) / total_pixels * 100)
+                'gray_percent': float(np.sum(gray_mask) / total_pixels * 100),
+                'white_percent': float(np.sum(white_mask) / total_pixels * 100),
+                'yellow_percent': float(np.sum(yellow_mask) / total_pixels * 100),
             }
         except Exception:
-            return {'blue_percent': 0, 'green_percent': 0, 'brown_percent': 0, 'gray_percent': 0}
+            return {
+                'blue_percent': 0, 'green_percent': 0, 'brown_percent': 0,
+                'gray_percent': 0, 'white_percent': 0, 'yellow_percent': 0
+            }
     
     def _analyze_texture(self, img_array: np.ndarray) -> TextureAnalysis:
         """Analyze texture complexity and patterns"""
@@ -253,40 +290,85 @@ class SceneAnalyzer:
         )
     
     def _infer_scene_type(self, colors: ColorAnalysis, texture: TextureAnalysis) -> SceneType:
-        """Infer scene type from color and texture analysis"""
-        # Urban scene
+        """
+        Infer scene type from color and texture analysis.
+        Expanded to cover: snow, desert, mountain, agricultural, village, 
+        industrial, stadium, plus all existing types.
+        """
+        # 1. Snow/Ice: very bright, high white percentage, low saturation
+        if colors.white_percent > 35 and colors.is_very_bright:
+            return SceneType.SNOW
+        if colors.white_percent > 25 and colors.gray_percent > 20 and not texture.has_structures:
+            return SceneType.SNOW
+        
+        # 2. Desert/Arid: warm tones, high yellow/brown, low green, low blue
+        if (colors.yellow_percent > 25 and colors.vegetation_percent < 10 
+            and colors.sky_percent < 20):
+            return SceneType.DESERT
+        if (colors.brown_percent > 30 and colors.has_warm_tones 
+            and colors.vegetation_percent < 8):
+            return SceneType.DESERT
+        
+        # 3. Urban scene: gray tones with structured patterns
         if colors.is_urban_gray and texture.has_structures:
             if colors.water_likely or colors.sky_percent > 15:
                 return SceneType.URBAN_WATERFRONT
             return SceneType.URBAN
         
-        # Natural landscape with water
+        # 4. Industrial: very high structure density, gray, low vegetation
+        if (texture.edge_density > 25 and colors.gray_percent > 35 
+            and colors.vegetation_percent < 10):
+            return SceneType.INDUSTRIAL
+        
+        # 5. Agricultural: moderate green with regular patterns, brown earth visible
+        if (colors.vegetation_percent > 15 and colors.brown_percent > 15 
+            and texture.edge_density > 8 and texture.edge_density < 20):
+            return SceneType.AGRICULTURAL
+        
+        # 6. Natural landscape with water
         if colors.water_likely and colors.has_green:
             return SceneType.WATERFRONT_NATURE
         
-        # Forest/vegetation
-        if colors.vegetation_percent > 30 and texture.has_structures:
+        # 7. Forest/dense vegetation
+        if colors.vegetation_percent > 35 and texture.has_structures:
             return SceneType.FOREST
-        elif colors.vegetation_percent > 20:
+        elif colors.vegetation_percent > 25:
             return SceneType.VEGETATION
         
-        # Waterscape
+        # 8. Mountain: blue sky + gray/brown rock + moderate edge density
+        if (colors.sky_percent > 20 and colors.gray_percent > 15 
+            and colors.vegetation_percent < 20 and not texture.is_smooth):
+            return SceneType.MOUNTAIN
+        
+        # 9. Coastal: water + some land features
         if colors.sky_percent > 30:
-            if colors.has_green:
+            if colors.has_green or colors.brown_percent > 10:
                 return SceneType.COASTAL
             return SceneType.WATER
         
-        # Mixed urban-nature
+        # 10. Village: moderate structures, earth tones, some vegetation
+        if (texture.has_structures and colors.brown_percent > 15 
+            and colors.vegetation_percent > 10 and not colors.is_urban_gray):
+            return SceneType.VILLAGE
+        
+        # 11. Mixed urban-nature
         if texture.has_structures and (colors.has_green or colors.has_blue):
             return SceneType.MIXED_LANDSCAPE
         
-        # Aerial view
+        # 12. Aerial view: high sky, structured below
         if colors.sky_percent > 15 and texture.has_structures:
             return SceneType.AERIAL_VIEW
         
-        # Indoor (low saturation, artificial lighting patterns)
-        if colors.gray_percent > 40 and not colors.has_blue:
+        # 13. Indoor: low saturation, no sky/vegetation
+        if (colors.gray_percent > 40 and not colors.has_blue 
+            and colors.vegetation_percent < 5):
             return SceneType.INDOOR
+        
+        # 14. Night scene
+        if colors.is_very_dark:
+            if texture.has_structures:
+                return SceneType.URBAN  # Night city
+            return SceneType.OUTDOOR_SCENE
         
         # Default
         if texture.has_structures:
@@ -300,25 +382,61 @@ class SceneAnalyzer:
         texture: TextureAnalysis,
         scene_type: SceneType
     ) -> List[str]:
-        """Extract notable features from analysis"""
+        """Extract notable features from analysis with natural names"""
         features = []
         
-        if colors.vegetation_percent > 20:
-            features.append('vegetation')
-        if colors.sky_percent > 25:
-            features.append('sky or water')
+        # Vegetation
+        if colors.vegetation_percent > 40:
+            features.append('dense trees and forest')
+        elif colors.vegetation_percent > 20:
+            features.append('trees and green vegetation')
+        elif colors.vegetation_percent > 10:
+            features.append('some vegetation')
+        
+        # Water
         if colors.water_likely:
-            features.append('water body')
+            features.append('water (river, lake, or sea)')
+        elif colors.sky_percent > 30:
+            features.append('open sky')
+        
+        # Snow/Ice
+        if colors.white_percent > 25:
+            features.append('snow or ice')
+        
+        # Desert/Sand
+        if colors.yellow_percent > 20 and colors.vegetation_percent < 10:
+            features.append('sand or desert terrain')
+        
+        # Earth/Agriculture
+        if colors.brown_percent > 25 and colors.vegetation_percent > 10:
+            features.append('agricultural or farmland')
+        
+        # Built environment
         if scene_type in [SceneType.URBAN, SceneType.URBAN_WATERFRONT]:
-            features.append('urban environment')
-        if scene_type in [SceneType.FOREST, SceneType.VEGETATION]:
+            features.append('buildings and city infrastructure')
+        elif scene_type == SceneType.VILLAGE:
+            features.append('village houses and rural structures')
+        elif scene_type == SceneType.INDUSTRIAL:
+            features.append('factories and industrial buildings')
+        elif scene_type in [SceneType.FOREST, SceneType.VEGETATION]:
             features.append('natural landscape')
-        if texture.has_structures:
+        elif scene_type == SceneType.MOUNTAIN:
+            features.append('mountains and hills')
+        elif scene_type == SceneType.DESERT:
+            features.append('desert landscape')
+        elif scene_type == SceneType.SNOW:
+            features.append('snowy landscape')
+        elif scene_type == SceneType.AGRICULTURAL:
+            features.append('agricultural fields and farmland')
+        
+        if texture.has_structures and scene_type not in [SceneType.URBAN, SceneType.VILLAGE, SceneType.INDUSTRIAL]:
             features.append('structures or buildings')
-        if colors.brightness > 200:
-            features.append('bright/daylight scene')
-        elif colors.brightness < 80:
-            features.append('low light or night scene')
+        
+        # Lighting
+        if colors.is_very_bright:
+            features.append('bright daylight')
+        elif colors.is_very_dark:
+            features.append('low light or night')
         
         return features if features else ['outdoor scene']
     
@@ -330,22 +448,29 @@ class SceneAnalyzer:
     ) -> str:
         """Generate a natural language description of the scene"""
         scene_names = {
-            SceneType.URBAN: 'Urban scene with buildings and infrastructure',
-            SceneType.URBAN_WATERFRONT: 'Urban waterfront area with water and city elements',
-            SceneType.FOREST: 'Natural forest or heavily vegetated area',
-            SceneType.VEGETATION: 'Scene with significant vegetation',
-            SceneType.WATER: 'Water-dominated scene',
-            SceneType.COASTAL: 'Coastal or waterside environment',
-            SceneType.WATERFRONT_NATURE: 'Natural waterfront area with vegetation',
-            SceneType.MIXED_LANDSCAPE: 'Mixed urban and natural landscape',
-            SceneType.AERIAL_VIEW: 'Aerial or elevated view of the area',
-            SceneType.OUTDOOR_SCENE: 'Outdoor scene',
-            SceneType.INDOOR: 'Indoor environment',
-            SceneType.UNKNOWN: 'Scene type undetermined'
+            SceneType.URBAN: 'An urban area with buildings, roads, and city infrastructure',
+            SceneType.URBAN_WATERFRONT: 'An urban waterfront area with buildings near water',
+            SceneType.VILLAGE: 'A village or rural settlement with houses and natural surroundings',
+            SceneType.INDUSTRIAL: 'An industrial area with factories, warehouses, or processing plants',
+            SceneType.STADIUM: 'A sports stadium, arena, or playing field',
+            SceneType.FOREST: 'A forest area with dense trees and natural vegetation',
+            SceneType.VEGETATION: 'A green landscape with trees, plants, and vegetation',
+            SceneType.MOUNTAIN: 'A mountainous landscape with hills, peaks, and rocky terrain',
+            SceneType.DESERT: 'A desert or arid landscape with sand, rocks, and sparse vegetation',
+            SceneType.SNOW: 'A snowy landscape covered in snow and ice',
+            SceneType.AGRICULTURAL: 'Agricultural farmland with crop fields and farming activity',
+            SceneType.WATER: 'A scene dominated by water (river, lake, or sea)',
+            SceneType.COASTAL: 'A coastal area near the sea with shoreline and water',
+            SceneType.WATERFRONT_NATURE: 'A natural waterfront area with vegetation near water',
+            SceneType.MIXED_LANDSCAPE: 'A mixed landscape with both urban and natural elements',
+            SceneType.AERIAL_VIEW: 'An aerial or elevated view of the area',
+            SceneType.OUTDOOR_SCENE: 'An outdoor scene',
+            SceneType.INDOOR: 'An indoor environment',
+            SceneType.UNKNOWN: 'Scene analyzed',
         }
         
-        base = scene_names.get(scene_type, 'Scene')
+        base = scene_names.get(scene_type, 'A scene')
         
         if features:
-            return f"{base}. Notable features: {', '.join(features)}."
+            return f"{base}. Visible features: {', '.join(features)}."
         return f"{base}."

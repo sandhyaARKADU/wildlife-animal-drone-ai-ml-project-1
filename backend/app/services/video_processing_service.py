@@ -1,16 +1,18 @@
 """
 Video Processing Service - Dedicated service for video frame extraction and batch video analysis.
 Supports MP4, AVI, MOV, MKV, WebM formats with memory-efficient streaming.
+Includes frame deduplication to skip similar/duplicate frames.
 """
 import os
 import tempfile
 import base64
 from typing import List, Optional, Dict, Any, Generator, Tuple, Callable
 from datetime import datetime
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import asyncio
 import uuid
+import hashlib
 
 import cv2
 import numpy as np
@@ -63,6 +65,9 @@ class ExtractedFrame:
     width: int
     height: int
     extraction_index: int
+    is_unique: bool = True  # Whether this frame is sufficiently different from previous
+    similarity_score: float = 0.0  # Similarity to previous frame (0-1, 0=different, 1=identical)
+    perceptual_hash: str = ""  # Perceptual hash for quick comparison
     
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -71,7 +76,9 @@ class ExtractedFrame:
             'timestamp_formatted': self.timestamp_formatted,
             'width': self.width,
             'height': self.height,
-            'extraction_index': self.extraction_index
+            'extraction_index': self.extraction_index,
+            'is_unique': self.is_unique,
+            'similarity_score': round(self.similarity_score, 3)
         }
 
 
@@ -86,6 +93,8 @@ class VideoProcessingProgress:
     duration: float
     status: str  # extracting, analyzing, completed, failed
     error_message: Optional[str] = None
+    skipped_similar_frames: int = 0  # Frames skipped due to similarity
+    unique_frames: int = 0  # Unique frames extracted
     
     @property
     def extraction_percent(self) -> float:
@@ -105,6 +114,8 @@ class VideoProcessingProgress:
             'total_frames': self.total_frames,
             'extracted_frames': self.extracted_frames,
             'analyzed_frames': self.analyzed_frames,
+            'skipped_similar_frames': self.skipped_similar_frames,
+            'unique_frames': self.unique_frames,
             'extraction_percent': round(self.extraction_percent, 1),
             'analysis_percent': round(self.analysis_percent, 1),
             'current_timestamp': self.current_timestamp,
@@ -118,6 +129,7 @@ class VideoProcessingService:
     """
     Service for processing video files with memory-efficient streaming.
     Supports batch video processing with progress tracking.
+    Includes frame deduplication to skip similar/duplicate frames.
     """
     
     # Supported video extensions
@@ -127,12 +139,156 @@ class VideoProcessingService:
     DEFAULT_FRAME_INTERVAL = 1.0  # 1 frame per second
     DEFAULT_MAX_FRAMES = 60
     DEFAULT_JPEG_QUALITY = 95
+    DEFAULT_SIMILARITY_THRESHOLD = 0.92  # Skip frames with >92% similarity
+    DEFAULT_PHASH_SIZE = 16  # Perceptual hash size (16x16)
+    DEFAULT_ENABLE_DEDUP = True  # Enable frame deduplication by default
     
     def __init__(self):
         """Initialize video processing service."""
         self.frame_interval = float(os.getenv('VIDEO_FRAME_INTERVAL', str(self.DEFAULT_FRAME_INTERVAL)))
         self.max_frames = int(os.getenv('VIDEO_MAX_FRAMES', str(self.DEFAULT_MAX_FRAMES)))
+        self.similarity_threshold = float(os.getenv('VIDEO_SIMILARITY_THRESHOLD', str(self.DEFAULT_SIMILARITY_THRESHOLD)))
+        self.enable_dedup = os.getenv('VIDEO_ENABLE_DEDUP', 'true').lower() == 'true'
         self._progress_trackers: Dict[str, VideoProcessingProgress] = {}
+    
+    def _compute_perceptual_hash(self, frame: np.ndarray, hash_size: int = 16) -> str:
+        """
+        Compute perceptual hash (pHash) for a frame.
+        Similar images will have similar hashes.
+        
+        Args:
+            frame: BGR frame from OpenCV
+            hash_size: Size of the hash (higher = more precision)
+            
+        Returns:
+            Hex string hash
+        """
+        # Convert to grayscale
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        
+        # Resize to hash_size+1 for DCT
+        resized = cv2.resize(gray, (hash_size + 1, hash_size), interpolation=cv2.INTER_AREA)
+        
+        # Compute differences between adjacent pixels
+        diff = resized[:, 1:] > resized[:, :-1]
+        
+        # Convert to hash
+        hash_bits = diff.flatten()
+        hash_int = sum([2**i for i, v in enumerate(hash_bits) if v])
+        
+        return format(hash_int, 'x').zfill(hash_size * hash_size // 4)
+    
+    def _compute_histogram_similarity(self, frame1: np.ndarray, frame2: np.ndarray) -> float:
+        """
+        Compute histogram similarity between two frames.
+        
+        Args:
+            frame1: First BGR frame
+            frame2: Second BGR frame
+            
+        Returns:
+            Similarity score 0-1 (1 = identical)
+        """
+        # Convert to HSV for better color comparison
+        hsv1 = cv2.cvtColor(frame1, cv2.COLOR_BGR2HSV)
+        hsv2 = cv2.cvtColor(frame2, cv2.COLOR_BGR2HSV)
+        
+        # Compute histograms
+        hist1 = cv2.calcHist([hsv1], [0, 1], None, [50, 60], [0, 180, 0, 256])
+        hist2 = cv2.calcHist([hsv2], [0, 1], None, [50, 60], [0, 180, 0, 256])
+        
+        # Normalize
+        cv2.normalize(hist1, hist1, 0, 1, cv2.NORM_MINMAX)
+        cv2.normalize(hist2, hist2, 0, 1, cv2.NORM_MINMAX)
+        
+        # Compare using correlation
+        similarity = cv2.compareHist(hist1, hist2, cv2.HISTCMP_CORREL)
+        
+        return max(0.0, similarity)  # Ensure non-negative
+    
+    def _compute_structural_similarity(self, frame1: np.ndarray, frame2: np.ndarray) -> float:
+        """
+        Compute structural similarity (simplified SSIM approximation).
+        Uses downscaled grayscale comparison for speed.
+        
+        Args:
+            frame1: First BGR frame
+            frame2: Second BGR frame
+            
+        Returns:
+            Similarity score 0-1 (1 = identical)
+        """
+        # Convert to grayscale and resize for speed
+        size = (64, 64)
+        gray1 = cv2.cvtColor(frame1, cv2.COLOR_BGR2GRAY)
+        gray2 = cv2.cvtColor(frame2, cv2.COLOR_BGR2GRAY)
+        
+        small1 = cv2.resize(gray1, size, interpolation=cv2.INTER_AREA)
+        small2 = cv2.resize(gray2, size, interpolation=cv2.INTER_AREA)
+        
+        # Compute mean absolute difference
+        diff = np.abs(small1.astype(float) - small2.astype(float))
+        mean_diff = np.mean(diff) / 255.0
+        
+        # Convert to similarity (0 diff = 1.0 similarity)
+        return 1.0 - mean_diff
+    
+    def _hamming_distance(self, hash1: str, hash2: str) -> int:
+        """Compute Hamming distance between two hex hashes."""
+        if len(hash1) != len(hash2):
+            return max(len(hash1), len(hash2)) * 4  # Max distance
+        
+        distance = 0
+        for c1, c2 in zip(hash1, hash2):
+            # XOR the hex digits and count bits
+            xor = int(c1, 16) ^ int(c2, 16)
+            distance += bin(xor).count('1')
+        
+        return distance
+    
+    def _compute_frame_similarity(
+        self,
+        frame: np.ndarray,
+        prev_frame: np.ndarray,
+        prev_hash: Optional[str] = None
+    ) -> Tuple[float, str]:
+        """
+        Compute overall similarity between current and previous frame.
+        Uses a combination of perceptual hash and histogram comparison.
+        
+        Args:
+            frame: Current BGR frame
+            prev_frame: Previous BGR frame
+            prev_hash: Previous frame's perceptual hash (optional, for optimization)
+            
+        Returns:
+            Tuple of (similarity_score, current_frame_hash)
+        """
+        # Compute perceptual hash
+        current_hash = self._compute_perceptual_hash(frame)
+        
+        if prev_hash:
+            # Quick hash comparison first
+            hash_distance = self._hamming_distance(current_hash, prev_hash)
+            max_distance = len(current_hash) * 4  # 4 bits per hex char
+            hash_similarity = 1.0 - (hash_distance / max_distance)
+            
+            # If hashes are very similar, do more detailed comparison
+            if hash_similarity > 0.8:
+                hist_similarity = self._compute_histogram_similarity(frame, prev_frame)
+                struct_similarity = self._compute_structural_similarity(frame, prev_frame)
+                
+                # Weighted combination (hash=40%, histogram=30%, structural=30%)
+                similarity = (0.4 * hash_similarity + 0.3 * hist_similarity + 0.3 * struct_similarity)
+            else:
+                similarity = hash_similarity
+        else:
+            # First frame comparison with structural similarity
+            hist_similarity = self._compute_histogram_similarity(frame, prev_frame)
+            struct_similarity = self._compute_structural_similarity(frame, prev_frame)
+            similarity = (0.5 * hist_similarity + 0.5 * struct_similarity)
+        
+        return similarity, current_hash
     
     @staticmethod
     def is_video_file(filename: str) -> bool:
@@ -200,11 +356,14 @@ class VideoProcessingService:
         interval_seconds: Optional[float] = None,
         max_frames: Optional[int] = None,
         filename: str = "video.mp4",
-        progress_callback: Optional[Callable[[int, int], None]] = None
+        progress_callback: Optional[Callable[[int, int], None]] = None,
+        enable_dedup: Optional[bool] = None,
+        similarity_threshold: Optional[float] = None
     ) -> Generator[ExtractedFrame, None, None]:
         """
         Extract frames from video at specified interval.
         Memory-efficient generator that yields frames one at a time.
+        Skips similar/duplicate frames when deduplication is enabled.
         
         Args:
             video_data: Video file bytes
@@ -212,12 +371,16 @@ class VideoProcessingService:
             max_frames: Maximum number of frames to extract
             filename: Original filename
             progress_callback: Optional callback(extracted, total)
+            enable_dedup: Enable frame deduplication (default from settings)
+            similarity_threshold: Skip frames with similarity > threshold (0-1)
             
         Yields:
-            ExtractedFrame objects
+            ExtractedFrame objects (only unique frames if dedup enabled)
         """
         interval = interval_seconds if interval_seconds is not None else self.frame_interval
         max_count = max_frames if max_frames is not None else self.max_frames
+        dedup = enable_dedup if enable_dedup is not None else self.enable_dedup
+        threshold = similarity_threshold if similarity_threshold is not None else self.similarity_threshold
         
         ext = self.get_video_extension(filename)
         
@@ -246,6 +409,12 @@ class VideoProcessingService:
             
             frame_count = 0
             extracted_count = 0
+            unique_count = 0
+            skipped_count = 0
+            
+            # For deduplication
+            prev_frame: Optional[np.ndarray] = None
+            prev_hash: Optional[str] = None
             
             while True:
                 ret, frame = cap.read()
@@ -253,6 +422,31 @@ class VideoProcessingService:
                     break
                 
                 if frame_count % frame_interval == 0:
+                    is_unique = True
+                    similarity_score = 0.0
+                    current_hash = ""
+                    
+                    # Check for similarity with previous frame
+                    if dedup and prev_frame is not None:
+                        similarity_score, current_hash = self._compute_frame_similarity(
+                            frame, prev_frame, prev_hash
+                        )
+                        
+                        # Skip if too similar
+                        if similarity_score >= threshold:
+                            is_unique = False
+                            skipped_count += 1
+                            frame_count += 1
+                            continue
+                    elif dedup:
+                        # First frame - compute hash for next comparison
+                        current_hash = self._compute_perceptual_hash(frame)
+                    
+                    # Update previous frame for next comparison
+                    if dedup:
+                        prev_frame = frame.copy()
+                        prev_hash = current_hash
+                    
                     # Convert BGR to RGB
                     frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                     
@@ -271,10 +465,14 @@ class VideoProcessingService:
                         timestamp_formatted=f"{int(timestamp // 60):02d}:{timestamp % 60:05.2f}",
                         width=frame.shape[1],
                         height=frame.shape[0],
-                        extraction_index=extracted_count
+                        extraction_index=extracted_count,
+                        is_unique=is_unique,
+                        similarity_score=similarity_score,
+                        perceptual_hash=current_hash
                     )
                     
                     extracted_count += 1
+                    unique_count += 1
                     
                     if progress_callback:
                         progress_callback(extracted_count, estimated_extractions)
@@ -294,28 +492,42 @@ class VideoProcessingService:
         video_data: bytes,
         interval_seconds: Optional[float] = None,
         max_frames: Optional[int] = None,
-        filename: str = "video.mp4"
-    ) -> Tuple[List[ExtractedFrame], VideoMetadata]:
+        filename: str = "video.mp4",
+        enable_dedup: Optional[bool] = None,
+        similarity_threshold: Optional[float] = None
+    ) -> Tuple[List[ExtractedFrame], VideoMetadata, Dict[str, int]]:
         """
         Extract all frames at once (for smaller videos).
+        Automatically skips similar/duplicate frames.
         
         Args:
             video_data: Video file bytes
             interval_seconds: Seconds between frame extractions
             max_frames: Maximum frames to extract
             filename: Original filename
+            enable_dedup: Enable frame deduplication
+            similarity_threshold: Similarity threshold for skipping frames
             
         Returns:
-            Tuple of (list of frames, video metadata)
+            Tuple of (list of unique frames, video metadata, dedup stats)
         """
         metadata = self.get_video_metadata(video_data, filename)
         frames = list(self.extract_frames(
             video_data,
             interval_seconds,
             max_frames,
-            filename
+            filename,
+            enable_dedup=enable_dedup,
+            similarity_threshold=similarity_threshold
         ))
-        return frames, metadata
+        
+        # Calculate dedup stats
+        dedup_stats = {
+            'total_extracted': len(frames),
+            'unique_frames': len([f for f in frames if f.is_unique]),
+            'average_similarity': sum(f.similarity_score for f in frames) / len(frames) if frames else 0
+        }
+        return frames, metadata, dedup_stats
     
     def extract_key_frames(
         self,

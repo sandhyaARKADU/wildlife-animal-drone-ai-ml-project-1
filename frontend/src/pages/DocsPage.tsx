@@ -6,6 +6,8 @@ import APIPage from './docs/APIPage';
 import DeploymentPage from './docs/DeploymentPage';
 import CostEstimationPage from './docs/CostEstimationPage';
 import QuickStartPage from './docs/QuickStartPage';
+import FeaturesPage from './docs/FeaturesPage';
+import UserFlowsPage from './docs/UserFlowsPage';
 import {
   LeafIcon,
   BookIcon,
@@ -17,6 +19,8 @@ import {
   ArrowLeftIcon,
   LinkIcon,
   HeartIcon,
+  LayersIcon,
+  ZapIcon,
 } from '../components/icons/Icons';
 
 const DocsPage: React.FC = () => {
@@ -26,6 +30,8 @@ const DocsPage: React.FC = () => {
   const docSections = [
     { path: '/docs', label: 'Overview', icon: <BookIcon size={18} />, description: 'Project introduction' },
     { path: '/docs/quick-start', label: 'Quick Start', icon: <RocketIcon size={18} />, description: 'Get up and running' },
+    { path: '/docs/features', label: 'Features', icon: <LayersIcon size={18} />, description: 'All platform features' },
+    { path: '/docs/user-flows', label: 'User Flows', icon: <ZapIcon size={18} />, description: 'Diagrams & workflows' },
     { path: '/docs/architecture', label: 'Architecture', icon: <ServerIcon size={18} />, description: 'System design' },
     { path: '/docs/api', label: 'API Reference', icon: <CodeIcon size={18} />, description: 'Endpoints & usage' },
     { path: '/docs/deployment', label: 'Deployment', icon: <ShipIcon size={18} />, description: 'Production setup' },
@@ -45,13 +51,13 @@ const DocsPage: React.FC = () => {
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Header */}
         <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800/50">
-          <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+          <div className="w-[92%] mx-auto py-4 flex justify-between items-center">
             <div className="flex items-center gap-4">
               <Link to="/" className="flex items-center gap-3 group">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:shadow-emerald-500/40 transition-shadow">
                   <LeafIcon size={22} />
                 </div>
-                <span className="text-xl font-bold text-white">Image/Video Analysis</span>
+                <span className="text-xl font-bold text-white">VisionAI</span>
               </Link>
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-blue-500/10 border border-blue-500/30 rounded-full">
                 <BookIcon size={14} className="text-blue-400" />
@@ -68,7 +74,7 @@ const DocsPage: React.FC = () => {
           </div>
         </header>
 
-        <div className="flex-1 flex max-w-7xl mx-auto w-full">
+        <div className="flex-1 flex w-[92%] mx-auto">
           {/* Sidebar Navigation */}
           <aside className="hidden md:block w-72 border-r border-slate-800/50 bg-slate-900/30 p-6 overflow-y-auto">
             <div className="mb-6">
@@ -132,6 +138,8 @@ const DocsPage: React.FC = () => {
                 <Routes>
                   <Route index element={<OverviewPage />} />
                   <Route path="quick-start" element={<QuickStartPage />} />
+                  <Route path="features" element={<FeaturesPage />} />
+                  <Route path="user-flows" element={<UserFlowsPage />} />
                   <Route path="architecture" element={<ArchitecturePage />} />
                   <Route path="api" element={<APIPage />} />
                   <Route path="deployment" element={<DeploymentPage />} />

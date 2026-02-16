@@ -1,16 +1,22 @@
 """
 Image/Video Analysis AI - FastAPI Application Main Entry Point
-Enhanced with security middleware and rate limiting
+Enhanced with security middleware, rate limiting, and ML model warm-up
 """
 import os
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from fastapi.staticfiles import StaticFiles
+
 from config import settings
 from app.database import engine, Base
+
+# Bootstrap logger (before structlog is configured)
+_startup_logger = logging.getLogger("visionai.startup")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -25,8 +31,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         
-        # Don't set strict CSP for API responses
-        if not request.url.path.startswith("/api/docs") and not request.url.path.startswith("/api/redoc"):
+        # Don't set strict CSP for docs and static file responses
+        if not request.url.path.startswith("/api/docs") and not request.url.path.startswith("/api/redoc") and not request.url.path.startswith("/thumbnails"):
             response.headers["Content-Security-Policy"] = "default-src 'self'"
         
         return response
@@ -38,7 +44,7 @@ async def lifespan(app: FastAPI):
     FastAPI lifespan context manager for startup and shutdown events
     """
     # Startup
-    print("Starting Image/Video Analysis AI Backend...")
+    _startup_logger.info("Starting VisionAI Platform Backend...")
     
     # Ensure upload directories exist
     os.makedirs(settings.UPLOAD_FOLDER, exist_ok=True)
@@ -51,16 +57,19 @@ async def lifespan(app: FastAPI):
     # Log startup info
     try:
         db_info = settings.sync_database_url.split('@')[1] if '@' in settings.sync_database_url else 'local'
-    except:
+    except Exception:
         db_info = 'configured'
     
-    print(f"[OK] Database connected: {db_info}")
-    print(f"[OK] Upload folders created: {settings.UPLOAD_FOLDER}, {settings.THUMBNAIL_FOLDER}")
-    print(f"[OK] Environment: {settings.ENVIRONMENT}")
-    print(f"[OK] Debug mode: {settings.DEBUG}")
-    print(f"[OK] Security middleware: Enabled")
-    print(f"[OK] Analysis Engine: Decision Engine + ML/LLM Orchestrator")
-    print(f"[OK] Batch Processing: Available at /api/v1/batch")
+    _startup_logger.info(f"Database connected: {db_info}")
+    _startup_logger.info(f"Upload folders: {settings.UPLOAD_FOLDER}, {settings.THUMBNAIL_FOLDER}")
+    _startup_logger.info(f"Environment: {settings.ENVIRONMENT}")
+    _startup_logger.info(f"Debug mode: {settings.DEBUG}")
+    _startup_logger.info("Security middleware: Enabled")
+    _startup_logger.info("Analysis Engine: Decision Engine + ML/LLM Orchestrator")
+    _startup_logger.info("Batch Processing: Available at /api/v1/batch")
+    
+    # Warm up ML models to eliminate cold-start latency
+    _warmup_ml_models()
     
     # Initialize batch scheduler (optional - can be started manually)
     # Uncomment the following to enable automatic storage polling:
@@ -69,12 +78,12 @@ async def lifespan(app: FastAPI):
     # scheduler = get_batch_scheduler()
     # scheduler.add_polling_task("default-poll", "Default Storage Poll", interval_seconds=300)
     # scheduler.start(SessionLocal)
-    # print("[OK] Batch Scheduler: Started")
+    # _startup_logger.info("Batch Scheduler: Started")
     
     yield
     
     # Shutdown
-    print("Shutting down Image/Video Analysis AI Backend...")
+    _startup_logger.info("Shutting down VisionAI Platform Backend...")
     
     # Stop batch scheduler if running
     try:
@@ -82,9 +91,30 @@ async def lifespan(app: FastAPI):
         scheduler = get_batch_scheduler()
         if scheduler.is_running():
             scheduler.stop()
-            print("[OK] Batch Scheduler: Stopped")
+            _startup_logger.info("Batch Scheduler: Stopped")
     except Exception:
         pass
+
+
+def _warmup_ml_models():
+    """
+    Pre-load ML models on startup to eliminate cold-start latency.
+    Loads yolo11n (fast, for decision engine) and yolo11l (main detector).
+    """
+    try:
+        from app.services.ml.model_manager import ModelManager
+        manager = ModelManager()
+        
+        # Load the fast model used by decision engine
+        manager.get_model('yolo11n')
+        _startup_logger.info("ML model warm-up: yolo11n loaded (decision engine)")
+        
+        # Load the main detection model (upgraded to yolo11l for better accuracy)
+        manager.get_model('yolo11l')
+        _startup_logger.info("ML model warm-up: yolo11l loaded (main detector)")
+        
+    except Exception as e:
+        _startup_logger.warning(f"ML model warm-up failed (non-critical): {e}")
 
 
 # Create FastAPI application
@@ -115,18 +145,19 @@ try:
     from app.middleware.rate_limiter import setup_rate_limiter
     setup_rate_limiter(app)
 except ImportError:
-    print("[INFO] Rate limiting disabled - slowapi not installed")
+    _startup_logger.info("Rate limiting disabled - slowapi not installed")
 
 # Setup request logging middleware
 try:
     from app.middleware.request_logger import setup_request_logging
     setup_request_logging(app, log_bodies=settings.DEBUG, slow_threshold_ms=2000.0)
 except ImportError:
-    print("[INFO] Request logging disabled - middleware not available")
+    _startup_logger.info("Request logging disabled - middleware not available")
 
 # Register routers
-from app.api import auth, missions, detections, storage, locations, analysis, ml, environment, reports, batch
+from app.api import auth, missions, detections, storage, locations, analysis, ml, environment, reports, batch, privacy, organizations
 from app.api import websocket as ws_api
+from app.api import streaming as streaming_api
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(missions.router, prefix="/api/v1/missions", tags=["Missions"])
@@ -138,7 +169,13 @@ app.include_router(ml.router)  # ML models API - /api/v1/ml/*
 app.include_router(environment.router)  # Environment analysis & comparison - /api/v1/environment/*
 app.include_router(reports.router)  # Reports API - /api/v1/reports/*
 app.include_router(batch.router, prefix="/api/v1/batch", tags=["Batch"])  # Batch processing API
+app.include_router(privacy.router, prefix="/api/v1/privacy", tags=["Privacy"])  # Privacy & compliance API
+app.include_router(organizations.router, prefix="/api/v1/organizations", tags=["Organizations"])  # Multi-tenancy API
 app.include_router(ws_api.router, prefix="/api/v1", tags=["WebSocket"])  # WebSocket API
+app.include_router(streaming_api.router)  # Streaming video analysis API - /api/v1/analyze/video/stream
+
+# Serve generated thumbnails as static files
+app.mount("/thumbnails", StaticFiles(directory=settings.THUMBNAIL_FOLDER), name="thumbnails")
 
 
 # Setup structured logging
@@ -146,23 +183,134 @@ try:
     from app.observability.logging import setup_logging
     log_level = "DEBUG" if settings.DEBUG else "INFO"
     setup_logging(log_level=log_level, json_format=not settings.DEBUG)
-    print(f"[OK] Structured logging enabled (level={log_level})")
+    _startup_logger.info(f"Structured logging enabled (level={log_level})")
 except ImportError:
-    print("[INFO] Structured logging disabled - structlog not installed")
+    _startup_logger.info("Structured logging disabled - structlog not installed")
+
+# Setup Sentry error tracking (production)
+try:
+    from app.observability.sentry import setup_sentry
+    if setup_sentry():
+        _startup_logger.info("Sentry error tracking enabled")
+except ImportError:
+    _startup_logger.info("Sentry not available - error tracking disabled")
 
 
 # Health check endpoint
 @app.get("/health", tags=["Health"])
 async def health_check():
-    """Health check endpoint"""
+    """Basic health check endpoint"""
     return JSONResponse(
         content={
             "status": "healthy",
-            "service": "image-video-analysis-api",
+            "service": "visionai-platform",
             "version": settings.VERSION,
             "environment": settings.ENVIRONMENT
         }
     )
+
+
+# Detailed health check endpoint
+@app.get("/health/detailed", tags=["Health"])
+async def detailed_health_check():
+    """
+    Detailed health check with component status.
+    Use for monitoring and alerting systems.
+    """
+    from app.database import SessionLocal
+    import time
+    
+    health_status = {
+        "status": "healthy",
+        "service": "visionai-platform",
+        "version": settings.VERSION,
+        "environment": settings.ENVIRONMENT,
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "components": {}
+    }
+    
+    overall_healthy = True
+    
+    # Check database
+    try:
+        db = SessionLocal()
+        db.execute("SELECT 1")
+        db.close()
+        health_status["components"]["database"] = {
+            "status": "healthy",
+            "type": "mysql"
+        }
+    except Exception as e:
+        health_status["components"]["database"] = {
+            "status": "unhealthy",
+            "error": str(e)
+        }
+        overall_healthy = False
+    
+    # Check ML model availability
+    try:
+        from app.services.ml_service import MLService
+        ml_service = MLService()
+        model_loaded = ml_service._object_detector is not None
+        health_status["components"]["ml_models"] = {
+            "status": "healthy" if model_loaded else "available",
+            "model": "yolo11m",
+            "loaded": model_loaded
+        }
+    except Exception as e:
+        health_status["components"]["ml_models"] = {
+            "status": "degraded",
+            "error": str(e)
+        }
+    
+    # Check LLM service (Gemini)
+    try:
+        gemini_configured = bool(settings.GEMINI_API_KEY)
+        health_status["components"]["llm_service"] = {
+            "status": "healthy" if gemini_configured else "not_configured",
+            "provider": "gemini",
+            "configured": gemini_configured
+        }
+    except Exception as e:
+        health_status["components"]["llm_service"] = {
+            "status": "unknown",
+            "error": str(e)
+        }
+    
+    # Check Redis (if configured)
+    try:
+        import redis
+        r = redis.from_url(settings.REDIS_URL)
+        r.ping()
+        health_status["components"]["redis"] = {
+            "status": "healthy"
+        }
+    except Exception:
+        health_status["components"]["redis"] = {
+            "status": "not_available"
+        }
+    
+    # Check disk space
+    try:
+        import shutil
+        total, used, free = shutil.disk_usage(settings.UPLOAD_FOLDER)
+        free_gb = free / (1024 ** 3)
+        health_status["components"]["storage"] = {
+            "status": "healthy" if free_gb > 1 else "warning",
+            "free_gb": round(free_gb, 2)
+        }
+        if free_gb < 1:
+            overall_healthy = False
+    except Exception:
+        health_status["components"]["storage"] = {
+            "status": "unknown"
+        }
+    
+    health_status["status"] = "healthy" if overall_healthy else "degraded"
+    
+    status_code = 200 if overall_healthy else 503
+    
+    return JSONResponse(content=health_status, status_code=status_code)
 
 
 # Prometheus metrics endpoint
@@ -201,19 +349,11 @@ if __name__ == "__main__":
     host = os.getenv('HOST', settings.HOST)
     reload = settings.DEBUG
     
-    print(f"""
-╔══════════════════════════════════════════════════════════════╗
-║       Image/Video Analysis AI - Backend API Server           ║
-║                    Powered by FastAPI                        ║
-╠══════════════════════════════════════════════════════════════╣
-║  Server running at: http://{host}:{port}                    ║
-║  API Base URL: http://localhost:{port}/api/v1                  ║
-║  API Docs: http://localhost:{port}/api/docs                    ║
-║  Health Check: http://localhost:{port}/health                  ║
-║  Environment: {settings.ENVIRONMENT.ljust(47)}║
-║  Debug/Reload: {str(reload).ljust(46)}║
-╚══════════════════════════════════════════════════════════════╝
-    """)
+    _startup_logger.info(
+        f"VisionAI Platform API Server | http://{host}:{port} | "
+        f"Docs: http://localhost:{port}/api/docs | "
+        f"Env: {settings.ENVIRONMENT} | Debug: {reload}"
+    )
     
     uvicorn.run(
         "app.main:app",

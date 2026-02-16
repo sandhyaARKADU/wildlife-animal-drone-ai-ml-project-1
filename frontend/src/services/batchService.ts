@@ -62,20 +62,41 @@ export type BatchJobSummary = {
 
 export type Detection = {
   id: string;
+  mission_id?: string;
   species: string;
   count: number;
   confidence: number;
   behavior?: string;
   description?: string;
+  // Extended analysis fields
+  scene_brief?: string;
+  scene_classification?: string;
   scene_summary?: string;
-  primary_objects?: unknown;
-  environment?: unknown;
-  notable_features?: string[];
   ecological_assessment?: string;
-  bounding_boxes?: unknown[];
+  primary_objects?: Record<string, unknown>;
+  environment?: Record<string, unknown>;
+  notable_features?: string[];
+  high_confidence_counts?: Record<string, number>;
+  objects_count?: number;
+  detected_categories?: string[];
+  // Generalized analysis fields
+  scene_overview?: string;
+  time_of_day?: string;
+  lighting_conditions?: string;
+  scene_explanation?: string;
+  detected_objects?: Record<string, { count?: number; confidence?: number; types?: string[] }>;
+  anomalies_detected?: Array<{ anomaly_type: string; severity: string; description: string; confidence: number }>;
+  // Analysis metadata
+  analysis_mode?: string;
+  decision_method?: string;
+  image_complexity?: number;
+  batch_job_id?: string;
+  // File context
   source_file?: string;
   frame_number?: number;
+  thumbnail_path?: string;
   timestamp: string;
+  created_at?: string;
 };
 
 export type JobResults = {

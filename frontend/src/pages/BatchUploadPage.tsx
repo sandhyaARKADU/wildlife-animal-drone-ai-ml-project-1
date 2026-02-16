@@ -8,7 +8,7 @@ import BulkUploadComponent from '../components/BulkUploadComponent';
 import JobProgressTracker from '../components/JobProgressTracker';
 import BatchResultsView from '../components/BatchResultsView';
 import batchService from '../services/batchService';
-import type { BatchJob, BatchJobSummary, Detection } from '../services/batchService';
+import type { BatchJob, BatchJobSummary } from '../services/batchService';
 import {
   UploadIcon,
   LayersIcon,
@@ -32,7 +32,6 @@ const BatchUploadPage: React.FC = () => {
   const [jobs, setJobs] = useState<BatchJobSummary[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedDetection, setSelectedDetection] = useState<Detection | null>(null);
   
   // Load job history
   useEffect(() => {
@@ -79,11 +78,6 @@ const BatchUploadPage: React.FC = () => {
     setError(errorMsg);
   };
   
-  const handleDetectionClick = (detection: Detection) => {
-    setSelectedDetection(detection);
-    // Could open a modal or side panel with detection details
-  };
-  
   const activeJobs = jobs.filter(j => ['pending', 'queued', 'processing'].includes(j.status));
   const completedJobs = jobs.filter(j => ['completed', 'failed', 'cancelled'].includes(j.status));
   
@@ -107,7 +101,7 @@ const BatchUploadPage: React.FC = () => {
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Header */}
         <header className="sticky top-0 z-50 backdrop-blur-xl bg-slate-900/80 border-b border-slate-800/50">
-          <div className="max-w-7xl mx-auto px-6 py-4">
+          <div className="w-[92%] mx-auto py-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
                 <Link 
@@ -145,7 +139,7 @@ const BatchUploadPage: React.FC = () => {
 
         {/* Tabs */}
         <div className="sticky top-[73px] z-40 backdrop-blur-xl bg-slate-900/60 border-b border-slate-800/50">
-          <div className="max-w-7xl mx-auto px-6">
+          <div className="w-[92%] mx-auto">
             <nav className="flex gap-1 -mb-px">
               {tabs.map((tab) => (
                 <button
@@ -174,7 +168,7 @@ const BatchUploadPage: React.FC = () => {
 
         {/* Main Content */}
         <main className="flex-1 py-6">
-          <div className="max-w-7xl mx-auto px-6">
+          <div className="w-[92%] mx-auto">
             {/* Error Banner */}
             {error && (
               <div className="mb-6 flex items-center gap-3 bg-red-900/30 border border-red-500/50 rounded-lg p-4 text-red-200">
@@ -403,7 +397,6 @@ const BatchUploadPage: React.FC = () => {
                     
                     <BatchResultsView
                       jobId={completedJobId}
-                      onDetectionClick={handleDetectionClick}
                     />
                   </>
                 ) : (
@@ -425,7 +418,7 @@ const BatchUploadPage: React.FC = () => {
 
         {/* Footer */}
         <footer className="border-t border-slate-800/50 bg-slate-900/50 backdrop-blur-sm">
-          <div className="max-w-7xl mx-auto px-6 py-4">
+          <div className="w-[92%] mx-auto py-4">
             <div className="flex flex-wrap justify-between items-center gap-4">
               <p className="text-slate-500 text-sm">
                 Image/Video Analysis AI - Batch Processing Module
@@ -443,72 +436,6 @@ const BatchUploadPage: React.FC = () => {
         </footer>
       </div>
 
-      {/* Detection Detail Modal (optional) */}
-      {selectedDetection && (
-        <div 
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
-          onClick={() => setSelectedDetection(null)}
-        >
-          <div 
-            className="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-2xl w-full max-h-[80vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between mb-4">
-              <h3 className="text-xl font-bold text-white">Detection Details</h3>
-              <button
-                onClick={() => setSelectedDetection(null)}
-                className="text-gray-400 hover:text-white"
-              >
-                &times;
-              </button>
-            </div>
-            
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs text-gray-400">Species</label>
-                  <p className="text-white font-medium">{selectedDetection.species || 'Unknown'}</p>
-                </div>
-                <div>
-                  <label className="text-xs text-gray-400">Count</label>
-                  <p className="text-white font-medium">{selectedDetection.count}</p>
-                </div>
-                <div>
-                  <label className="text-xs text-gray-400">Confidence</label>
-                  <p className="text-emerald-400 font-medium">
-                    {(selectedDetection.confidence * 100).toFixed(1)}%
-                  </p>
-                </div>
-                <div>
-                  <label className="text-xs text-gray-400">Source File</label>
-                  <p className="text-white font-medium truncate">{selectedDetection.source_file || '-'}</p>
-                </div>
-              </div>
-              
-              {selectedDetection.description && (
-                <div>
-                  <label className="text-xs text-gray-400">Description</label>
-                  <p className="text-gray-300 mt-1">{selectedDetection.description}</p>
-                </div>
-              )}
-              
-              {selectedDetection.scene_summary && (
-                <div>
-                  <label className="text-xs text-gray-400">Scene Summary</label>
-                  <p className="text-gray-300 mt-1">{selectedDetection.scene_summary}</p>
-                </div>
-              )}
-              
-              {selectedDetection.ecological_assessment && (
-                <div>
-                  <label className="text-xs text-gray-400">Ecological Assessment</label>
-                  <p className="text-gray-300 mt-1">{selectedDetection.ecological_assessment}</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

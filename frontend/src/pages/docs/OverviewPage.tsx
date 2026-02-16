@@ -15,14 +15,41 @@ const OverviewPage: React.FC = () => {
       <div>
         <h1 className="text-3xl font-bold text-white mb-4 flex items-center gap-3">
           <TreeIcon size={32} className="text-emerald-400" />
-          Image/Video Analysis - System Overview
+          VisionAI - Unified Visual Intelligence
         </h1>
         <p className="text-gray-300 leading-relaxed">
-          Image/Video Analysis is an AI-powered analysis system featuring a <span className="text-emerald-400 font-semibold">Smart Analysis Engine</span> for 
-          <span className="text-emerald-400 font-semibold"> environmental monitoring</span>, 
-          <span className="text-emerald-400 font-semibold"> wildlife detection</span>, and 
-          <span className="text-emerald-400 font-semibold"> change detection</span> from drone imagery and other sources.
+          VisionAI is an AI-powered visual analysis platform featuring a <span className="text-emerald-400 font-semibold">Smart Analysis Engine</span> for 
+          <span className="text-emerald-400 font-semibold"> universal object detection</span>, 
+          <span className="text-emerald-400 font-semibold"> video analysis</span>, and 
+          <span className="text-emerald-400 font-semibold"> change detection</span> from any image or video source.
         </p>
+      </div>
+
+      {/* Recent Updates */}
+      <div className="bg-gradient-to-r from-blue-900/30 to-purple-900/30 border border-blue-500/50 rounded-lg p-5">
+        <h3 className="text-lg font-bold text-blue-400 mb-3">🚀 Recent Updates (v3.0.0)</h3>
+        <ul className="text-sm text-gray-300 space-y-2">
+          <li className="flex items-start gap-2">
+            <span className="text-blue-400">•</span>
+            <span><strong>Frame Deduplication:</strong> Video analysis now skips identical/similar frames, reducing processing time and API costs</span>
+          </li>
+          <li className="flex items-start gap-2">
+            <span className="text-blue-400">•</span>
+            <span><strong>Improved Scene Classification:</strong> More accurate scene type detection (forest, urban, coastal, etc.)</span>
+          </li>
+          <li className="flex items-start gap-2">
+            <span className="text-blue-400">•</span>
+            <span><strong>Enhanced Object Display:</strong> User-friendly names and grouped object categories in results</span>
+          </li>
+          <li className="flex items-start gap-2">
+            <span className="text-blue-400">•</span>
+            <span><strong>Pan & Zoom:</strong> Interactive image viewer for annotated images</span>
+          </li>
+          <li className="flex items-start gap-2">
+            <span className="text-blue-400">•</span>
+            <span><strong>Bounding Box Fix:</strong> Proper coordinate scaling for LLM-detected objects</span>
+          </li>
+        </ul>
       </div>
 
       {/* Smart Analysis Engine Highlight */}

@@ -6,6 +6,10 @@ import os
 from typing import Dict, Optional, Any
 from pathlib import Path
 
+from app.observability.logging import get_logger
+
+logger = get_logger(__name__)
+
 
 class ModelManager:
     """Manages ML model loading and caching"""
@@ -90,8 +94,8 @@ class ModelManager:
             },
         }
         
-        # Default model - use medium for better accuracy
-        self.default_model = 'yolo11m'
+        # Default model - use large for best accuracy (upgraded from medium)
+        self.default_model = 'yolo11l'
         self._initialized = True
     
     def get_model(self, model_name: str = None) -> Any:
@@ -136,13 +140,13 @@ class ModelManager:
         
         # If model file doesn't exist, YOLO will download it
         if not os.path.exists(model_path):
-            print(f"Model {model_name} not found locally. YOLO will download it...")
+            logger.info("model_downloading", model=model_name, file=model_config['file'])
             # Use just the model name - ultralytics will handle download
             model = YOLO(model_config['file'])
         else:
             model = YOLO(model_path)
         
-        print(f"Loaded model: {model_config['name']}")
+        logger.info("model_loaded", model=model_config['name'], path=model_path)
         return model
     
     def get_models_info(self) -> Dict:

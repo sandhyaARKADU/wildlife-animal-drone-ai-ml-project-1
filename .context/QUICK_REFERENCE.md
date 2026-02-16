@@ -1,4 +1,6 @@
-# EcoScan Drone AI - Quick Reference
+# VisionAI Platform - Quick Reference
+
+## Current Version: 4.0.0
 
 ## Common Tasks
 
@@ -144,6 +146,21 @@ curl -X POST http://localhost:5001/api/v1/analyze/image \
   -F "file=@test.jpg" \
   -F "mission_id=test-001"
 
+# Test video analysis (standard - waits for completion)
+curl -X POST http://localhost:5001/api/v1/analyze/video \
+  -F "file=@test.mp4" \
+  -F "mission_id=test-001"
+
+# Test streaming video analysis (SSE - real-time events)
+curl -N -X POST http://localhost:5001/api/v1/analyze/video/stream \
+  -F "file=@test.mp4" \
+  -F "mission_id=test-001" \
+  -F "frame_interval=0.5" \
+  -F "max_frames=30"
+
+# Check streaming status
+curl http://localhost:5001/api/v1/analyze/video/stream/status
+
 # List storage providers
 curl http://localhost:5001/api/v1/storage/providers
 ```
@@ -182,8 +199,10 @@ source venv/bin/activate  # or venv\Scripts\activate on Windows
 pip install -r requirements.txt
 
 # Set environment variables
-export DATABASE_URL="mysql+pymysql://user:pass@localhost:3306/ecoscan"
-export GEMINI_API_KEY="your-key"
+export DATABASE_URL="mysql+pymysql://user:pass@localhost:3306/visionai"
+export GEMINI_API_KEY="your-gemini-key"
+export OPENAI_API_KEY="your-openai-key"  # Optional, for fallback
+export ANTHROPIC_API_KEY="your-anthropic-key"  # Optional, for fallback
 
 # Run
 python -m app.main
@@ -198,9 +217,9 @@ npm run dev
 
 ### Database (MySQL)
 ```sql
-CREATE DATABASE ecoscan CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'ecoscan'@'localhost' IDENTIFIED BY 'password';
-GRANT ALL PRIVILEGES ON ecoscan.* TO 'ecoscan'@'localhost';
+CREATE DATABASE visionai CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'visionai'@'localhost' IDENTIFIED BY 'password';
+GRANT ALL PRIVILEGES ON visionai.* TO 'visionai'@'localhost';
 ```
 
 ## Useful Commands

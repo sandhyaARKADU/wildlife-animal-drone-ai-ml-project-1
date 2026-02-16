@@ -128,7 +128,7 @@ class AIService:
         from google.genai import types
         
         self.api_key = api_key or os.getenv('GEMINI_API_KEY')
-        self.model_name = model or os.getenv('GEMINI_MODEL', 'gemini-2.0-flash-exp')
+        self.model_name = model or os.getenv('GEMINI_MODEL', 'gemini-1.5-flash')
         
         self.client = genai.Client(api_key=self.api_key)
         self.types = types
@@ -364,24 +364,61 @@ class AIService:
         prompt = self._build_universal_prompt(options)
         
         try:
-            # Call Gemini API
+            # Detect MIME type
+            mime_type = "image/jpeg"
+            if image_data[:4] == b'\x89PNG':
+                mime_type = "image/png"
+            elif image_data[:4] == b'RIFF' and image_data[8:12] == b'WEBP':
+                mime_type = "image/webp"
+            
+            # Call Gemini API - simplified without complex schema
             response = self.client.models.generate_content(
                 model=self.model_name,
                 contents=[
                     prompt,
                     self.types.Part.from_bytes(
                         data=image_data,
-                        mime_type="image/jpeg"
+                        mime_type=mime_type
                     )
                 ],
                 config=self.types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=self.detection_schema
+                    response_mime_type="application/json"
                 )
             )
             
-            # Parse response
-            result_json = json.loads(response.text)
+            # Parse response - handle potential formatting issues
+            response_text = response.text.strip()
+            # Remove markdown code blocks if present
+            if response_text.startswith('```json'):
+                response_text = response_text[7:]
+            if response_text.startswith('```'):
+                response_text = response_text[3:]
+            if response_text.endswith('```'):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            # Try to fix common JSON issues
+            try:
+                result_json = json.loads(response_text)
+            except json.JSONDecodeError:
+                # Try to extract valid JSON from the response
+                import re
+                json_match = re.search(r'\{[\s\S]*\}', response_text)
+                if json_match:
+                    result_json = json.loads(json_match.group())
+                else:
+                    # Return a minimal valid result
+                    result_json = {
+                        'scene_summary': response_text[:500] if response_text else 'Analysis completed',
+                        'primary_objects': {},
+                        'environment': {},
+                        'notable_features': [],
+                        'ecological_assessment': '',
+                        'confidence': 0.5,
+                        'bounding_boxes': [],
+                        'detected_categories': [],
+                        'objects_count': 0
+                    }
             
             # Filter bounding boxes by confidence
             filtered_boxes = [

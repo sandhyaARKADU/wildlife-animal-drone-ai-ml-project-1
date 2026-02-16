@@ -16,8 +16,11 @@ from app.models.location import Location
 from app.services.ai_service import AIService, AnalysisOptions
 from app.services.environment_comparison_service import EnvironmentComparisonService
 from app.services.persistence_service import PersistenceService
+from app.utils.security import InputValidator, FileValidationError
+from app.observability.logging import get_logger
 
 router = APIRouter(prefix="/api/v1/environment", tags=["Environment"])
+logger = get_logger(__name__)
 
 
 @router.post("/analyze/image")
@@ -46,16 +49,19 @@ async def analyze_environment_image(
     All analysis data is persisted to database.
     """
     try:
+        # Get user ID with guest fallback
+        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        
         # Get or create mission
         mission = db.query(Mission).filter(
             Mission.id == mission_id,
-            Mission.user_id == (current_user.id if current_user else None)
+            Mission.user_id == user_id
         ).first()
         
         if not mission:
             mission = Mission(
                 id=mission_id,
-                user_id=current_user.id if current_user else None,
+                user_id=user_id,
                 name=f"Environment Analysis {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
                 source_type='upload',
                 status='processing'
@@ -167,7 +173,7 @@ async def compare_environment_images(
     Compare two images to detect environmental changes.
     
     Returns:
-    - Detailed analysis of both images
+    - Detailed analysis of both images (including detected_objects, scene_classification, time_of_day)
     - List of detected changes
     - Change severity and confidence scores
     - Overall change score (0-1)
@@ -179,7 +185,23 @@ async def compare_environment_images(
         # Read both images
         image1_data = await file1.read()
         image2_data = await file2.read()
-        
+
+        # Validate image resolution and format for both files
+        try:
+            InputValidator.validate_image_resolution(image1_data)
+            InputValidator.validate_image_resolution(image2_data)
+        except FileValidationError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+        logger.info(
+            "environment_compare_request",
+            label1=label1,
+            label2=label2,
+            file1_size=len(image1_data),
+            file2_size=len(image2_data),
+            mission_id=mission_id,
+        )
+
         # Create comparison service
         comparison_service = EnvironmentComparisonService()
         options = AnalysisOptions(
@@ -187,7 +209,7 @@ async def compare_environment_images(
             sensitivity=sensitivity,
             extract_gps=True
         )
-        
+
         # Compare images
         comparison_result = comparison_service.compare_images(
             image1_data,
@@ -196,7 +218,7 @@ async def compare_environment_images(
             label2,
             options
         )
-        
+
         # Save comparison to database
         persistence_service = PersistenceService(db)
         saved_comparison = persistence_service.save_comparison(
@@ -207,16 +229,25 @@ async def compare_environment_images(
             label1=label1,
             label2=label2
         )
-        
+
+        logger.info(
+            "environment_compare_success",
+            changes_count=len(comparison_result.changes),
+            overall_change_score=comparison_result.overall_change_score,
+        )
+
         return {
             "success": True,
             "comparison": comparison_result.to_dict(),
             "saved_comparison": saved_comparison.get('comparison'),
             "message": "Image comparison completed and saved successfully"
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
         db.rollback()
+        logger.exception("environment_compare_error", error=str(e))
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -244,16 +275,19 @@ async def analyze_environment_video(
     All frame analyses are persisted to database.
     """
     try:
+        # Get user ID with guest fallback
+        user_id = current_user.id if current_user else 'guest-user-uuid-0001'
+        
         # Verify mission
         mission = db.query(Mission).filter(
             Mission.id == mission_id,
-            Mission.user_id == (current_user.id if current_user else None)
+            Mission.user_id == user_id
         ).first()
         
         if not mission:
             mission = Mission(
                 id=mission_id,
-                user_id=current_user.id if current_user else None,
+                user_id=user_id,
                 name=f"Video Analysis {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
                 source_type='upload',
                 status='processing'

@@ -220,7 +220,9 @@ async def get_optional_user(
 ) -> Optional[Any]:
     """
     Get current user if authenticated, otherwise return None.
-    Useful for optional authentication during development/testing.
+    
+    In production mode (ENVIRONMENT != 'development'), returns None for unauthenticated requests.
+    In development mode, returns a test user for convenience.
     
     Args:
         credentials: HTTP Bearer credentials (optional)
@@ -230,22 +232,30 @@ async def get_optional_user(
         User object if authenticated, None otherwise
     """
     if credentials is None:
-        # No auth provided - return a mock user for testing
-        from app.models.user import User
-        # Try to get or create a test user
-        test_user = db.query(User).filter(User.email == 'test@test.com').first()
-        if not test_user:
-            test_user = User(
-                email='test@test.com',
-                name='Test User',
-                password_hash=get_password_hash('test123'),
-                role='admin',
-                is_active=True
-            )
-            db.add(test_user)
-            db.commit()
-            db.refresh(test_user)
-        return test_user
+        # Check if we're in development mode
+        if settings.ENVIRONMENT == 'development' and settings.DEBUG:
+            # Development only: return a test user for convenience
+            from app.models.user import User
+            try:
+                test_user = db.query(User).filter(User.email == 'test@test.com').first()
+                if not test_user:
+                    test_user = User(
+                        email='test@test.com',
+                        name='Test User',
+                        password_hash=get_password_hash('test123'),
+                        role='analyst',  # Not admin by default for security
+                        is_active=True
+                    )
+                    db.add(test_user)
+                    db.commit()
+                    db.refresh(test_user)
+                return test_user
+            except Exception:
+                # If user creation fails, return None
+                return None
+        else:
+            # Production mode: no auto-user creation
+            return None
     
     # If credentials provided, validate them
     try:
@@ -262,6 +272,6 @@ async def get_optional_user(
         from app.models.user import User
         user = db.query(User).filter(User.id == user_id).first()
         return user
-    except:
+    except Exception:
         return None
 

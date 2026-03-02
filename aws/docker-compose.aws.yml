@@ -1,0 +1,154 @@
+# Docker Compose for AWS EC2 single-instance deployment
+# Alternative to ECS Fargate for smaller/simpler deployments
+# Usage: docker compose -f aws/docker-compose.aws.yml up -d
+
+services:
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: visionai-api
+    ports:
+      - "5001:5001"
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - DATABASE_URL=mysql+pymysql://${DB_USER:-ecoscan}:${DB_PASSWORD}@${DB_HOST:-mysql}:3306/${DB_NAME:-ecoscan_db}
+      - REDIS_URL=redis://${REDIS_HOST:-redis}:6379/0
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - SECRET_KEY=${SECRET_KEY}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - UPLOAD_FOLDER=/app/uploads
+      - THUMBNAIL_FOLDER=/app/thumbnails
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - AWS_REGION=${AWS_REGION:-us-east-1}
+      - S3_BUCKET=${S3_BUCKET:-}
+    volumes:
+      - uploads:/app/uploads
+      - thumbnails:/app/thumbnails
+      - reports:/app/reports
+      - yolo-models:/root/.cache/ultralytics
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: '2'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - visionai
+
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: visionai-worker
+    command: celery -A workers.celery_app worker --loglevel=info --concurrency=2
+    environment:
+      - ENVIRONMENT=production
+      - DATABASE_URL=mysql+pymysql://${DB_USER:-ecoscan}:${DB_PASSWORD}@${DB_HOST:-mysql}:3306/${DB_NAME:-ecoscan_db}
+      - REDIS_URL=redis://${REDIS_HOST:-redis}:6379/0
+      - REDIS_BACKEND_URL=redis://${REDIS_HOST:-redis}:6379/1
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - SECRET_KEY=${SECRET_KEY}
+    volumes:
+      - uploads:/app/uploads
+      - reports:/app/reports
+      - yolo-models:/root/.cache/ultralytics
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - visionai
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=${API_URL:-http://localhost:5001}/api/v1
+    container_name: visionai-frontend
+    ports:
+      - "80:80"
+      - "443:443"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - visionai
+
+  mysql:
+    image: mysql:8.0
+    container_name: visionai-mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - MYSQL_DATABASE=${DB_NAME:-ecoscan_db}
+      - MYSQL_USER=${DB_USER:-ecoscan}
+      - MYSQL_PASSWORD=${DB_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../backend/database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - visionai
+
+  redis:
+    image: redis:7-alpine
+    container_name: visionai-redis
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - visionai
+
+networks:
+  visionai:
+    driver: bridge
+
+volumes:
+  mysql-data:
+  redis-data:
+  uploads:
+  thumbnails:
+  reports:
+  yolo-models:

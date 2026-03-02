@@ -71,14 +71,20 @@ async def lifespan(app: FastAPI):
     # Warm up ML models to eliminate cold-start latency
     _warmup_ml_models()
     
-    # Initialize batch scheduler (optional - can be started manually)
-    # Uncomment the following to enable automatic storage polling:
-    # from app.services.batch.scheduler import get_batch_scheduler
-    # from app.database import SessionLocal
-    # scheduler = get_batch_scheduler()
-    # scheduler.add_polling_task("default-poll", "Default Storage Poll", interval_seconds=300)
-    # scheduler.start(SessionLocal)
-    # _startup_logger.info("Batch Scheduler: Started")
+    if settings.ENABLE_BATCH_SCHEDULER:
+        try:
+            from app.services.batch.scheduler import get_batch_scheduler
+            from app.database import SessionLocal
+            scheduler = get_batch_scheduler()
+            scheduler.add_polling_task(
+                "default-poll",
+                "Default Storage Poll",
+                interval_seconds=settings.BATCH_POLL_INTERVAL_SECONDS
+            )
+            scheduler.start(SessionLocal)
+            _startup_logger.info("Batch Scheduler: Started (interval=%ds)", settings.BATCH_POLL_INTERVAL_SECONDS)
+        except Exception as e:
+            _startup_logger.warning(f"Batch Scheduler failed to start: {e}")
     
     yield
     
@@ -233,8 +239,9 @@ async def detailed_health_check():
     
     # Check database
     try:
+        from sqlalchemy import text
         db = SessionLocal()
-        db.execute("SELECT 1")
+        db.execute(text("SELECT 1"))
         db.close()
         health_status["components"]["database"] = {
             "status": "healthy",
@@ -254,7 +261,7 @@ async def detailed_health_check():
         model_loaded = ml_service._object_detector is not None
         health_status["components"]["ml_models"] = {
             "status": "healthy" if model_loaded else "available",
-            "model": "yolo11m",
+            "model": "yolo11l",
             "loaded": model_loaded
         }
     except Exception as e:

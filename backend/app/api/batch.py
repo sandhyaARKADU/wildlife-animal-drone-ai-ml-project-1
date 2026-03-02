@@ -22,6 +22,7 @@ from app.services.batch.processor import (
 from app.services.batch.poller import StoragePoller, get_storage_poller
 from app.services.batch.scheduler import BatchScheduler, get_batch_scheduler
 from app.utils.security import InputValidator, FileValidationError
+from app.middleware.rate_limiter import limit_batch, limit_upload
 
 router = APIRouter(tags=["batch"])
 
@@ -62,6 +63,7 @@ class AnalysisOptionsRequest(BaseModel):
 # ============================================================================
 
 @router.post("/upload")
+@limit_upload("20/minute")
 async def submit_bulk_upload(
     files: List[UploadFile] = File(...),
     mission_id: Optional[str] = Form(None),

@@ -325,9 +325,10 @@ const ObjectDetector: React.FC = () => {
         formData.append('analysis_quality', 'balanced');  // Use smart hybrid analysis
       }
 
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api/v1';
       const endpoint = mode === 'IMAGE' 
-        ? 'http://localhost:5001/api/v1/analyze/image'
-        : 'http://localhost:5001/api/v1/analyze/video';
+        ? `${apiBase}/analyze/image`
+        : `${apiBase}/analyze/video`;
 
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -604,9 +605,8 @@ const ObjectDetector: React.FC = () => {
               </div>
             </div>
 
-            {/* TODO: Temporarily hidden - Analysis Mode & Smart Analysis Engine
-                   To restore: remove the {false && ( ... )} wrapper below */}
-            {false && (
+            {/* Analysis Mode & Smart Analysis Engine - controlled by env flag */}
+            {(import.meta.env.VITE_ENABLE_ADVANCED_ANALYSIS !== 'false') && (
             <>
             {/* Analysis Mode Selector */}
             <div className="mb-4 bg-gradient-to-r from-blue-900/30 to-purple-900/30 border border-blue-500/30 rounded-lg p-4">

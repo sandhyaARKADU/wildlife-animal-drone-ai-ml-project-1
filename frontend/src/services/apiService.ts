@@ -40,29 +40,7 @@ export interface AnalysisOptions {
   enableAnomalyDetection: boolean;
 }
 
-export interface Detection {
-  id: string;
-  species?: string;
-  count: number;
-  confidence: number;
-  behavior?: string;
-  description?: string;
-  scene_summary?: string;
-  primary_objects?: PrimaryObjects;
-  environment?: Environment;
-  notable_features?: string[];
-  ecological_assessment?: string;
-  bounding_boxes?: BoundingBox[];
-  timestamp: string;
-  // New generalized fields
-  scene_overview?: string;
-  time_of_day?: string;
-  lighting_conditions?: string;
-  scene_explanation?: string;
-  detected_objects?: DetectedObjects;
-  anomalies_detected?: DetectedAnomaly[];
-  analysis_mode?: AnalysisMode;
-}
+export type { Detection } from '../components/objectDetector/types';
 
 // Re-export types for convenience
 export type { 

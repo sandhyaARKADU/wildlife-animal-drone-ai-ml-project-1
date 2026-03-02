@@ -65,8 +65,8 @@ const NotFoundPage: React.FC = () => {
               <Link to="/" className="flex items-center gap-2 text-sm text-slate-400 hover:text-emerald-400 transition-colors">
                 <SearchIcon size={14} /> Detection
               </Link>
-              <Link to="/mangrove" className="flex items-center gap-2 text-sm text-slate-400 hover:text-emerald-400 transition-colors">
-                <TreeIcon size={14} /> Mangrove Health
+              <Link to="/app" className="flex items-center gap-2 text-sm text-slate-400 hover:text-emerald-400 transition-colors">
+                <TreeIcon size={14} /> Analysis Dashboard
               </Link>
               <Link to="/docs/api" className="flex items-center gap-2 text-sm text-slate-400 hover:text-emerald-400 transition-colors">
                 <CodeIcon size={14} /> API Reference

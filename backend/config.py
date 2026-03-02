@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     
     # Application
     APP_NAME: str = "VisionAI Platform"
-    VERSION: str = "3.0.0"
+    VERSION: str = "4.1.0"
     DEBUG: bool = True
     ENVIRONMENT: str = "development"
     
@@ -190,7 +190,12 @@ class Settings(BaseSettings):
     MAX_CONTENT_LENGTH: int = 100 * 1024 * 1024  # 100MB
     UPLOAD_FOLDER: str = "uploads"
     THUMBNAIL_FOLDER: str = "thumbnails"
+    REPORTS_FOLDER: str = "reports"
     ALLOWED_EXTENSIONS: Set[str] = {'png', 'jpg', 'jpeg', 'gif', 'mp4', 'avi', 'mov', 'mkv'}
+    
+    # Batch Scheduler
+    ENABLE_BATCH_SCHEDULER: bool = False
+    BATCH_POLL_INTERVAL_SECONDS: int = 300
     
     # Server
     HOST: str = "0.0.0.0"

@@ -2,7 +2,8 @@
  * Reports Service - API client for reports and analytics
  */
 
-const API_BASE = 'http://localhost:5001/api/v1/reports';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api/v1';
+const API_BASE = `${API_URL}/reports`;
 
 // Force module rebuild
 
@@ -25,7 +26,7 @@ export interface DashboardStats {
   generated_at: string;
 }
 
-export interface Detection {
+export interface ReportDetection {
   id: string;
   mission_id: string;
   species: string;
@@ -47,6 +48,9 @@ export interface Detection {
   bounding_boxes?: any[];
   location?: any;
 }
+
+/** @deprecated Use ReportDetection for report-specific fields */
+export type Detection = ReportDetection;
 
 export interface Mission {
   id: string;

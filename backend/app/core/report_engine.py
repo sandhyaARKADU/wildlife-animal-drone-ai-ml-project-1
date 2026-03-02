@@ -19,9 +19,9 @@ class ReportEngine:
     Supports multiple export formats with statistics and visualizations.
     """
     
-    REPORTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'reports')
-    
     def __init__(self):
+        from config import settings
+        self.REPORTS_DIR = settings.REPORTS_FOLDER
         os.makedirs(self.REPORTS_DIR, exist_ok=True)
     
     def generate_batch_report(

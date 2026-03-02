@@ -18,6 +18,7 @@ from app.auth_utils import (
     get_current_user,
     decode_token
 )
+from app.middleware.rate_limiter import limit_auth
 
 router = APIRouter()
 
@@ -133,6 +134,7 @@ class AuthResponse(BaseModel):
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+@limit_auth("3/minute")
 async def register(
     user_data: UserRegisterRequest,
     response: Response,
@@ -172,6 +174,7 @@ async def register(
 
 
 @router.post("/login", response_model=AuthResponse)
+@limit_auth("5/minute")
 async def login(
     credentials: UserLoginRequest,
     response: Response,

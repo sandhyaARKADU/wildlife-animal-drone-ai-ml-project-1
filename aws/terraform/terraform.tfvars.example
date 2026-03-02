@@ -1,0 +1,47 @@
+# =============================================================================
+# VisionAI Platform - Terraform Variables Example
+# Copy to terraform.tfvars and fill in your values
+# =============================================================================
+
+aws_region         = "us-east-1"
+environment        = "production"
+availability_zones = ["us-east-1a", "us-east-1b"]
+
+# Networking
+vpc_cidr = "10.0.0.0/16"
+
+# Database
+db_instance_class    = "db.t3.medium"   # t3.medium for production, t3.micro for dev
+db_allocated_storage = 50
+db_name              = "ecoscan_db"
+db_username          = "ecoscan"
+db_password          = "CHANGE_ME_TO_A_STRONG_PASSWORD"
+
+# Redis
+redis_node_type = "cache.t3.medium"    # t3.medium for production, t3.micro for dev
+
+# ECS - Backend API (ML models need more resources)
+backend_cpu           = 2048   # 2 vCPU
+backend_memory        = 4096   # 4 GB
+backend_desired_count = 2
+
+# ECS - Celery Worker
+worker_cpu    = 1024   # 1 vCPU
+worker_memory = 2048   # 2 GB
+
+# ECS - Frontend
+frontend_cpu    = 512    # 0.5 vCPU
+frontend_memory = 1024   # 1 GB
+
+# API Keys (keep these secret!)
+gemini_api_key = "your-gemini-api-key"
+secret_key     = "generate-with-python-c-import-secrets-print-secrets-token-urlsafe-64"
+jwt_secret_key = "generate-with-python-c-import-secrets-print-secrets-token-urlsafe-64"
+
+# Domain & SSL (optional - leave empty for ALB DNS)
+domain_name               = ""
+acm_certificate_arn       = ""
+cloudfront_certificate_arn = ""
+
+# Monitoring
+sns_alert_email = "ops-team@yourcompany.com"

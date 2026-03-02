@@ -25,12 +25,14 @@ from app.core.decision_engine import AnalysisMethod
 from app.utils.security import InputValidator, FileValidationError
 from app.services.analysis_service import AnalysisService, save_detection_result
 from app.observability.logging import get_logger
+from app.middleware.rate_limiter import limit_analysis
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/v1/analyze", tags=["analysis"])
 
 
 @router.post("/image")
+@limit_analysis("10/minute")
 async def analyze_image(
     file: UploadFile = File(...),
     mission_id: str = Form(...),
@@ -115,6 +117,7 @@ async def analyze_image(
 
 
 @router.post("/video")
+@limit_analysis("10/minute")
 async def analyze_video(
     file: UploadFile = File(...),
     mission_id: str = Form(...),
@@ -191,6 +194,7 @@ async def analyze_video(
 
 
 @router.post("/batch")
+@limit_analysis("5/minute")
 async def batch_analyze(
     files: list[UploadFile] = File(...),
     mission_id: str = Form(...),

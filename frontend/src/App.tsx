@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import FullPageLoader from './components/FullPageLoader';
+import ProtectedRoute from './components/ProtectedRoute';
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
@@ -19,10 +20,10 @@ const App: React.FC = () => {
         <Routes>
           <Route path="/" element={<ErrorBoundary><LandingPage /></ErrorBoundary>} />
           <Route path="/login" element={<ErrorBoundary><LoginPage /></ErrorBoundary>} />
-          <Route path="/app" element={<ErrorBoundary><HomePage /></ErrorBoundary>} />
-          <Route path="/batch" element={<ErrorBoundary><BatchUploadPage /></ErrorBoundary>} />
-          <Route path="/storage" element={<ErrorBoundary><StoragePage /></ErrorBoundary>} />
-          <Route path="/training" element={<ErrorBoundary><TrainingPage /></ErrorBoundary>} />
+          <Route path="/app" element={<ErrorBoundary><ProtectedRoute><HomePage /></ProtectedRoute></ErrorBoundary>} />
+          <Route path="/batch" element={<ErrorBoundary><ProtectedRoute><BatchUploadPage /></ProtectedRoute></ErrorBoundary>} />
+          <Route path="/storage" element={<ErrorBoundary><ProtectedRoute><StoragePage /></ProtectedRoute></ErrorBoundary>} />
+          <Route path="/training" element={<ErrorBoundary><ProtectedRoute><TrainingPage /></ProtectedRoute></ErrorBoundary>} />
           <Route path="/docs/*" element={<ErrorBoundary><DocsPage /></ErrorBoundary>} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

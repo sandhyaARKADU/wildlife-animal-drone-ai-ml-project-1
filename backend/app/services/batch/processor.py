@@ -669,7 +669,7 @@ class BatchProcessor:
                         })
                         
                     else:
-                        result = self.orchestrator.analyze(file_data)
+                        result = await asyncio.to_thread(self.orchestrator.analyze, file_data)
                         
                         det_id = str(uuid.uuid4())
                         thumb_path = self._save_thumbnail(det_id, file_data)

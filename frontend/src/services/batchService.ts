@@ -91,6 +91,23 @@ export type Detection = {
   created_at?: string;
 };
 
+export interface AggregatedSummary {
+  total_files: number;
+  processed_files: number;
+  failed_files: number;
+  image_count: number;
+  video_count: number;
+  detection_count: number;
+  success_rate: number;
+  processing_time_seconds: number | null;
+}
+
+export interface AggregatedStatistics {
+  avg_confidence: number;
+  confidence_distribution: { high: number; medium: number; low: number };
+  unique_species_count: number;
+}
+
 export type JobResults = {
   job_id: string;
   status: string;
@@ -103,6 +120,16 @@ export type JobResults = {
   started_at: string | null;
   completed_at: string | null;
   detections?: Detection[];
+  summary?: AggregatedSummary | null;
+  statistics?: AggregatedStatistics | null;
+  categories_found?: Record<string, number> | null;
+  top_detections?: Array<{
+    id: string;
+    species: string;
+    confidence: number;
+    source_file: string;
+    thumbnail_path: string | null;
+  }> | null;
 };
 
 export type JobFile = {
@@ -139,6 +166,14 @@ export type S3ImportOptions = UploadOptions & {
 export type GoogleDriveImportOptions = UploadOptions & {
   storageConfigId: string;
   folderId: string;
+  recursive?: boolean;
+  extensions?: string[];
+  maxFiles?: number;
+};
+
+export type AzureImportOptions = UploadOptions & {
+  storageConfigId: string;
+  paths: string[];
   recursive?: boolean;
   extensions?: string[];
   maxFiles?: number;
@@ -233,6 +268,37 @@ export async function submitGoogleDriveImport(
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   
+  return response.data;
+}
+
+/**
+ * Submit Azure Blob Storage import job for async processing.
+ * Uses the same backend pipeline as S3 -- the processor is provider-agnostic.
+ */
+export async function submitAzureImport(
+  options: AzureImportOptions
+): Promise<{ success: boolean; job_id: string; mission_id: string }> {
+  const formData = new FormData();
+
+  formData.append('storage_config_id', options.storageConfigId);
+  formData.append('paths', JSON.stringify(options.paths));
+
+  if (options.missionId) {
+    formData.append('mission_id', options.missionId);
+  }
+  formData.append('recursive', (options.recursive || false).toString());
+  if (options.extensions && options.extensions.length > 0) {
+    formData.append('extensions', options.extensions.join(','));
+  }
+  formData.append('max_files', (options.maxFiles || 100).toString());
+  formData.append('sensitivity', options.sensitivity || 'medium');
+  formData.append('frame_interval', (options.frameInterval || 1.0).toString());
+  formData.append('max_frames', (options.maxFrames || 30).toString());
+
+  const response = await api.post('/batch/azure-import', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+
   return response.data;
 }
 
@@ -334,6 +400,151 @@ export function pollJobStatus(
   };
 }
 
+// ============================================================================
+// SSE Streaming
+// ============================================================================
+
+export type SSEEventType =
+  | 'job_status'
+  | 'file_start'
+  | 'file_complete'
+  | 'file_error'
+  | 'job_complete'
+  | 'job_error';
+
+export interface SSEFileStartEvent {
+  event: 'file_start';
+  filename: string;
+  index: number;
+  total: number;
+  file_type: 'image' | 'video';
+}
+
+export interface SSEFileCompleteEvent {
+  event: 'file_complete';
+  filename: string;
+  index: number;
+  file_type: 'image' | 'video';
+  detection_id?: string;
+  species?: string;
+  confidence?: number;
+  thumbnail_path?: string;
+  frames_total?: number;
+  frames_analyzed?: number;
+  detection_count?: number;
+}
+
+export interface SSEFileErrorEvent {
+  event: 'file_error';
+  filename: string;
+  index: number;
+  file_type: 'image' | 'video';
+  error: string;
+}
+
+export interface SSEJobStatusEvent {
+  event: 'job_status';
+  status: string;
+  progress_percent?: number;
+  total_files?: number;
+  processed_files?: number;
+  failed_files?: number;
+  detection_count?: number;
+  current_file?: string;
+}
+
+export interface SSEJobCompleteEvent {
+  event: 'job_complete';
+  status: string;
+  processed_files: number;
+  failed_files: number;
+  detection_count: number;
+  duration_seconds?: number;
+}
+
+export interface SSEJobErrorEvent {
+  event: 'job_error';
+  status: string;
+  error: string;
+}
+
+export type SSEEvent =
+  | SSEFileStartEvent
+  | SSEFileCompleteEvent
+  | SSEFileErrorEvent
+  | SSEJobStatusEvent
+  | SSEJobCompleteEvent
+  | SSEJobErrorEvent;
+
+export interface StreamJobHandlers {
+  onJobStatus?: (event: SSEJobStatusEvent) => void;
+  onFileStart?: (event: SSEFileStartEvent) => void;
+  onFileComplete?: (event: SSEFileCompleteEvent) => void;
+  onFileError?: (event: SSEFileErrorEvent) => void;
+  onJobComplete?: (event: SSEJobCompleteEvent) => void;
+  onJobError?: (event: SSEJobErrorEvent) => void;
+  onConnectionError?: (error: Event) => void;
+}
+
+/**
+ * Stream job progress via Server-Sent Events.
+ * Returns a cleanup function that closes the connection.
+ */
+export function streamJobProgress(
+  jobId: string,
+  handlers: StreamJobHandlers
+): () => void {
+  const url = `${API_URL}/batch/jobs/${jobId}/stream`;
+  const eventSource = new EventSource(url, { withCredentials: true });
+
+  const dispatch = (data: string, handler?: (e: any) => void) => {
+    if (!handler) return;
+    try {
+      handler(JSON.parse(data));
+    } catch {
+      // ignore malformed events
+    }
+  };
+
+  eventSource.addEventListener('job_status', (e) => dispatch((e as MessageEvent).data, handlers.onJobStatus));
+  eventSource.addEventListener('file_start', (e) => dispatch((e as MessageEvent).data, handlers.onFileStart));
+  eventSource.addEventListener('file_complete', (e) => dispatch((e as MessageEvent).data, handlers.onFileComplete));
+  eventSource.addEventListener('file_error', (e) => dispatch((e as MessageEvent).data, handlers.onFileError));
+  eventSource.addEventListener('job_complete', (e) => {
+    dispatch((e as MessageEvent).data, handlers.onJobComplete);
+    eventSource.close();
+  });
+  eventSource.addEventListener('job_error', (e) => {
+    dispatch((e as MessageEvent).data, handlers.onJobError);
+    eventSource.close();
+  });
+
+  eventSource.onerror = (e) => {
+    handlers.onConnectionError?.(e);
+  };
+
+  return () => {
+    eventSource.close();
+  };
+}
+
+// ============================================================================
+// Retry
+// ============================================================================
+
+/**
+ * Retry failed files in a batch job
+ */
+export async function retryFailedFiles(
+  jobId: string,
+  fileIds?: string[]
+): Promise<{ success: boolean; job_id: string; retrying_files: number }> {
+  const response = await api.post(`/batch/jobs/${jobId}/retry`, {
+    file_ids: fileIds || [],
+  });
+  return response.data;
+}
+
 /**
  * Format file size for display
  */
@@ -403,12 +614,15 @@ const batchService = {
   submitBatchUpload,
   submitS3Import,
   submitGoogleDriveImport,
+  submitAzureImport,
   getJobStatus,
   getJobResults,
   getJobFiles,
   listJobs,
   cancelJob,
   pollJobStatus,
+  streamJobProgress,
+  retryFailedFiles,
   formatFileSize,
   formatDuration,
   getStatusColor,

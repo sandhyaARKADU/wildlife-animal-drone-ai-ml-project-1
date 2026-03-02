@@ -157,7 +157,7 @@ class GeminiVisionService:
                 'environment': result.get('environment', {}),
                 'notable_features': result.get('notable_features', []),
                 'ecological_assessment': result.get('ecological_assessment', ''),
-                'confidence': result.get('confidence', 0),
+                'confidence': self._compute_confidence(result, filtered_boxes),
                 'bounding_boxes': filtered_boxes,
                 'detected_categories': result.get('detected_categories', []),
                 'objects_count': objects_count,
@@ -174,6 +174,38 @@ class GeminiVisionService:
         except Exception as e:
             raise Exception(f"Gemini analysis error: {e}")
     
+    @staticmethod
+    def _compute_confidence(result: dict, bounding_boxes: list) -> float:
+        """
+        Derive a confidence value from the LLM result. Uses, in order of
+        preference: the explicit 'confidence' field, the average bounding-box
+        confidence, or a heuristic based on detection richness.
+        """
+        explicit = result.get('confidence')
+        if isinstance(explicit, (int, float)) and explicit > 0:
+            return float(explicit)
+
+        if bounding_boxes:
+            box_confs = [b.get('confidence', 0) for b in bounding_boxes if isinstance(b.get('confidence'), (int, float))]
+            if box_confs:
+                return sum(box_confs) / len(box_confs)
+
+        detected_objects = result.get('detected_objects', {})
+        if isinstance(detected_objects, dict):
+            obj_confs = []
+            for v in detected_objects.values():
+                if isinstance(v, dict):
+                    c = v.get('confidence')
+                    if isinstance(c, (int, float)) and c > 0:
+                        obj_confs.append(c)
+            if obj_confs:
+                return sum(obj_confs) / len(obj_confs)
+
+        objects_count = result.get('objects_count', 0)
+        if objects_count > 0:
+            return 0.7
+        return 0.5
+
     def _detect_mime_type(self, image_data: bytes) -> str:
         """Detect image MIME type from magic bytes"""
         if image_data[:4] == b'\x89PNG':

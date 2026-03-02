@@ -19,7 +19,7 @@ interface BulkUploadOptionsPanelProps {
   onMaxFilesChange: (v: number) => void;
   recursive: boolean;
   onRecursiveChange: (v: boolean) => void;
-  sourceType: 'local' | 's3' | 'gdrive';
+  sourceType: 'local' | 's3' | 'gdrive' | 'azure';
 }
 
 const BulkUploadOptionsPanel: React.FC<BulkUploadOptionsPanelProps> = ({
@@ -87,7 +87,7 @@ const BulkUploadOptionsPanel: React.FC<BulkUploadOptionsPanelProps> = ({
               className="w-full bg-gray-700 text-white rounded-lg px-3 py-2 text-sm border border-gray-600 focus:border-emerald-500 focus:outline-none"
             />
           </div>
-          {(sourceType === 's3' || sourceType === 'gdrive') && (
+          {sourceType !== 'local' && (
             <div>
               <label className="block text-xs text-gray-400 mb-1">Max Files</label>
               <input
@@ -101,7 +101,7 @@ const BulkUploadOptionsPanel: React.FC<BulkUploadOptionsPanelProps> = ({
             </div>
           )}
         </div>
-        {(sourceType === 's3' || sourceType === 'gdrive') && (
+        {sourceType !== 'local' && (
           <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
             <input
               type="checkbox"

@@ -8,6 +8,7 @@ import Hero from '../components/landing/Hero';
 import Features from '../components/landing/Features';
 import HowItWorks from '../components/landing/HowItWorks';
 import Stats from '../components/landing/Stats';
+import Pricing from '../components/landing/Pricing';
 import CtaBanner from '../components/landing/CtaBanner';
 import Footer from '../components/landing/Footer';
 
@@ -30,6 +31,7 @@ const LandingPage: React.FC = () => {
         <Features />
         <HowItWorks />
         <Stats />
+        <Pricing />
         <CtaBanner />
         <Footer />
       </div>

@@ -7,6 +7,7 @@ import ReportsModule from '../components/ReportsModule';
 import BulkUploadComponent from '../components/BulkUploadComponent';
 import JobProgressTracker from '../components/JobProgressTracker';
 import BatchResultsView from '../components/BatchResultsView';
+import BulkUploadStepper from '../components/bulkUpload/BulkUploadStepper';
 import type { BatchJob, Detection } from '../services/batchService';
 import {
   SearchIcon,
@@ -37,11 +38,12 @@ const HomePage: React.FC = () => {
   const activeJobId = useAppStore((s) => s.activeJobId);
   const completedJobId = useAppStore((s) => s.completedJobId);
   const bulkUploadError = useAppStore((s) => s.bulkUploadError);
+  const bulkUploadStep = useAppStore((s) => s.bulkUploadStep);
   const onJobSubmitted = useAppStore((s) => s.onJobSubmitted);
   const onJobComplete = useAppStore((s) => s.onJobComplete);
   const onBulkError = useAppStore((s) => s.onBulkError);
   const setBulkUploadError = useAppStore((s) => s.setBulkUploadError);
-  const setCompletedJobId = useAppStore((s) => s.setCompletedJobId);
+  const clearBulkState = useAppStore((s) => s.clearBulkState);
 
   // Main navigation items (views within this page)
   const navItems: { id: ViewType; label: string; icon: React.ReactNode }[] = [
@@ -228,76 +230,69 @@ const HomePage: React.FC = () => {
             {currentView === 'reports' && <div id="panel-reports" role="tabpanel" aria-labelledby="tab-reports"><ReportsModule /></div>}
             {currentView === 'bulk' && (
               <div id="panel-bulk" role="tabpanel" aria-labelledby="tab-bulk">
-              <div className="space-y-6">
-                {/* Bulk Upload Header */}
-                <div className="glass-panel rounded-xl p-6">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
-                      <UploadIcon size={26} />
-                    </div>
-                    <div>
-                      <h2 className="text-2xl font-bold text-white">Bulk Upload</h2>
-                      <p className="text-gray-400">Upload multiple images and videos for batch analysis with progress tracking</p>
-                    </div>
-                  </div>
-                </div>
-                
-                {/* Error Banner */}
-                {bulkUploadError && (
-                  <div className="flex items-center gap-3 bg-red-900/30 border border-red-500/50 rounded-lg p-4 text-red-200" role="alert">
-                    <span className="flex-1">{bulkUploadError}</span>
-                    <button
-                      type="button"
-                      onClick={() => setBulkUploadError(null)}
-                      className="text-red-400 hover:text-red-300 text-xl"
-                      aria-label="Dismiss error"
-                    >
-                      &times;
-                    </button>
-                  </div>
-                )}
-
-                {/* Show active job progress or completed results */}
-                {activeJobId ? (
-                  <div className="glass-panel rounded-xl p-6">
-                    <JobProgressTracker
-                      jobId={activeJobId}
-                      onComplete={handleJobComplete}
-                      onError={onBulkError}
-                    />
-                  </div>
-                ) : completedJobId ? (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-semibold text-white flex items-center gap-2">
-                        <LayersIcon size={20} className="text-emerald-400" />
-                        Analysis Results
-                      </h3>
+                <BulkUploadStepper
+                  currentStep={bulkUploadStep}
+                  hasError={!!bulkUploadError}
+                  onStepClick={(step) => {
+                    if (step === 'configure') clearBulkState();
+                  }}
+                >
+                  {/* Error Banner */}
+                  {bulkUploadError && (
+                    <div className="flex items-center gap-3 bg-red-900/30 border border-red-500/50 rounded-lg p-4 text-red-200" role="alert">
+                      <span className="flex-1">{bulkUploadError}</span>
                       <button
                         type="button"
-                        onClick={() => setCompletedJobId(null)}
-                        className="text-sm text-gray-400 hover:text-white transition-colors"
-                        aria-label="Start new upload"
+                        onClick={() => setBulkUploadError(null)}
+                        className="text-red-400 hover:text-red-300 text-xl"
+                        aria-label="Dismiss error"
                       >
-                        &larr; New Upload
+                        &times;
                       </button>
                     </div>
+                  )}
+
+                  {/* Step content */}
+                  {bulkUploadStep === 'processing' && activeJobId ? (
                     <div className="glass-panel rounded-xl p-6">
-                      <BatchResultsView
-                        jobId={completedJobId}
-                        onDetectionClick={handleDetectionClick}
+                      <JobProgressTracker
+                        jobId={activeJobId}
+                        onComplete={handleJobComplete}
+                        onError={onBulkError}
                       />
                     </div>
-                  </div>
-                ) : (
-                  <div className="glass-panel rounded-xl p-6">
-                    <BulkUploadComponent
-                      onJobSubmitted={onJobSubmitted}
-                      onError={onBulkError}
-                    />
-                  </div>
-                )}
-              </div>
+                  ) : bulkUploadStep === 'results' && completedJobId ? (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                          <LayersIcon size={20} className="text-emerald-400" />
+                          Analysis Results
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => clearBulkState()}
+                          className="text-sm text-gray-400 hover:text-white transition-colors"
+                          aria-label="Start new upload"
+                        >
+                          &larr; New Upload
+                        </button>
+                      </div>
+                      <div className="glass-panel rounded-xl p-6">
+                        <BatchResultsView
+                          jobId={completedJobId}
+                          onDetectionClick={handleDetectionClick}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="glass-panel rounded-xl p-6">
+                      <BulkUploadComponent
+                        onJobSubmitted={onJobSubmitted}
+                        onError={onBulkError}
+                      />
+                    </div>
+                  )}
+                </BulkUploadStepper>
               </div>
             )}
           </div>

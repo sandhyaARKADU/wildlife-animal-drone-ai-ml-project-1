@@ -2,10 +2,12 @@
 Batch Processing API Routes
 Endpoints for bulk uploads, S3 imports, job management, and batch analysis with progress tracking
 """
+import asyncio
+
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Form, Query, BackgroundTasks
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
-from typing import Optional, List
+from typing import Optional, List, AsyncGenerator
 from datetime import datetime
 from pydantic import BaseModel
 import json
@@ -13,7 +15,10 @@ import json
 from app.database import get_db
 from app.auth_utils import get_current_user, get_optional_user, get_guest_user_id
 from app.models.user import User
-from app.services.batch.processor import BatchProcessor, get_batch_processor, BatchJobStatus
+from app.services.batch.processor import (
+    BatchProcessor, get_batch_processor, BatchJobStatus,
+    subscribe_job_events, unsubscribe_job_events,
+)
 from app.services.batch.poller import StoragePoller, get_storage_poller
 from app.services.batch.scheduler import BatchScheduler, get_batch_scheduler
 from app.utils.security import InputValidator, FileValidationError
@@ -315,6 +320,76 @@ async def submit_gdrive_import(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/azure-import")
+async def submit_azure_import(
+    storage_config_id: str = Form(...),
+    paths: str = Form(...),  # JSON array of paths
+    mission_id: Optional[str] = Form(None),
+    recursive: bool = Form(False),
+    extensions: Optional[str] = Form(None),
+    max_files: int = Form(100),
+    sensitivity: str = Form('medium'),
+    frame_interval: float = Form(1.0),
+    max_frames: int = Form(30),
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Submit Azure Blob Storage import job for async processing.
+    Returns job_id immediately for progress tracking.
+
+    Uses the same provider-agnostic processor as S3/GDrive imports.
+    """
+    try:
+        try:
+            path_list = json.loads(paths)
+            if not isinstance(path_list, list):
+                path_list = [paths]
+        except json.JSONDecodeError:
+            path_list = [paths]
+
+        ext_list = [e.strip() for e in extensions.split(',')] if extensions else None
+
+        if not mission_id:
+            mission_id = f"azure-import-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}"
+
+        user_id = current_user.id if current_user else get_guest_user_id()
+
+        analysis_options = {
+            'sensitivity': sensitivity,
+            'frame_interval': frame_interval,
+            'max_frames': max_frames
+        }
+
+        processor = get_batch_processor()
+        job_id = await processor.submit_s3_import_job(
+            db=db,
+            storage_config_id=storage_config_id,
+            paths=path_list,
+            mission_id=mission_id,
+            user_id=user_id,
+            recursive=recursive,
+            extensions=ext_list,
+            max_files=max_files,
+            analysis_options=analysis_options
+        )
+
+        return {
+            "success": True,
+            "job_id": job_id,
+            "mission_id": mission_id,
+            "storage_config_id": storage_config_id,
+            "paths": path_list,
+            "status": "queued",
+            "message": f"Azure import job submitted. Use /jobs/{job_id} to track progress."
+        }
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # ============================================================================
 # JOB MANAGEMENT ENDPOINTS
 # ============================================================================
@@ -501,6 +576,140 @@ async def cancel_job(
         "status": "cancelled",
         "message": "Job cancelled successfully"
     }
+
+
+# ============================================================================
+# RETRY ENDPOINT
+# ============================================================================
+
+class RetryRequest(BaseModel):
+    file_ids: List[str] = []
+
+
+@router.post("/jobs/{job_id}/retry")
+async def retry_failed_files(
+    job_id: str,
+    request: RetryRequest,
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Retry failed files within a batch job.
+
+    Args:
+        job_id: Batch job ID
+        file_ids: List of filenames to retry. If empty, retries all failed files.
+
+    Returns:
+        Number of files being retried
+    """
+    try:
+        processor = get_batch_processor()
+        result = await processor.retry_failed_files(
+            db=db,
+            job_id=job_id,
+            file_ids=request.file_ids if request.file_ids else None
+        )
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================================
+# SSE STREAMING ENDPOINT
+# ============================================================================
+
+@router.get("/jobs/{job_id}/stream")
+async def stream_job_progress(
+    job_id: str,
+    current_user: User = Depends(get_optional_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Server-Sent Events stream for real-time batch job progress.
+
+    Event types:
+      - job_status: overall job status change
+      - file_start: a file started processing
+      - file_complete: a file finished (includes detection preview)
+      - file_error: a file failed
+      - job_complete: job finished with summary
+      - job_error: job-level failure
+
+    The stream ends automatically when the job reaches a terminal state.
+    """
+    from app.models.batch_job import BatchJob as BatchJobModel
+
+    job = db.query(BatchJobModel).filter(BatchJobModel.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+
+    # If the job is already in a terminal state, send the final status and close.
+    if job.status in ('completed', 'failed', 'cancelled'):
+        async def _finished() -> AsyncGenerator[str, None]:
+            event = {
+                'event': 'job_complete' if job.status == 'completed' else 'job_error',
+                'status': job.status,
+                'processed_files': job.processed_files or 0,
+                'failed_files': job.failed_files or 0,
+                'detection_count': job.detection_count or 0,
+            }
+            yield f"event: {event['event']}\ndata: {json.dumps(event)}\n\n"
+
+        return StreamingResponse(
+            _finished(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    queue = subscribe_job_events(job_id)
+
+    async def _generate() -> AsyncGenerator[str, None]:
+        try:
+            # Send an initial snapshot so the client can render immediately
+            initial = {
+                'event': 'job_status',
+                'status': job.status,
+                'progress_percent': job.progress_percent or 0,
+                'total_files': job.total_files or 0,
+                'processed_files': job.processed_files or 0,
+                'failed_files': job.failed_files or 0,
+                'detection_count': job.detection_count or 0,
+                'current_file': job.current_file,
+            }
+            yield f"event: job_status\ndata: {json.dumps(initial)}\n\n"
+
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=30.0)
+                except asyncio.TimeoutError:
+                    # Keep-alive comment to prevent proxy/browser timeout
+                    yield ": keepalive\n\n"
+                    continue
+
+                event_type = event.get('event', 'message')
+                yield f"event: {event_type}\ndata: {json.dumps(event)}\n\n"
+
+                if event_type in ('job_complete', 'job_error'):
+                    break
+        finally:
+            unsubscribe_job_events(job_id, queue)
+
+    return StreamingResponse(
+        _generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 # ============================================================================

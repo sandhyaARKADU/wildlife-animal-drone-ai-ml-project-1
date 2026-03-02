@@ -9,6 +9,7 @@ import QuickStartPage from './docs/QuickStartPage';
 import FeaturesPage from './docs/FeaturesPage';
 import UserFlowsPage from './docs/UserFlowsPage';
 import SetupTestingPage from './docs/SetupTestingPage';
+import TrainingFlowPage from './docs/TrainingFlowPage';
 import { SWAGGER_URL, HEALTH_URL } from './docs/config';
 import {
   LeafIcon,
@@ -24,6 +25,7 @@ import {
   LayersIcon,
   ZapIcon,
   SettingsIcon,
+  BrainIcon,
 } from '../components/icons/Icons';
 
 const DocsPage: React.FC = () => {
@@ -37,6 +39,7 @@ const DocsPage: React.FC = () => {
     { path: '/docs/setup-testing', label: 'Setup & Testing', icon: <SettingsIcon size={18} />, description: 'Contributing & test guide' },
     { path: '/docs/features', label: 'Features', icon: <LayersIcon size={18} />, description: 'All platform features' },
     { path: '/docs/user-flows', label: 'User Flows', icon: <ZapIcon size={18} />, description: 'Diagrams & workflows' },
+    { path: '/docs/training-flow', label: 'Model Training', icon: <BrainIcon size={18} />, description: 'Training pipeline' },
     { path: '/docs/architecture', label: 'Architecture', icon: <ServerIcon size={18} />, description: 'System design' },
     { path: '/docs/api', label: 'API Reference', icon: <CodeIcon size={18} />, description: 'Endpoints & usage' },
     { path: '/docs/deployment', label: 'Deployment', icon: <ShipIcon size={18} />, description: 'Production setup' },
@@ -162,6 +165,7 @@ const DocsPage: React.FC = () => {
                   <Route path="setup-testing" element={<SetupTestingPage />} />
                   <Route path="features" element={<FeaturesPage />} />
                   <Route path="user-flows" element={<UserFlowsPage />} />
+                  <Route path="training-flow" element={<TrainingFlowPage />} />
                   <Route path="architecture" element={<ArchitecturePage />} />
                   <Route path="api" element={<APIPage />} />
                   <Route path="deployment" element={<DeploymentPage />} />

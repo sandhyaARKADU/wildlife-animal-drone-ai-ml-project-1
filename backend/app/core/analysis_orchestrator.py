@@ -462,7 +462,7 @@ class AnalysisOrchestrator:
             environment=ml_result.get('environment', {}),
             notable_features=ml_result.get('notable_features', []),
             ecological_assessment=ml_result.get('ecological_assessment', ''),
-            confidence=ml_result.get('confidence', 0.0),
+            confidence=self._resolve_confidence(ml_result),
             bounding_boxes=ml_result.get('bounding_boxes', []),
             detected_categories=ml_result.get('detected_categories', []),
             objects_count=ml_result.get('objects_count', 0),
@@ -572,7 +572,7 @@ class AnalysisOrchestrator:
                 environment=llm_result.get('environment', {}),
                 notable_features=llm_result.get('notable_features', []),
                 ecological_assessment=llm_result.get('ecological_assessment', ''),
-                confidence=llm_result.get('confidence', 0.0),
+                confidence=self._resolve_confidence(llm_result),
                 bounding_boxes=llm_result.get('bounding_boxes', []),
                 detected_categories=llm_result.get('detected_categories', []),
                 objects_count=objects_count,
@@ -786,9 +786,8 @@ class AnalysisOrchestrator:
             llm_result.get('detected_categories', [])
         ))
         
-        # Confidence: weighted average favoring LLM for scene understanding
-        ml_conf = ml_result.get('confidence', 0)
-        llm_conf = llm_result.get('confidence', 0)
+        ml_conf = self._resolve_confidence(ml_result)
+        llm_conf = self._resolve_confidence(llm_result)
         if ml_primary:
             confidence = (ml_conf * 0.6 + llm_conf * 0.4) if ml_conf > 0 else llm_conf
         else:
@@ -940,6 +939,38 @@ class AnalysisOrchestrator:
         
         return merged
     
+    @staticmethod
+    def _resolve_confidence(result: Dict) -> float:
+        """
+        Extract a meaningful confidence from an analysis result dict.  Falls
+        back through: explicit value -> avg bounding-box confidence ->
+        avg per-object confidence -> heuristic based on detection count.
+        """
+        explicit = result.get('confidence')
+        if isinstance(explicit, (int, float)) and explicit > 0:
+            return float(explicit)
+
+        bboxes = result.get('bounding_boxes', [])
+        if bboxes:
+            confs = [b.get('confidence', 0) for b in bboxes if isinstance(b.get('confidence'), (int, float)) and b.get('confidence', 0) > 0]
+            if confs:
+                return sum(confs) / len(confs)
+
+        detected_objects = result.get('detected_objects', {})
+        if isinstance(detected_objects, dict):
+            obj_confs = []
+            for v in detected_objects.values():
+                if isinstance(v, dict):
+                    c = v.get('confidence')
+                    if isinstance(c, (int, float)) and c > 0:
+                        obj_confs.append(c)
+            if obj_confs:
+                return sum(obj_confs) / len(obj_confs)
+
+        if result.get('objects_count', 0) > 0:
+            return 0.7
+        return 0.5
+
     @staticmethod
     def _normalize_detected_objects(detected: Dict) -> Dict:
         """

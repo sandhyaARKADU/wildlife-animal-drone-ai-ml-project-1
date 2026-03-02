@@ -9,6 +9,10 @@ import {
   CloudIcon,
   VideoIcon,
   TargetIcon,
+  BrainIcon,
+  LockIcon,
+  UsersIcon,
+  ServerIcon,
 } from '../icons/Icons';
 
 const features = [
@@ -27,7 +31,7 @@ const features = [
   {
     icon: UploadIcon,
     title: 'Bulk Upload',
-    description: 'Batch processing with progress tracking and cloud polling.',
+    description: 'Batch processing with SSE progress tracking and retry.',
     color: 'purple',
   },
   {
@@ -48,6 +52,30 @@ const features = [
     description: 'Zone-based monitoring, intrusion detection, people counting.',
     color: 'pink',
   },
+  {
+    icon: BrainIcon,
+    title: 'Model Training',
+    description: 'Train custom YOLO11 models on your own data with use-case presets.',
+    color: 'purple',
+  },
+  {
+    icon: LockIcon,
+    title: 'Privacy & GDPR',
+    description: 'GDPR/CCPA compliance with data export and deletion endpoints.',
+    color: 'red',
+  },
+  {
+    icon: UsersIcon,
+    title: 'Multi-Tenancy',
+    description: 'Organizations, teams, API keys, and usage quotas.',
+    color: 'blue',
+  },
+  {
+    icon: ServerIcon,
+    title: 'Self-Hosted Option',
+    description: 'Deploy on your own infrastructure with Docker or Kubernetes.',
+    color: 'slate',
+  },
 ];
 
 const colorClasses: Record<string, string> = {
@@ -57,6 +85,8 @@ const colorClasses: Record<string, string> = {
   amber: 'bg-amber-500/20 text-amber-400',
   cyan: 'bg-cyan-500/20 text-cyan-400',
   pink: 'bg-pink-500/20 text-pink-400',
+  red: 'bg-red-500/20 text-red-400',
+  slate: 'bg-slate-500/20 text-slate-400',
 };
 
 const Features: React.FC = () => {
@@ -72,7 +102,7 @@ const Features: React.FC = () => {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
           {features.map((f) => {
             const Icon = f.icon;
             return (

@@ -3,7 +3,7 @@
  * Displays analysis results from completed batch jobs
  * Grid/list view with thumbnails, filtering, export, batch summary, and rich detail modal
  */
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import batchService from '../services/batchService';
 import type { Detection, JobResults } from '../services/batchService';
@@ -29,6 +29,9 @@ import {
   ChartIcon,
   LeafIcon,
   FileTextIcon,
+  ClockIcon,
+  CheckCircleIcon,
+  RefreshIcon,
 } from './icons/Icons';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api/v1';
@@ -87,6 +90,101 @@ function getTopObjectTags(d: Detection): Array<{ name: string; count: number }> 
     .slice(0, 3);
 }
 
+/**
+ * Reusable detection card with hover zoom on thumbnails and color-coded confidence
+ */
+function DetectionCard({
+  detection,
+  onClick,
+  getConfidenceBgColor,
+}: {
+  detection: Detection;
+  onClick: (d: Detection) => void;
+  getConfidenceBgColor: (c: number) => string;
+}) {
+  const displayName = getDisplayName(detection);
+  const fname = shortFilename(detection.source_file);
+  const objectTags = getTopObjectTags(detection);
+  const thumbUrl = getThumbnailUrl(detection);
+
+  return (
+    <div
+      onClick={() => onClick(detection)}
+      className="bg-gray-800/50 border border-gray-700/50 rounded-xl overflow-hidden hover:border-emerald-500/50 transition-all cursor-pointer group flex flex-col"
+    >
+      <div className="relative aspect-video bg-gray-700/30 overflow-hidden">
+        {thumbUrl ? (
+          <img
+            src={thumbUrl}
+            alt={fname}
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
+            loading="lazy"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center">
+            {detection.frame_number !== undefined ? (
+              <VideoIcon size={32} className="text-purple-400 opacity-40" />
+            ) : (
+              <ImageIcon size={32} className="text-blue-400 opacity-40" />
+            )}
+          </div>
+        )}
+        <div className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow ${getConfidenceBgColor(detection.confidence)}`}>
+          {(detection.confidence * 100).toFixed(0)}%
+        </div>
+        {detection.frame_number !== undefined && (
+          <span className="absolute top-2 left-2 text-[10px] px-1.5 py-0.5 bg-purple-600/80 backdrop-blur-sm rounded text-white shadow">
+            Frame #{detection.frame_number}
+          </span>
+        )}
+        <div className="absolute bottom-0 inset-x-0 px-2.5 py-1.5 bg-gradient-to-t from-black/80 to-transparent">
+          <div className="flex items-center gap-1.5">
+            {detection.frame_number !== undefined ? (
+              <VideoIcon size={12} className="text-purple-300 flex-shrink-0" />
+            ) : (
+              <ImageIcon size={12} className="text-blue-300 flex-shrink-0" />
+            )}
+            <span className="text-[11px] text-gray-200 font-medium truncate">{fname}</span>
+          </div>
+        </div>
+        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+          <div className="flex items-center gap-1.5 text-white text-xs font-medium bg-emerald-600/80 px-3 py-1.5 rounded-full">
+            <EyeIcon size={14} />
+            View Details
+          </div>
+        </div>
+      </div>
+
+      <div className="p-3 flex-1 flex flex-col">
+        <h4 className="font-bold text-white text-sm leading-snug mb-1">{displayName}</h4>
+        {(detection.scene_overview || detection.scene_summary) && (
+          <p className="text-xs text-gray-400 line-clamp-2 mb-2 leading-relaxed">
+            {sanitizeText(detection.scene_overview || detection.scene_summary || '')}
+          </p>
+        )}
+        <div className="mt-auto" />
+        <div className="flex flex-wrap items-center gap-1.5 mt-2">
+          {detection.scene_classification && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-900/30 text-cyan-400 border border-cyan-500/30">
+              {detection.scene_classification}
+            </span>
+          )}
+          {objectTags.map(tag => (
+            <span key={tag.name} className="text-[10px] px-1.5 py-0.5 rounded bg-gray-700/50 text-gray-300 border border-gray-600/50">
+              {tag.name} <span className="text-white font-bold">{tag.count}</span>
+            </span>
+          ))}
+          {detection.count > 0 && objectTags.length === 0 && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-900/30 text-emerald-400 border border-emerald-500/30">
+              Objects: {detection.count}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface BatchResultsViewProps {
   jobId: string;
   onDetectionClick?: (detection: Detection) => void;
@@ -97,6 +195,7 @@ type ViewMode = 'grid' | 'list';
 type SortBy = 'confidence' | 'species' | 'timestamp' | 'filename';
 type ExportFormat = 'csv' | 'json' | 'pdf';
 type ResultTab = 'summary' | 'detections';
+type GroupMode = 'none' | 'species';
 
 interface ProgressState {
   status: string;
@@ -146,6 +245,8 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [groupMode, setGroupMode] = useState<GroupMode>('none');
+  const [retrying, setRetrying] = useState(false);
 
   // WebSocket: progress updates and refetch results on job_complete
   useEffect(() => {
@@ -314,6 +415,34 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
       categories: Array.from(allCategories).sort(),
     };
   }, [results?.detections, fileGroups]);
+
+  // Group by species for grouped view
+  const speciesGroups = useMemo(() => {
+    if (groupMode !== 'species' || !filteredDetections.length) return new Map<string, Detection[]>();
+    const groups = new Map<string, Detection[]>();
+    for (const d of filteredDetections) {
+      const key = getDisplayName(d);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(d);
+    }
+    return groups;
+  }, [filteredDetections, groupMode]);
+
+  // Server-side summary data
+  const serverSummary = results?.summary ?? null;
+  const serverStats = results?.statistics ?? null;
+  const serverCategories = results?.categories_found ?? null;
+
+  const handleRetryAllFailed = useCallback(async () => {
+    setRetrying(true);
+    try {
+      await batchService.retryFailedFiles(jobId);
+    } catch {
+      // swallow
+    } finally {
+      setRetrying(false);
+    }
+  }, [jobId]);
 
   // Export to CSV
   const exportToCSV = () => {
@@ -494,31 +623,126 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
         </div>
       )}
 
-      {/* Statistics Summary Cards */}
+      {/* Enhanced Statistics Dashboard */}
       {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
-            <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Files Analyzed</div>
-            <div className="text-2xl font-bold text-white">{stats.totalFiles}</div>
-          </div>
-          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
-            <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Detections</div>
-            <div className="text-2xl font-bold text-white">{stats.totalDetections}</div>
-          </div>
-          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
-            <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Total Objects</div>
-            <div className="text-2xl font-bold text-white">{stats.totalObjects}</div>
-          </div>
-          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
-            <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Unique Species</div>
-            <div className="text-2xl font-bold text-white">{stats.uniqueSpeciesCount}</div>
-          </div>
-          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
-            <div className="text-xs text-gray-400 uppercase tracking-wider mb-1">Avg Confidence</div>
-            <div className={`text-2xl font-bold ${getConfidenceColor(stats.avgConfidence)}`}>
-              {(stats.avgConfidence * 100).toFixed(1)}%
+        <div className="space-y-4">
+          {/* Main stats row */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1">
+                <FileTextIcon size={14} className="text-gray-400" />
+                <span className="text-xs text-gray-400 uppercase tracking-wider">Files</span>
+              </div>
+              <div className="text-2xl font-bold text-white">{stats.totalFiles}</div>
+              {serverSummary && (
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-[10px] text-blue-400">{serverSummary.image_count} img</span>
+                  <span className="text-[10px] text-purple-400">{serverSummary.video_count} vid</span>
+                </div>
+              )}
+            </div>
+            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1">
+                <TargetIcon size={14} className="text-emerald-400" />
+                <span className="text-xs text-gray-400 uppercase tracking-wider">Detections</span>
+              </div>
+              <div className="text-2xl font-bold text-white">{stats.totalDetections}</div>
+            </div>
+            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1">
+                <LeafIcon size={14} className="text-cyan-400" />
+                <span className="text-xs text-gray-400 uppercase tracking-wider">Species</span>
+              </div>
+              <div className="text-2xl font-bold text-white">
+                {serverStats?.unique_species_count ?? stats.uniqueSpeciesCount}
+              </div>
+            </div>
+            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1">
+                <ChartIcon size={14} className="text-yellow-400" />
+                <span className="text-xs text-gray-400 uppercase tracking-wider">Avg Conf.</span>
+              </div>
+              <div className={`text-2xl font-bold ${getConfidenceColor(serverStats?.avg_confidence ?? stats.avgConfidence)}`}>
+                {((serverStats?.avg_confidence ?? stats.avgConfidence) * 100).toFixed(1)}%
+              </div>
+            </div>
+            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1">
+                <CheckCircleIcon size={14} className="text-emerald-400" />
+                <span className="text-xs text-gray-400 uppercase tracking-wider">Success</span>
+              </div>
+              <div className="text-2xl font-bold text-emerald-400">
+                {serverSummary ? `${serverSummary.success_rate}%` : '100%'}
+              </div>
+            </div>
+            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1">
+                <ClockIcon size={14} className="text-gray-400" />
+                <span className="text-xs text-gray-400 uppercase tracking-wider">Time</span>
+              </div>
+              <div className="text-2xl font-bold text-white">
+                {serverSummary?.processing_time_seconds != null
+                  ? batchService.formatDuration(serverSummary.processing_time_seconds)
+                  : '-'}
+              </div>
             </div>
           </div>
+
+          {/* Confidence distribution */}
+          {serverStats?.confidence_distribution && (
+            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+              <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Confidence Distribution</h4>
+              <div className="flex items-end gap-3 h-16">
+                {(() => {
+                  const dist = serverStats.confidence_distribution;
+                  const maxVal = Math.max(dist.high, dist.medium, dist.low, 1);
+                  const bars = [
+                    { label: 'High (80%+)', value: dist.high, color: 'bg-emerald-500' },
+                    { label: 'Medium (50-80%)', value: dist.medium, color: 'bg-yellow-500' },
+                    { label: 'Low (<50%)', value: dist.low, color: 'bg-red-500' },
+                  ];
+                  return bars.map((bar) => (
+                    <div key={bar.label} className="flex-1 flex flex-col items-center gap-1">
+                      <span className="text-sm font-bold text-white">{bar.value}</span>
+                      <div className="w-full bg-gray-700/50 rounded-full overflow-hidden" style={{ height: '32px' }}>
+                        <div
+                          className={`w-full ${bar.color} rounded-full transition-all duration-500`}
+                          style={{ height: `${(bar.value / maxVal) * 100}%`, marginTop: 'auto' }}
+                        />
+                      </div>
+                      <span className="text-[10px] text-gray-500 text-center leading-tight">{bar.label}</span>
+                    </div>
+                  ));
+                })()}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Failed Files Panel */}
+      {results && (results.failed_files ?? 0) > 0 && (
+        <div className="bg-red-900/15 border border-red-500/30 rounded-xl p-5">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <AlertCircleIcon size={18} className="text-red-400" />
+              <h4 className="text-sm font-semibold text-red-300">
+                {results.failed_files} File{results.failed_files !== 1 ? 's' : ''} Failed
+              </h4>
+            </div>
+            <button
+              type="button"
+              onClick={handleRetryAllFailed}
+              disabled={retrying}
+              className="px-4 py-2 bg-red-600/40 hover:bg-red-600 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50"
+            >
+              {retrying ? <SpinnerIcon size={16} /> : <RefreshIcon size={16} />}
+              Retry All Failed
+            </button>
+          </div>
+          <p className="text-xs text-red-400/70">
+            Some files could not be processed. Click "Retry All Failed" to reprocess them.
+          </p>
         </div>
       )}
 
@@ -553,30 +777,51 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
       {/* ============================================================ */}
       {resultTab === 'summary' && (
         <div className="space-y-6">
-          {/* Top Species Bar */}
-          {stats?.topSpecies && stats.topSpecies.length > 0 && (
-            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
-              <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4">Top Detected Species / Objects</h4>
-              <div className="space-y-3">
-                {stats.topSpecies.map(([species, count]) => {
-                  const maxCount = stats.topSpecies[0][1] as number;
-                  const pct = maxCount > 0 ? ((count as number) / maxCount) * 100 : 0;
-                  return (
-                    <div key={species} className="flex items-center gap-3">
-                      <span className="text-sm text-gray-300 w-40 truncate font-medium">{species}</span>
-                      <div className="flex-1 h-3 bg-gray-700/50 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-emerald-500 to-cyan-500 rounded-full transition-all duration-500"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                      <span className="text-sm text-white font-bold w-8 text-right">{count as number}</span>
-                    </div>
-                  );
-                })}
+          {/* Top Species / Categories Bar Chart - prefer server-side data */}
+          {(() => {
+            const speciesData: Array<[string, number]> = serverCategories
+              ? Object.entries(serverCategories).sort((a, b) => b[1] - a[1]).slice(0, 10)
+              : stats?.topSpecies ?? [];
+
+            if (!speciesData.length) return null;
+
+            const maxCount = speciesData[0][1];
+
+            return (
+              <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
+                <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4">
+                  Top Detected Species / Objects
+                </h4>
+                <div className="space-y-3">
+                  {speciesData.map(([species, count]) => {
+                    const pct = maxCount > 0 ? (count / maxCount) * 100 : 0;
+                    return (
+                      <button
+                        key={species}
+                        type="button"
+                        onClick={() => {
+                          setFilterSpecies(filterSpecies === species ? '' : species);
+                          setResultTab('detections');
+                        }}
+                        className="flex items-center gap-3 w-full group hover:bg-gray-700/20 rounded-lg px-2 py-1 -mx-2 transition-colors"
+                      >
+                        <span className="text-sm text-gray-300 w-40 truncate font-medium text-left group-hover:text-emerald-400 transition-colors">
+                          {species}
+                        </span>
+                        <div className="flex-1 h-3 bg-gray-700/50 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-emerald-500 to-cyan-500 rounded-full transition-all duration-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-sm text-white font-bold w-8 text-right">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Detected Categories */}
           {stats?.categories && stats.categories.length > 0 && (
@@ -584,12 +829,21 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
               <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-3">Detected Categories Across All Files</h4>
               <div className="flex flex-wrap gap-2">
                 {stats.categories.map(cat => (
-                  <span
+                  <button
                     key={cat}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-700/50 text-gray-300 border border-gray-600/50"
+                    type="button"
+                    onClick={() => {
+                      setFilterSpecies(filterSpecies === getFriendlyName(cat) ? '' : getFriendlyName(cat));
+                      setResultTab('detections');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      filterSpecies === getFriendlyName(cat)
+                        ? 'bg-emerald-600/30 text-emerald-300 border-emerald-500/50'
+                        : 'bg-gray-700/50 text-gray-300 border-gray-600/50 hover:border-emerald-500/30'
+                    }`}
                   >
                     {getFriendlyName(cat)}
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -756,6 +1010,20 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
                 {sortAsc ? <ChevronUpIcon size={18} /> : <ChevronDownIcon size={18} />}
               </button>
 
+              {/* Group toggle */}
+              <button
+                onClick={() => setGroupMode(groupMode === 'species' ? 'none' : 'species')}
+                className={`px-3 py-2 text-sm rounded-lg border transition-colors flex items-center gap-1.5 ${
+                  groupMode === 'species'
+                    ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-400'
+                    : 'bg-gray-700 border-gray-600 text-gray-300 hover:border-emerald-500/30'
+                }`}
+                title="Group by species"
+              >
+                <LeafIcon size={14} />
+                Group
+              </button>
+
               {/* View Toggle */}
               <div className="flex rounded-lg overflow-hidden border border-gray-600">
                 <button
@@ -820,106 +1088,43 @@ const BatchResultsView: React.FC<BatchResultsViewProps> = ({
 
           {/* Grid View */}
           {viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {filteredDetections.map((detection) => {
-                const displayName = getDisplayName(detection);
-                const fname = shortFilename(detection.source_file);
-                const objectTags = getTopObjectTags(detection);
-                const thumbUrl = getThumbnailUrl(detection);
-                return (
-                  <div
-                    key={detection.id}
-                    onClick={() => handleDetectionClick(detection)}
-                    className="bg-gray-800/50 border border-gray-700/50 rounded-xl overflow-hidden hover:border-emerald-500/50 transition-all cursor-pointer group flex flex-col"
-                  >
-                    {/* Thumbnail / Preview */}
-                    <div className="relative aspect-video bg-gray-700/30 overflow-hidden">
-                      {thumbUrl ? (
-                        <img
-                          src={thumbUrl}
-                          alt={fname}
-                          className="w-full h-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          {detection.frame_number !== undefined ? (
-                            <VideoIcon size={32} className="text-purple-400 opacity-40" />
-                          ) : (
-                            <ImageIcon size={32} className="text-blue-400 opacity-40" />
-                          )}
-                        </div>
-                      )}
-                      {/* Confidence badge */}
-                      <div className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow ${getConfidenceBgColor(detection.confidence)}`}>
-                        {(detection.confidence * 100).toFixed(0)}%
+            <>
+              {/* Grouped by species */}
+              {groupMode === 'species' && speciesGroups.size > 0 ? (
+                <div className="space-y-6">
+                  {Array.from(speciesGroups.entries()).map(([species, dets]) => (
+                    <div key={species}>
+                      <div className="flex items-center gap-2 mb-3">
+                        <LeafIcon size={16} className="text-emerald-400" />
+                        <h4 className="text-sm font-semibold text-white">{species}</h4>
+                        <span className="text-xs text-gray-500">({dets.length})</span>
                       </div>
-                      {/* Frame badge */}
-                      {detection.frame_number !== undefined && (
-                        <span className="absolute top-2 left-2 text-[10px] px-1.5 py-0.5 bg-purple-600/80 backdrop-blur-sm rounded text-white shadow">
-                          Frame #{detection.frame_number}
-                        </span>
-                      )}
-                      {/* Filename overlay at bottom */}
-                      <div className="absolute bottom-0 inset-x-0 px-2.5 py-1.5 bg-gradient-to-t from-black/80 to-transparent">
-                        <div className="flex items-center gap-1.5">
-                          {detection.frame_number !== undefined ? (
-                            <VideoIcon size={12} className="text-purple-300 flex-shrink-0" />
-                          ) : (
-                            <ImageIcon size={12} className="text-blue-300 flex-shrink-0" />
-                          )}
-                          <span className="text-[11px] text-gray-200 font-medium truncate">{fname}</span>
-                        </div>
-                      </div>
-                      {/* Hover overlay */}
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                        <div className="flex items-center gap-1.5 text-white text-xs font-medium bg-emerald-600/80 px-3 py-1.5 rounded-full">
-                          <EyeIcon size={14} />
-                          View Details
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Card body */}
-                    <div className="p-3 flex-1 flex flex-col">
-                      {/* Display name */}
-                      <h4 className="font-bold text-white text-sm leading-snug mb-1">
-                        {displayName}
-                      </h4>
-
-                      {/* Scene overview snippet */}
-                      {(detection.scene_overview || detection.scene_summary) && (
-                        <p className="text-xs text-gray-400 line-clamp-2 mb-2 leading-relaxed">
-                          {sanitizeText(detection.scene_overview || detection.scene_summary || '')}
-                        </p>
-                      )}
-
-                      {/* Spacer to push tags to bottom */}
-                      <div className="mt-auto" />
-
-                      {/* Object tags + count */}
-                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                        {detection.scene_classification && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-900/30 text-cyan-400 border border-cyan-500/30">
-                            {detection.scene_classification}
-                          </span>
-                        )}
-                        {objectTags.map(tag => (
-                          <span key={tag.name} className="text-[10px] px-1.5 py-0.5 rounded bg-gray-700/50 text-gray-300 border border-gray-600/50">
-                            {tag.name} <span className="text-white font-bold">{tag.count}</span>
-                          </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                        {dets.map((detection) => (
+                          <DetectionCard
+                            key={detection.id}
+                            detection={detection}
+                            onClick={handleDetectionClick}
+                            getConfidenceBgColor={getConfidenceBgColor}
+                          />
                         ))}
-                        {detection.count > 0 && objectTags.length === 0 && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-900/30 text-emerald-400 border border-emerald-500/30">
-                            Objects: {detection.count}
-                          </span>
-                        )}
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  {filteredDetections.map((detection) => (
+                    <DetectionCard
+                      key={detection.id}
+                      detection={detection}
+                      onClick={handleDetectionClick}
+                      getConfidenceBgColor={getConfidenceBgColor}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
           ) : (
             /* List View */
             <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl overflow-hidden">

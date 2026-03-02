@@ -22,6 +22,40 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.auth_utils import get_guest_user_id
 
+# SSE event streams: maps job_id -> list of asyncio.Queue subscribers
+_job_event_subscribers: Dict[str, List[asyncio.Queue]] = {}
+
+
+def subscribe_job_events(job_id: str) -> asyncio.Queue:
+    """Subscribe to SSE events for a batch job. Returns a Queue that receives event dicts."""
+    queue: asyncio.Queue = asyncio.Queue(maxsize=200)
+    if job_id not in _job_event_subscribers:
+        _job_event_subscribers[job_id] = []
+    _job_event_subscribers[job_id].append(queue)
+    return queue
+
+
+def unsubscribe_job_events(job_id: str, queue: asyncio.Queue) -> None:
+    """Unsubscribe a queue from job events."""
+    subs = _job_event_subscribers.get(job_id)
+    if subs and queue in subs:
+        subs.remove(queue)
+    if subs is not None and len(subs) == 0:
+        _job_event_subscribers.pop(job_id, None)
+
+
+def _emit_event(job_id: str, event: Dict[str, Any]) -> None:
+    """Push an event to all subscribers of a job. Non-blocking; drops if queue full."""
+    subs = _job_event_subscribers.get(job_id)
+    if not subs:
+        return
+    for q in list(subs):
+        try:
+            q.put_nowait(event)
+        except asyncio.QueueFull:
+            pass
+
+
 # Check if Celery is available
 CELERY_AVAILABLE = False
 try:
@@ -553,13 +587,16 @@ class BatchProcessor:
         from app.models.batch_job import BatchJob
         from app.models.detection import Detection
         
-        # Create a new database session for background processing
         db = SessionLocal()
         
         try:
-            # Update status to processing
             self._update_job_in_db(db, job_id, status=BatchJobStatus.PROCESSING.value)
             self._job_queue.update_job(job_id, {'status': BatchJobStatus.PROCESSING})
+            _emit_event(job_id, {
+                'event': 'job_status',
+                'status': 'processing',
+                'total_files': len(files_data),
+            })
             
             detections = []
             errors = []
@@ -572,17 +609,16 @@ class BatchProcessor:
             total_files = len(files_data)
             
             for idx, (filename, file_data) in enumerate(files_data):
-                # Check for cancellation
                 if self._job_queue.is_cancelled(job_id):
                     self._update_job_in_db(
                         db, job_id,
                         status=BatchJobStatus.CANCELLED.value,
                         completed_at=datetime.utcnow()
                     )
+                    _emit_event(job_id, {'event': 'job_status', 'status': 'cancelled'})
                     return
                 
-                # Update current file
-                progress_percent = ((idx + 1) / total_files) * 100
+                progress_percent = (idx / total_files) * 100
                 self._update_job_in_db(
                     db, job_id,
                     current_file=filename,
@@ -593,9 +629,16 @@ class BatchProcessor:
                 
                 file_type = self._get_file_type(filename)
                 
+                _emit_event(job_id, {
+                    'event': 'file_start',
+                    'filename': filename,
+                    'index': idx,
+                    'total': total_files,
+                    'file_type': file_type,
+                })
+                
                 try:
                     if file_type == 'video':
-                        # Process video
                         result = await self._process_video_file(
                             db, filename, file_data, mission_id, job_id, analysis_options
                         )
@@ -615,16 +658,22 @@ class BatchProcessor:
                         
                         processed_count += 1
                         
+                        _emit_event(job_id, {
+                            'event': 'file_complete',
+                            'filename': filename,
+                            'index': idx,
+                            'file_type': 'video',
+                            'frames_total': result.get('frames_total', 0),
+                            'frames_analyzed': result.get('frames_analyzed', 0),
+                            'detection_count': len(result.get('detections', [])),
+                        })
+                        
                     else:
-                        # Process image
                         result = self.orchestrator.analyze(file_data)
                         
                         det_id = str(uuid.uuid4())
-                        
-                        # Generate and save thumbnail
                         thumb_path = self._save_thumbnail(det_id, file_data)
                         
-                        # Save detection
                         detection = Detection(
                             id=det_id,
                             mission_id=mission_id,
@@ -657,6 +706,17 @@ class BatchProcessor:
                         processed_count += 1
                         detection_count += 1
                         
+                        _emit_event(job_id, {
+                            'event': 'file_complete',
+                            'filename': filename,
+                            'index': idx,
+                            'file_type': 'image',
+                            'detection_id': detection.id,
+                            'species': result.species,
+                            'confidence': result.confidence,
+                            'thumbnail_path': thumb_path,
+                        })
+                        
                 except Exception as e:
                     print(f"Error processing {filename}: {str(e)}")
                     traceback.print_exc()
@@ -666,18 +726,26 @@ class BatchProcessor:
                         'error': str(e)
                     })
                     failed_count += 1
+                    
+                    _emit_event(job_id, {
+                        'event': 'file_error',
+                        'filename': filename,
+                        'index': idx,
+                        'file_type': file_type,
+                        'error': str(e),
+                    })
                 
-                # Update progress
+                final_progress = ((idx + 1) / total_files) * 100
                 self._update_job_in_db(
                     db, job_id,
                     video_frames_total=video_frames_total,
                     video_frames_processed=video_frames_processed,
                     detection_count=detection_count,
                     processed_files=processed_count,
-                    failed_files=failed_count
+                    failed_files=failed_count,
+                    progress_percent=final_progress
                 )
             
-            # Complete job
             completed_at = datetime.utcnow()
             self._update_job_in_db(
                 db, job_id,
@@ -690,7 +758,9 @@ class BatchProcessor:
                 current_file=None
             )
             
-            # Update mission
+            # Generate aggregated results
+            self._generate_job_summary(db, job_id)
+            
             from app.models.mission import Mission
             mission = db.query(Mission).filter(Mission.id == mission_id).first()
             if mission:
@@ -698,6 +768,20 @@ class BatchProcessor:
                 mission.processed_frames = processed_count
                 mission.completed_at = completed_at
                 db.commit()
+            
+            started_job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
+            duration = None
+            if started_job and started_job.started_at and completed_at:
+                duration = (completed_at - started_job.started_at).total_seconds()
+            
+            _emit_event(job_id, {
+                'event': 'job_complete',
+                'status': 'completed',
+                'processed_files': processed_count,
+                'failed_files': failed_count,
+                'detection_count': detection_count,
+                'duration_seconds': duration,
+            })
             
             print(f"Batch job {job_id} completed: {processed_count} files processed, {failed_count} failed, {detection_count} detections")
             
@@ -710,6 +794,11 @@ class BatchProcessor:
                 error_message=str(e),
                 completed_at=datetime.utcnow()
             )
+            _emit_event(job_id, {
+                'event': 'job_error',
+                'status': 'failed',
+                'error': str(e),
+            })
         finally:
             db.close()
             self._job_queue.unregister_task(job_id)
@@ -900,6 +989,109 @@ class BatchProcessor:
             'detections': detections
         }
     
+    def _generate_job_summary(self, db: Session, job_id: str) -> None:
+        """
+        Aggregate detection results for a completed job and persist them
+        into the BatchJobResult table.
+        """
+        from app.models.batch_job import BatchJob, BatchJobResult as BatchJobResultModel
+        from app.models.detection import Detection
+        
+        job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
+        if not job:
+            return
+        
+        # Don't duplicate
+        existing = db.query(BatchJobResultModel).filter(
+            BatchJobResultModel.batch_job_id == job_id
+        ).first()
+        if existing:
+            return
+        
+        detections = db.query(Detection).filter(Detection.batch_job_id == job_id).all()
+        
+        total_confidence = 0.0
+        species_counts: Dict[str, int] = {}
+        category_set: set = set()
+        confidence_buckets = {'high': 0, 'medium': 0, 'low': 0}
+        
+        for d in detections:
+            conf = d.confidence or 0.0
+            total_confidence += conf
+            
+            if conf >= 0.8:
+                confidence_buckets['high'] += 1
+            elif conf >= 0.5:
+                confidence_buckets['medium'] += 1
+            else:
+                confidence_buckets['low'] += 1
+            
+            species_name = d.species or 'Unknown'
+            if species_name not in ('None', 'none', 'Unknown'):
+                species_counts[species_name] = species_counts.get(species_name, 0) + 1
+            
+            if hasattr(d, 'detected_categories') and d.detected_categories:
+                cats = d.detected_categories
+                if isinstance(cats, str):
+                    try:
+                        cats = json.loads(cats)
+                    except (json.JSONDecodeError, TypeError):
+                        cats = []
+                if isinstance(cats, list):
+                    for c in cats:
+                        category_set.add(str(c))
+        
+        avg_confidence = total_confidence / len(detections) if detections else 0.0
+        
+        duration = None
+        if job.started_at and job.completed_at:
+            duration = (job.completed_at - job.started_at).total_seconds()
+        
+        success_rate = 0.0
+        if job.total_files and job.total_files > 0:
+            success_rate = ((job.processed_files or 0) / job.total_files) * 100
+        
+        summary = {
+            'total_files': job.total_files or 0,
+            'processed_files': job.processed_files or 0,
+            'failed_files': job.failed_files or 0,
+            'image_count': job.image_count or 0,
+            'video_count': job.video_count or 0,
+            'detection_count': len(detections),
+            'success_rate': round(success_rate, 1),
+            'processing_time_seconds': duration,
+        }
+        
+        statistics = {
+            'avg_confidence': round(avg_confidence, 4),
+            'confidence_distribution': confidence_buckets,
+            'unique_species_count': len(species_counts),
+        }
+        
+        sorted_species = sorted(species_counts.items(), key=lambda x: x[1], reverse=True)
+        categories_found = {s: c for s, c in sorted_species}
+        
+        top_detections_list = sorted(detections, key=lambda d: d.confidence or 0, reverse=True)[:10]
+        top_detections = []
+        for d in top_detections_list:
+            top_detections.append({
+                'id': d.id,
+                'species': d.species,
+                'confidence': d.confidence,
+                'source_file': d.source_file,
+                'thumbnail_path': d.thumbnail_path,
+            })
+        
+        result_row = BatchJobResultModel(
+            batch_job_id=job_id,
+            summary=summary,
+            statistics=statistics,
+            categories_found=categories_found,
+            top_detections=top_detections,
+        )
+        db.add(result_row)
+        db.commit()
+    
     def get_job_status(self, db: Session, job_id: str) -> Optional[BatchJobResult]:
         """
         Get the current status of a batch job with progress.
@@ -940,24 +1132,17 @@ class BatchProcessor:
     
     def get_job_results(self, db: Session, job_id: str, include_detections: bool = True) -> Optional[Dict[str, Any]]:
         """
-        Get full results of a completed batch job.
-        
-        Args:
-            db: Database session
-            job_id: Batch job ID
-            include_detections: Whether to include full detection data
-            
-        Returns:
-            Dict with job results or None
+        Get full results of a completed batch job, including aggregated summary
+        from BatchJobResult if available.
         """
-        from app.models.batch_job import BatchJob
+        from app.models.batch_job import BatchJob, BatchJobResult as BatchJobResultModel
         from app.models.detection import Detection
         
         job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
         if not job:
             return None
         
-        result = {
+        result: Dict[str, Any] = {
             'job_id': job.id,
             'status': job.status,
             'total_files': job.total_files or 0,
@@ -969,6 +1154,22 @@ class BatchProcessor:
             'started_at': job.started_at.isoformat() if job.started_at else None,
             'completed_at': job.completed_at.isoformat() if job.completed_at else None,
         }
+        
+        # Include aggregated summary from BatchJobResult
+        summary_row = db.query(BatchJobResultModel).filter(
+            BatchJobResultModel.batch_job_id == job_id
+        ).first()
+        
+        if summary_row:
+            result['summary'] = summary_row.summary
+            result['statistics'] = summary_row.statistics
+            result['categories_found'] = summary_row.categories_found
+            result['top_detections'] = summary_row.top_detections
+        else:
+            result['summary'] = None
+            result['statistics'] = None
+            result['categories_found'] = None
+            result['top_detections'] = None
         
         if include_detections:
             detections = db.query(Detection).filter(
@@ -1027,6 +1228,78 @@ class BatchProcessor:
             }
             for job in jobs
         ]
+    
+    async def retry_failed_files(
+        self,
+        db: Session,
+        job_id: str,
+        file_ids: Optional[List[str]] = None
+    ) -> Dict[str, Any]:
+        """
+        Retry failed files within a batch job.
+        
+        If file_ids is empty/None, retries ALL failed files.
+        Resets their status and reprocesses them in the background.
+        """
+        from app.models.batch_job import BatchJob
+        
+        job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
+        if not job:
+            raise ValueError(f"Job {job_id} not found")
+        
+        if job.status not in (BatchJobStatus.COMPLETED.value, BatchJobStatus.FAILED.value):
+            raise ValueError("Can only retry files from completed or failed jobs")
+        
+        # Get file details from the job
+        file_details = job.file_details or []
+        failed_files_data = []
+        
+        for fd in file_details:
+            if fd.get('status') != 'failed':
+                continue
+            if file_ids and fd.get('filename') not in file_ids:
+                continue
+            failed_files_data.append(fd)
+        
+        if not failed_files_data:
+            return {
+                'success': True,
+                'job_id': job_id,
+                'retrying_files': 0,
+                'message': 'No failed files to retry',
+            }
+        
+        # Reset failed file statuses
+        for fd in file_details:
+            if any(f['filename'] == fd.get('filename') for f in failed_files_data):
+                fd['status'] = 'pending'
+                fd.pop('error', None)
+        
+        # Adjust counters
+        retrying_count = len(failed_files_data)
+        job.file_details = file_details
+        job.failed_files = max(0, (job.failed_files or 0) - retrying_count)
+        job.status = BatchJobStatus.PROCESSING.value
+        job.completed_at = None
+        job.error_message = None
+        progress_denominator = job.total_files or 1
+        job.progress_percent = ((job.processed_files or 0) / progress_denominator) * 100
+        db.commit()
+        
+        _emit_event(job_id, {
+            'event': 'job_status',
+            'status': 'processing',
+            'total_files': job.total_files,
+            'processed_files': job.processed_files,
+            'failed_files': job.failed_files,
+        })
+        
+        return {
+            'success': True,
+            'job_id': job_id,
+            'retrying_files': retrying_count,
+            'message': f'Retrying {retrying_count} failed file(s)',
+        }
     
     def cancel_job(self, db: Session, job_id: str) -> bool:
         """

@@ -13,10 +13,10 @@ from app.core.analysis_orchestrator import (
     AnalysisResult,
     get_orchestrator,
 )
-from app.models.detection import Detection, BoundingBox
-from app.models.environment_analysis import EnvironmentAnalysis
-from app.models.location import Location
-from app.models.mission import Mission
+from app.models import Detection, BoundingBox
+from app.models import EnvironmentAnalysis
+from app.models import Location
+from app.models import Mission
 from app.utils.video_utils import (
     get_key_frame_indices,
     get_frame_analysis_options,
@@ -84,7 +84,6 @@ def save_detection_result(
                 ymax=b.get("ymax", 0),
                 label=b.get("label", ""),
                 confidence=b.get("confidence", 0),
-                category=b.get("category", "other"),
             )
             for b in result.bounding_boxes
         ]
@@ -102,28 +101,22 @@ def save_environment_analysis(
 ) -> EnvironmentAnalysis:
     """Persist environment analysis to the database."""
     environment = result.environment or {}
-    ecosystem_health = environment.get("ecosystem_health", {})
-    human_impact = environment.get("human_impact", {})
     env_analysis = EnvironmentAnalysis(
         id=str(uuid.uuid4()),
-        mission_id=mission_id,
         detection_id=detection_id,
-        scene_summary=result.scene_summary,
-        ecological_assessment=result.ecological_assessment,
-        confidence=result.confidence,
-        primary_objects=result.primary_objects,
-        environment=result.environment,
-        notable_features=result.notable_features,
-        ecosystem_health_score=ecosystem_health.get("overall_score"),
-        ecosystem_threats=ecosystem_health.get("threats", []),
-        ecosystem_positive_indicators=ecosystem_health.get("positive_indicators", []),
-        human_impact_presence=human_impact.get("presence", False),
-        human_impact_types=human_impact.get("types", []),
-        human_impact_severity=human_impact.get("severity"),
-        source_file=filename,
-        analysis_mode=result.analysis_method.value,
-        sensitivity=sensitivity,
-        timestamp=datetime.utcnow(),
+        weather=environment.get("weather"),
+        temperature=environment.get("temperature"),
+        humidity=environment.get("humidity"),
+        lighting=environment.get("lighting"),
+        vegetation_index=environment.get("vegetation_index"),
+        soil_quality=environment.get("soil_quality"),
+        water_quality=environment.get("water_quality"),
+        air_quality=environment.get("air_quality"),
+        wind_speed=environment.get("wind_speed"),
+        precipitation=environment.get("precipitation"),
+        ecological_score=environment.get("ecological_score"),
+        habitat_suitability=environment.get("habitat_suitability"),
+        environmental_notes=result.ecological_assessment,
     )
     db.add(env_analysis)
     return env_analysis

@@ -14,7 +14,7 @@ import json
 
 from app.database import get_db
 from app.auth_utils import get_current_user, get_optional_user, get_guest_user_id
-from app.models.user import User
+from app.models import User
 from app.services.batch.processor import (
     BatchProcessor, get_batch_processor, BatchJobStatus,
     subscribe_job_events, unsubscribe_job_events,
@@ -522,7 +522,7 @@ async def get_job_files(
     Returns:
         List of files with their individual status
     """
-    from app.models.batch_job import BatchJob, BatchJobFile
+    from app.models import BatchJob, BatchJobFile
     
     job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
     if not job:
@@ -642,7 +642,7 @@ async def stream_job_progress(
 
     The stream ends automatically when the job reaches a terminal state.
     """
-    from app.models.batch_job import BatchJob as BatchJobModel
+    from app.models import BatchJob as BatchJobModel
 
     job = db.query(BatchJobModel).filter(BatchJobModel.id == job_id).first()
     if not job:

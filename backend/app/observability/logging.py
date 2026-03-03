@@ -5,6 +5,7 @@ Uses structlog for consistent, queryable logs
 import os
 import sys
 import logging
+import json
 from typing import Optional
 from datetime import datetime
 
@@ -131,11 +132,32 @@ def get_logger(name: str = None):
     
     Returns:
         Logger instance (structlog or standard logging)
+        
+    Note: For standard logging, we wrap the logger to handle keyword arguments properly
     """
     if STRUCTLOG_AVAILABLE:
         return structlog.get_logger(name or "ecoscan")
     else:
-        return logging.getLogger(name or "ecoscan")
+        logger = logging.getLogger(name or "ecoscan")
+        
+        # Create a wrapper class to handle keyword arguments for all logger methods
+        class WrappedLogger:
+            def __init__(self, logger):
+                self.logger = logger
+                
+            def __getattr__(self, name):
+                # Get the original logger method
+                attr = getattr(self.logger, name)
+                
+                def wrapper(msg, *args, **kwargs):
+                    if kwargs:
+                        # If there are keyword arguments, convert them to JSON string
+                        msg = f"{msg} - {json.dumps(kwargs)}"
+                    return attr(msg, *args)
+                
+                return wrapper
+                
+        return WrappedLogger(logger)
 
 
 class LogContext:

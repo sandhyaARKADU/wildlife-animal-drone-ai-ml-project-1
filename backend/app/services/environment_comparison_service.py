@@ -161,12 +161,12 @@ class ComparisonResult:
             "image2": self._image_to_dict(self.image2_analysis),
             "changes": [
                 {
-                    "type": change.type.value,
+                    "type": change.type,
                     "category": change.category,
                     "description": change.description,
                     "before_value": change.before_value,
                     "after_value": change.after_value,
-                    "severity": change.severity.value,
+                    "severity": change.severity,
                     "confidence": change.confidence,
                     "location": change.location,
                 }

@@ -620,10 +620,7 @@ Provide a detailed analysis including:
                 "scene_brief": {"type": "string"},
                 "scene_classification": {"type": "string"},
                 "scene_summary": {"type": "string"},
-                "high_confidence_counts": {
-                    "type": "object",
-                    "additionalProperties": {"type": "integer"}
-                },
+                "high_confidence_counts": {"type": "object"},
                 "primary_objects": {
                     "type": "object",
                     "properties": {

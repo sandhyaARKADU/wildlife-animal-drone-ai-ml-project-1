@@ -45,8 +45,8 @@ class ReportEngine:
         Returns:
             Dict with report metadata and file path
         """
-        from app.models.batch_job import BatchJob
-        from app.models.detection import Detection
+        from app.models import BatchJob
+        from app.models import Detection
         
         # Get batch job and detections
         job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
@@ -110,8 +110,8 @@ class ReportEngine:
         Returns:
             Tuple of (bytes, content_type, filename)
         """
-        from app.models.batch_job import BatchJob
-        from app.models.detection import Detection
+        from app.models import BatchJob
+        from app.models import Detection
         
         job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
         if not job:

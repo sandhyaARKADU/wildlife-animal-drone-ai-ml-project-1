@@ -11,8 +11,8 @@ import re
 
 from app.database import get_db
 from app.auth_utils import get_current_user, require_role
-from app.models.user import User
-from app.models.organization import (
+from app.models import User
+from app.models import (
     Organization, 
     OrganizationMember, 
     APIKey, 

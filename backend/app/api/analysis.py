@@ -10,11 +10,11 @@ import uuid
 
 from app.database import get_db
 from app.auth_utils import get_current_user, get_optional_user, get_guest_user_id
-from app.models.user import User
-from app.models.detection import Detection, BoundingBox
-from app.models.mission import Mission
-from app.models.location import Location
-from app.models.environment_analysis import EnvironmentAnalysis
+from app.models import User
+from app.models import Detection, BoundingBox
+from app.models import Mission
+from app.models import Location
+from app.models import EnvironmentAnalysis
 from app.core.analysis_orchestrator import (
     AnalysisOrchestrator, 
     AnalysisOptions, 

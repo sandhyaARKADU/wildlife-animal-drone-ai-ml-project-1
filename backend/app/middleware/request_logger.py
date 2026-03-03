@@ -129,7 +129,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             
             # Add error info if present
             if error:
-                response_log["error"] = error[:200]
+                response_log["error_message"] = error[:200]
             
             # Check for slow requests
             if duration_ms > self.slow_request_threshold_ms:
@@ -170,9 +170,19 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             log_method(message, **kwargs)
         else:
             # Fallback to standard logging
+            # Handle the case where logger methods (like error() and warning()) don't accept keyword arguments
+            log_entry = f"{message} - {json.dumps(kwargs)}"
             import logging
-            log_method = getattr(self.logger, level)
-            log_method(f"{message} - {json.dumps(kwargs)}")
+            if level == "error":
+                self.logger.error(log_entry)
+            elif level == "warning":
+                self.logger.warning(log_entry)
+            elif level == "debug":
+                self.logger.debug(log_entry)
+            elif level == "critical":
+                self.logger.critical(log_entry)
+            else:
+                self.logger.info(log_entry)
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):

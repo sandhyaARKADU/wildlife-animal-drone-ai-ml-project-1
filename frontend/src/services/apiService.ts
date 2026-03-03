@@ -327,7 +327,9 @@ class ApiServiceClass {
    * Generic POST request with FormData
    */
   async postForm<T>(endpoint: string, formData: FormData): Promise<T> {
-    const response = await fetch(`${this.baseUrl}${endpoint}`, {
+    const url = `${this.baseUrl}${endpoint}`;
+    console.log('API Request URL:', url);
+    const response = await fetch(url, {
       method: 'POST',
       body: formData,
       credentials: 'include',

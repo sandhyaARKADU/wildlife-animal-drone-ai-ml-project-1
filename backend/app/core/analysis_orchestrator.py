@@ -515,14 +515,15 @@ class AnalysisOrchestrator:
                     provider_used = fallback_result.get("provider", "fallback")
                     logger.info("llm_fallback_success", provider=provider_used)
                 else:
-                    raise AnalysisError(f"Multi-provider LLM failed: {fallback_result.get('error')}")
-            except AnalysisError:
-                raise
+                    logger.warning("multi_provider_llm_failed", error=fallback_result.get("error"))
+                    llm_result = None
             except Exception as e:
-                raise AnalysisError(f"All LLM providers failed: {str(e)}")
+                logger.warning("all_llm_providers_failed", error=str(e))
+                llm_result = None
         
         if llm_result is None:
-            raise AnalysisError("No LLM service available. Check API key configuration.")
+            logger.warning("llm_all_failed_fallback_to_ml")
+            return self._analyze_ml(image_data, options)
         
         try:
             

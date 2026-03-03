@@ -52,6 +52,7 @@ interface ComparisonResult {
 }
 
 const EnvironmentComparison: React.FC = () => {
+  console.log('EnvironmentComparison component rendered');
   const [file1, setFile1] = useState<File | null>(null);
   const [file2, setFile2] = useState<File | null>(null);
   const [preview1, setPreview1] = useState<string>('');

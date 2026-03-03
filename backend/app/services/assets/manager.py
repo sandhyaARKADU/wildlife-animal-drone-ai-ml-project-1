@@ -90,7 +90,7 @@ class AssetManager:
         Returns:
             AssetInfo with saved asset details
         """
-        from app.models.media_asset import MediaAsset
+        from app.models import MediaAsset
         
         # Generate asset ID
         asset_id = str(uuid.uuid4())
@@ -174,7 +174,7 @@ class AssetManager:
         Returns:
             AssetInfo or None if not found
         """
-        from app.models.media_asset import MediaAsset
+        from app.models import MediaAsset
         
         asset = db.query(MediaAsset).filter(MediaAsset.id == asset_id).first()
         if not asset:
@@ -231,7 +231,7 @@ class AssetManager:
         Returns:
             True if deleted, False if not found
         """
-        from app.models.media_asset import MediaAsset
+        from app.models import MediaAsset
         
         asset = db.query(MediaAsset).filter(MediaAsset.id == asset_id).first()
         if not asset:
@@ -270,7 +270,7 @@ class AssetManager:
         Returns:
             List of AssetInfo objects
         """
-        from app.models.media_asset import MediaAsset
+        from app.models import MediaAsset
         
         query = db.query(MediaAsset)
         

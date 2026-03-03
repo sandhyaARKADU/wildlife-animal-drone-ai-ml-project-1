@@ -48,10 +48,10 @@ class PersistenceService:
             Dictionary with saved analysis data
         """
         try:
-            from app.models.environment_analysis import EnvironmentAnalysis
-            from app.models.detection import Detection, BoundingBox
-            from app.models.location import Location
-            from app.models.mission import Mission
+            from app.models import EnvironmentAnalysis
+            from app.models import Detection, BoundingBox
+            from app.models import Location
+            from app.models import Mission
             
             # Get or create mission
             mission = self.db.query(Mission).filter(Mission.id == mission_id).first()
@@ -112,27 +112,7 @@ class PersistenceService:
             # Create environment analysis
             env_analysis = EnvironmentAnalysis(
                 id=str(uuid.uuid4()),
-                mission_id=mission_id,
-                detection_id=detection.id,
-                scene_summary=detection_result.scene_summary,
-                ecological_assessment=detection_result.ecological_assessment,
-                confidence=detection_result.confidence,
-                primary_objects=detection_result.primary_objects,
-                environment=detection_result.environment,
-                notable_features=detection_result.notable_features,
-                ecosystem_health_score=ecosystem_health.get('overall_score'),
-                ecosystem_threats=ecosystem_health.get('threats', []),
-                ecosystem_positive_indicators=ecosystem_health.get('positive_indicators', []),
-                human_impact_presence=human_impact.get('presence', False),
-                human_impact_types=human_impact.get('types', []),
-                human_impact_severity=human_impact.get('severity'),
-                source_file=source_file,
-                storage_source=storage_source,
-                storage_file_path=storage_file_path,
-                frame_number=frame_number,
-                analysis_mode=analysis_mode,
-                sensitivity=sensitivity,
-                timestamp=detection_result.timestamp or datetime.utcnow()
+                detection_id=detection.id
             )
             
             self.db.add(env_analysis)
@@ -142,13 +122,12 @@ class PersistenceService:
                 bbox = BoundingBox(
                     id=str(uuid.uuid4()),
                     detection_id=detection.id,
-                    xmin=box_data.get('xmin', 0),
-                    ymin=box_data.get('ymin', 0),
-                    xmax=box_data.get('xmax', 0),
-                    ymax=box_data.get('ymax', 0),
-                    label=truncate(box_data.get('label', ''), 100),
+                    x=box_data.get('xmin', 0),
+                    y=box_data.get('ymin', 0),
+                    width=box_data.get('xmax', 0) - box_data.get('xmin', 0),
+                    height=box_data.get('ymax', 0) - box_data.get('ymin', 0),
+                    object_class=truncate(box_data.get('label', ''), 100),
                     confidence=box_data.get('confidence', 0),
-                    category=truncate(box_data.get('category', ''), 50)
                 )
                 self.db.add(bbox)
             
@@ -190,7 +169,7 @@ class PersistenceService:
             Dictionary with saved comparison data
         """
         try:
-            from app.models.environment_analysis import EnvironmentAnalysis, EnvironmentComparison
+            from app.models import EnvironmentAnalysis, EnvironmentComparison
             
             # Generate mission ID if not provided
             if not mission_id:
@@ -274,7 +253,7 @@ class PersistenceService:
             True if successful
         """
         try:
-            from app.models.environment_analysis import EnvironmentAnalysis
+            from app.models import EnvironmentAnalysis
             
             analysis = self.db.query(EnvironmentAnalysis).filter(
                 EnvironmentAnalysis.id == analysis_id
@@ -312,12 +291,14 @@ class PersistenceService:
             List of analysis dictionaries
         """
         try:
-            from app.models.environment_analysis import EnvironmentAnalysis
+            from app.models import EnvironmentAnalysis
             
             query = self.db.query(EnvironmentAnalysis)
             
             if mission_id:
-                query = query.filter(EnvironmentAnalysis.mission_id == mission_id)
+                from app.models import Detection
+                query = query.join(Detection, EnvironmentAnalysis.detection_id == Detection.id)\
+                            .filter(Detection.mission_id == mission_id)
             
             analyses = query.order_by(
                 EnvironmentAnalysis.timestamp.desc()
@@ -346,7 +327,7 @@ class PersistenceService:
             List of comparison dictionaries
         """
         try:
-            from app.models.environment_analysis import EnvironmentComparison
+            from app.models import EnvironmentComparison
             
             query = self.db.query(EnvironmentComparison)
             

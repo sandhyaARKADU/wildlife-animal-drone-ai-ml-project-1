@@ -9,10 +9,10 @@ from datetime import datetime
 
 from app.database import get_db
 from app.auth_utils import get_current_user, get_optional_user, get_guest_user_id
-from app.models.user import User
-from app.models.detection import Detection, BoundingBox
-from app.models.mission import Mission
-from app.models.location import Location
+from app.models import User
+from app.models import Detection, BoundingBox
+from app.models import Mission
+from app.models import Location
 from app.services.ai_service import AIService, AnalysisOptions
 from app.services.environment_comparison_service import EnvironmentComparisonService
 from app.services.persistence_service import PersistenceService
@@ -100,11 +100,11 @@ async def analyze_environment_image(
         for box_data in result.bounding_boxes:
             bbox = BoundingBox(
                 detection_id=detection.id,
-                xmin=box_data['xmin'],
-                ymin=box_data['ymin'],
-                xmax=box_data['xmax'],
-                ymax=box_data['ymax'],
-                label=box_data['label'],
+                x=box_data['xmin'],
+                y=box_data['ymin'],
+                width=box_data['xmax'] - box_data['xmin'],
+                height=box_data['ymax'] - box_data['ymin'],
+                object_class=box_data['label'],
                 confidence=box_data['confidence']
             )
             db.add(bbox)

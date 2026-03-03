@@ -181,7 +181,7 @@ async def get_current_user(
         )
     
     # Import here to avoid circular imports
-    from app.models.user import User
+    from app.models import User
     
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
@@ -263,7 +263,7 @@ async def get_optional_user(
     if not token:
         # Test user only when explicitly enabled (never use DEBUG alone)
         if getattr(settings, 'ENABLE_TEST_USER', False):
-            from app.models.user import User
+            from app.models import User
             try:
                 test_user = db.query(User).filter(User.email == 'test@test.com').first()
                 if not test_user:
@@ -293,7 +293,7 @@ async def get_optional_user(
         if user_id is None:
             return None
         
-        from app.models.user import User
+        from app.models import User
         user = db.query(User).filter(User.id == user_id).first()
         return user
     except Exception:

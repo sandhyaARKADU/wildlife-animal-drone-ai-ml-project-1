@@ -63,7 +63,7 @@ class StoragePoller:
         Returns:
             PollResult with processing summary
         """
-        from app.models.storage_config import StorageConfig
+        from app.models import StorageConfig
         
         poll_time = datetime.utcnow()
         errors = []
@@ -170,7 +170,7 @@ class StoragePoller:
         Returns:
             List of PollResult for each storage
         """
-        from app.models.storage_config import StorageConfig
+        from app.models import StorageConfig
         
         # Get all active storage configs with polling enabled
         storage_configs = db.query(StorageConfig).filter(

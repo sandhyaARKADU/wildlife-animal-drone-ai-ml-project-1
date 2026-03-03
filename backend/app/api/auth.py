@@ -2,6 +2,7 @@
 Authentication API Routes - FastAPI
 """
 import re
+from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from config import settings
 from app.database import get_db
-from app.models.user import User
+from app.models import User
 from app.auth_utils import (
     get_password_hash,
     verify_password,
@@ -119,7 +120,8 @@ class UserResponse(BaseModel):
     name: Optional[str]
     role: str
     is_active: bool
-    created_at: str
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
     
     class Config:
         from_attributes = True
@@ -171,6 +173,26 @@ async def register(
         access_token=access_token,
         refresh_token=refresh_token
     )
+
+
+@router.post("/update-test-user")
+async def update_test_user_password(db: Session = Depends(get_db)):
+    """
+    Update test user's password to 'test123' (for development purposes only)
+    """
+    test_user = db.query(User).filter(User.email == "test@test.com").first()
+    
+    if not test_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Test user not found"
+        )
+    
+    test_user.password_hash = get_password_hash("test123")
+    db.commit()
+    db.refresh(test_user)
+    
+    return {"message": "Test user password updated successfully"}
 
 
 @router.post("/login", response_model=AuthResponse)

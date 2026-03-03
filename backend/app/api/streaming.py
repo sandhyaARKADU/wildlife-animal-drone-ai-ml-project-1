@@ -19,9 +19,9 @@ from app.auth_utils import get_optional_user, get_guest_user_id
 from app.observability.logging import get_logger
 
 logger = get_logger(__name__)
-from app.models.user import User
-from app.models.mission import Mission
-from app.models.detection import Detection, BoundingBox
+from app.models import User
+from app.models import Mission
+from app.models import Detection, BoundingBox
 from app.core.analysis_orchestrator import AnalysisOrchestrator, get_orchestrator
 from app.utils.security import InputValidator, FileValidationError
 from app.utils.video_utils import (

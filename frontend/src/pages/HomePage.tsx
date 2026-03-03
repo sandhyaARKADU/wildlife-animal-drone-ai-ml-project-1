@@ -140,7 +140,10 @@ const HomePage: React.FC = () => {
                       aria-controls={`panel-${item.id}`}
                       id={`tab-${item.id}`}
                       tabIndex={currentView === item.id ? 0 : -1}
-                      onClick={() => setCurrentView(item.id)}
+                      onClick={() => {
+                        console.log('Tab clicked:', item.id);
+                        setCurrentView(item.id);
+                      }}
                       className={`tab-item flex items-center gap-2 flex-shrink-0 ${currentView === item.id ? 'active' : ''}`}
                     >
                       {item.icon}

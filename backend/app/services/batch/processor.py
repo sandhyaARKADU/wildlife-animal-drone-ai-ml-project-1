@@ -299,7 +299,7 @@ class BatchProcessor:
         **kwargs
     ):
         """Update batch job record in database."""
-        from app.models.batch_job import BatchJob
+        from app.models import BatchJob
         
         job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
         if job:
@@ -332,8 +332,8 @@ class BatchProcessor:
             job_id for tracking
         """
         user_id = user_id or get_guest_user_id()
-        from app.models.batch_job import BatchJob
-        from app.models.mission import Mission
+        from app.models import BatchJob
+        from app.models import Mission
         
         job_id = str(uuid.uuid4())
         started_at = datetime.utcnow()
@@ -373,6 +373,7 @@ class BatchProcessor:
         batch_job = BatchJob(
             id=job_id,
             mission_id=mission_id,
+            name=f"Batch Job {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')}",
             status=BatchJobStatus.QUEUED.value,
             source_type=source_type,
             total_files=len(supported_files),
@@ -380,7 +381,7 @@ class BatchProcessor:
             video_count=video_count,
             started_at=started_at,
             created_by=user_id,
-            analysis_options=json.dumps(analysis_options) if analysis_options else None
+            analysis_options=analysis_options if analysis_options else None
         )
         db.add(batch_job)
         db.commit()
@@ -475,9 +476,9 @@ class BatchProcessor:
             job_id for tracking
         """
         user_id = user_id or get_guest_user_id()
-        from app.models.batch_job import BatchJob
-        from app.models.storage_config import StorageConfig
-        from app.models.mission import Mission
+        from app.models import BatchJob
+        from app.models import StorageConfig
+        from app.models import Mission
         
         job_id = str(uuid.uuid4())
         started_at = datetime.utcnow()
@@ -514,13 +515,14 @@ class BatchProcessor:
             id=job_id,
             mission_id=mission_id,
             storage_config_id=storage_config_id,
+            name=f"S3 Import Job {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')}",
             status=BatchJobStatus.QUEUED.value,
             source_type='s3_import',
             storage_path=json.dumps(paths),
-            config_extensions=','.join(extensions) if extensions else None,
+            config_extensions=extensions if extensions else None,
             started_at=started_at,
             created_by=user_id,
-            analysis_options=json.dumps(analysis_options) if analysis_options else None
+            analysis_options=analysis_options if analysis_options else None
         )
         db.add(batch_job)
         db.commit()
@@ -584,8 +586,8 @@ class BatchProcessor:
         analysis_options: Optional[Dict[str, Any]] = None
     ):
         """Background task to process uploaded files."""
-        from app.models.batch_job import BatchJob
-        from app.models.detection import Detection
+        from app.models import BatchJob
+        from app.models import Detection
         
         db = SessionLocal()
         
@@ -747,12 +749,14 @@ class BatchProcessor:
                 )
             
             completed_at = datetime.utcnow()
+            # Update with actual detection count from database
+            actual_detection_count = db.query(Detection).filter(Detection.batch_job_id == job_id).count()
             self._update_job_in_db(
                 db, job_id,
                 status=BatchJobStatus.COMPLETED.value,
                 processed_files=processed_count,
                 failed_files=failed_count,
-                detection_count=detection_count,
+                detection_count=actual_detection_count,
                 progress_percent=100.0,
                 completed_at=completed_at,
                 current_file=None
@@ -761,7 +765,7 @@ class BatchProcessor:
             # Generate aggregated results
             self._generate_job_summary(db, job_id)
             
-            from app.models.mission import Mission
+            from app.models import Mission
             mission = db.query(Mission).filter(Mission.id == mission_id).first()
             if mission:
                 mission.status = 'completed'
@@ -815,7 +819,7 @@ class BatchProcessor:
         analysis_options: Optional[Dict[str, Any]]
     ):
         """Background task to process S3 import."""
-        from app.models.storage_config import StorageConfig
+        from app.models import StorageConfig
         
         # Create a new database session for background processing
         db = SessionLocal()
@@ -914,7 +918,7 @@ class BatchProcessor:
         analysis_options: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """Process a video file, extracting and analyzing frames."""
-        from app.models.detection import Detection
+        from app.models import Detection
         
         options = analysis_options or {}
         interval = options.get('frame_interval', 1.0)
@@ -994,8 +998,8 @@ class BatchProcessor:
         Aggregate detection results for a completed job and persist them
         into the BatchJobResult table.
         """
-        from app.models.batch_job import BatchJob, BatchJobResult as BatchJobResultModel
-        from app.models.detection import Detection
+        from app.models import BatchJob, BatchJobResult as BatchJobResultModel
+        from app.models import Detection
         
         job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
         if not job:
@@ -1009,6 +1013,9 @@ class BatchProcessor:
             return
         
         detections = db.query(Detection).filter(Detection.batch_job_id == job_id).all()
+        
+        # Update the BatchJob with detection count
+        job.detection_count = len(detections)
         
         total_confidence = 0.0
         species_counts: Dict[str, int] = {}
@@ -1103,7 +1110,7 @@ class BatchProcessor:
         Returns:
             BatchJobResult with current progress or None if not found
         """
-        from app.models.batch_job import BatchJob
+        from app.models import BatchJob
         
         job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
         if not job:
@@ -1135,8 +1142,8 @@ class BatchProcessor:
         Get full results of a completed batch job, including aggregated summary
         from BatchJobResult if available.
         """
-        from app.models.batch_job import BatchJob, BatchJobResult as BatchJobResultModel
-        from app.models.detection import Detection
+        from app.models import BatchJob, BatchJobResult as BatchJobResultModel
+        from app.models import Detection
         
         job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
         if not job:
@@ -1201,7 +1208,7 @@ class BatchProcessor:
         Returns:
             List of job summaries
         """
-        from app.models.batch_job import BatchJob
+        from app.models import BatchJob
         
         query = db.query(BatchJob)
         
@@ -1241,7 +1248,7 @@ class BatchProcessor:
         If file_ids is empty/None, retries ALL failed files.
         Resets their status and reprocesses them in the background.
         """
-        from app.models.batch_job import BatchJob
+        from app.models import BatchJob
         
         job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
         if not job:
@@ -1312,7 +1319,7 @@ class BatchProcessor:
         Returns:
             True if cancelled, False if not found or already completed
         """
-        from app.models.batch_job import BatchJob
+        from app.models import BatchJob
         
         job = db.query(BatchJob).filter(BatchJob.id == job_id).first()
         if not job or job.status in [BatchJobStatus.COMPLETED.value, BatchJobStatus.FAILED.value]:

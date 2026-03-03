@@ -346,7 +346,7 @@ class AnomalyDetector:
         Returns:
             List of saved Anomaly objects
         """
-        from app.models.detection import Anomaly
+        from app.models import Anomaly
         
         saved = []
         for anomaly_data in anomalies:
